@@ -53,6 +53,8 @@ catch a mistake where it costs nothing instead of on a frozen unit. Because the 
 round-trips real data through the firmware's own code, "it worked in the emulator" is
 meaningful evidence, not a hope.
 
+See [Running the emulator](emulator.md) for how to set it up with your own image.
+
 The counter-rule is just as important: **no hardware until the static model predicts the
 outcome.** Before you ask anything to run on the unit, write down the observable result — what
 appears on screen, what file is written, what the first bytes of that file are — for *both*

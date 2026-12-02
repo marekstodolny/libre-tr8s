@@ -54,13 +54,21 @@ paste firmware disassembly, decompiler output, long hex dumps, samples, or keys.
 - **Angle-bracket gotcha:** kramdown parses `<placeholder>` as an HTML tag, which silently eats
   the rest of the page (e.g. `<data>`, `<addr>`). Put any byte/frame example with `<...>` in a
   **fenced code block** (```), never in prose or in a multi-line inline-code span.
-- One topic per file; link between pages with relative `.md` links (GitHub Pages rewrites them).
+- One topic per file; link between pages with relative `.md` links (GitHub Pages rewrites them,
+  and so does the local preview). Link a section with its `index.md`, never a bare
+  `../section/` directory path: that is not rewritten and 404s from a page's pretty URL.
 
 ## Preview
 
 ```sh
 make docs        # live site at http://localhost:4000 (auto-reloads on save); Ctrl-C to stop
 make docs-stop   # remove a stray container
+make docs-image  # build the preview image (done automatically by make docs when missing)
 ```
-Needs Docker. Uses `docs/_config_local.yml` + `docs/Gemfile` (the local, gem-based theme); the
-published build uses `docs/_config.yml` (`remote_theme`). Both render just-the-docs identically.
+Needs Docker. The first `make docs` builds a small image once from `tools/docs/Dockerfile` (gems
+baked in, native on Apple Silicon); after that it starts in a couple of seconds, with `docs/`
+mounted at `/site`. The image is tagged with a hash of the Dockerfile and `docs/Gemfile`, so it
+rebuilds only when one changes. Uses `docs/_config_local.yml` + `docs/Gemfile` (the local,
+gem-based theme); the published build uses `docs/_config.yml` (`remote_theme`). Both render
+just-the-docs identically. The local config enables `jekyll-relative-links` (listed in
+`docs/Gemfile`) so `.md` links are rewritten as on GitHub Pages; without it they 404 in the preview.

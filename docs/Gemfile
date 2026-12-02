@@ -1,3 +1,5 @@
 source "https://rubygems.org"
 gem "jekyll", "~> 4.3"
 gem "just-the-docs", "~> 0.10"
+# Rewrites [text](page.md) links like GitHub Pages' own build does, so the local preview matches.
+gem "jekyll-relative-links", "~> 0.7"
