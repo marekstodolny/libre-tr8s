@@ -50,3 +50,6 @@ vendor/
 artifacts/*
 !artifacts/MANIFEST
 !artifacts/README.md
+
+# Local planning docs (specs/plans) - not published with the site
+docs/superpowers/
