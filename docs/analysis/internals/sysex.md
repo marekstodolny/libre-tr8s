@@ -112,6 +112,32 @@ model id is recorded as **contradictory and unresolved**. A stray `F0 41 10 22 1
 appears as unreferenced embedded data in the image (model `0x22`); it is not reached by code and
 is treated as coincidental. [observed, T14]
 
+## A second receive engine in the TCM module
+
+The relocated TCM module (see [TCM module](tcm-module.md)) holds its own SysEx engine, separate
+from the main-image parsers above. All addresses are v3.00.
+
+| Address | Role |
+|---|---|
+| `0x01008722` | frame validator: at least 4 bytes, starts `F0`, all middle bytes 7-bit, ends `F7` |
+| `0x01008754` | dispatch point: validates, then branches on the manufacturer byte (`41` Roland, `7E` and `7F` universal, `20`) |
+| `0x01008686` | Roland handler: checksum gate, 28-bit address decode, split on command `11` (RQ1) or `12` (DT1) |
+| `0x01008280`, `0x010082FE` | frame builder and its checksum-and-`F7` finaliser |
+
+**Observed:** replaying all 2,066 unique frames from four of our MIDI-monitor captures of the
+unit's own editor sessions through the validator and dispatch point, in the emulator, got every one
+accepted at the framing and manufacturer level. **Observed:** no code in the image compares the
+bytes `00 00 00 45`, and no editor frame template exists as a literal. The main-image parsers
+for the other dialects (`F0 41 7D/7E`, `F0 41 60`, `F0 41 10 4E` and a fourth) do not accept the
+editor's frames.
+
+**Inferred:** this supports reading 2 above. The `0x4E` path is one of several, and the editor's
+`00 00 00 45` frames are handled by this table-driven engine, which dispatches on the manufacturer
+byte and the address rather than comparing a model id. It does not settle the question: acceptance
+here is framing-level, so it does not prove the model bytes are ignored. The test meant to confirm
+it on hardware failed for an unrelated reason (the TCM module page explains why), so the
+question stays open.
+
 ## Known / inferred / unknown
 
 - **Known:** the USB-MIDI receive ring and CIN-based reassembly; the DT1/RQ1 frame shape, the
