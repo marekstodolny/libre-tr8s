@@ -13,6 +13,7 @@ from targets.container_read import (JOB_CLASS, JOB_OPEN, JOB_STEP, KIT_BANK_T8K,
                                     PTN_RECORD_READ, T8P_JOB, T8P_READER, import_job,
                                     thumb_bl_target)
 from targets.section_write import PTN_RECORD
+from harness.memory import SCRATCH_PATH
 
 
 def run(h, verbose=True):
@@ -54,7 +55,7 @@ def run(h, verbose=True):
     for entry, vt, given, name in JOB_CLASS:
         import_job(h, vt)
         h.files.load_file(payload)
-        res = h.call(entry, (T8P_JOB, 0x6083E080), timeout_ms=30000)
+        res = h.call(entry, (T8P_JOB, SCRATCH_PATH), timeout_ms=30000)
         good = res.ok and res.ret == 1 and h.read_u8(T8P_JOB + 0x118) == 1
         ok = ok and good
         print(f"      0x{entry:08x}(job, \"tr8s_ptn.t8p\") -> r0=0x{(res.ret or 0):08x}  "
@@ -72,7 +73,7 @@ def run(h, verbose=True):
     print("      buf=0x6083E7F4, flag) -> seek + fread + entry+0x18 data CRC + memcpy -> 0x6072A974")
     import_job(h, JOB_CLASS[0][1])
     h.files.load_file(copy_payload)
-    res_open = h.call(JOB_OPEN, (T8P_JOB, 0x6083E080), timeout_ms=30000)
+    res_open = h.call(JOB_OPEN, (T8P_JOB, SCRATCH_PATH), timeout_ms=30000)
     count = copy_ptn["count"]
     for i in range(count):
         h.write(PTN_BANK, b"\xAA" * PTN_RECORD)

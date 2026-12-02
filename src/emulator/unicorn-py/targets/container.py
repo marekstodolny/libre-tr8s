@@ -13,8 +13,12 @@ import struct
 
 from harness.devices import CONTAINER_NAME, VT_BUF_STUB, VT_NAME_STUB
 
+from harness.memory import SCRATCH_PATH
 from fwprofile import module_profile as _profile
 _P = _profile("targets.container")
+COUNTER_MID = _P["COUNTER_MID"]
+CRC_TEST_BUF = _P["CRC_TEST_BUF"]
+WRITER_BUSY = _P["WRITER_BUSY"]
 
 T8P_CONTAINER_OPEN = _P["T8P_CONTAINER_OPEN"]
 T8P_CONTAINER_CLOSE = _P["T8P_CONTAINER_CLOSE"]
@@ -65,10 +69,10 @@ def prepare_container(h):
     h.write_u32(CONTAINER_VT + 0, VT_NAME_STUB | 1)
     h.write_u32(CONTAINER_VT + 4, VT_BUF_STUB | 1)
     h.write(CONTAINER_NAME, b"T8P \x00")
-    h.write(0x6025762C, b"\x00")           # "writer busy" flag checked at 0x6000CD80
-    h.write(0x60257630, b"\x00" * 4)       # byte counters 0x6000CDE2.. used for offsets
-    h.write(0x60257634, b"\x00" * 4)
-    h.write(0x60257638, b"\x00" * 4)
+    h.write(WRITER_BUSY, b"\x00")           # "writer busy" flag checked at 0x6000CD80
+    h.write(TABLE_COUNTER, b"\x00" * 4)       # byte counters 0x6000CDE2.. used for offsets
+    h.write(COUNTER_MID, b"\x00" * 4)
+    h.write(WRITE_COUNTER, b"\x00" * 4)
 
 
 def prepare_payloads(h):
@@ -136,8 +140,8 @@ def crc_calibration(h, path):
               struct.unpack_from("<I", first, 0x18)[0])]
     all_ok = True
     for label, buf, stored in cases:
-        h.write(0x200E0000, buf)
-        got = fw_crc32(h, 0x200E0000, len(buf))
+        h.write(CRC_TEST_BUF, buf)
+        got = fw_crc32(h, CRC_TEST_BUF, len(buf))
         all_ok = all_ok and got == stored
         print(f"      {label:28} firmware=0x{got:08x} shipped=0x{stored:08x} "
               f"{'OK' if got == stored else 'MISMATCH'}")
@@ -152,7 +156,7 @@ def container_write(h, plan):
     written by firmware code -- only *which* buffer to hand the writer is the caller's.
     """
     steps = []
-    res_open = h.call(T8P_CONTAINER_OPEN, (h.container, 0x6083E080), timeout_ms=15000)
+    res_open = h.call(T8P_CONTAINER_OPEN, (h.container, SCRATCH_PATH), timeout_ms=15000)
     res_seek = h.call(T8P_SEEK, (h.container + 4, 0, 0), timeout_ms=5000)
     h.write_u32(TABLE_COUNTER, 0)
     h.write_u32(WRITE_COUNTER, 0)

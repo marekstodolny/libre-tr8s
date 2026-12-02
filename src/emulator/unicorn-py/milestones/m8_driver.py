@@ -43,6 +43,7 @@ from targets.container import (CONTAINER_OBJ, T8P_CONTAINER_OPEN, TABLE_COUNTER,
 from targets.section_write import T8P_SECTION_PTN, prepare_t8p_input
 from targets.stream_table import attach_stream_device, install_stream_table
 
+from harness.memory import SCRATCH_INDEX, SCRATCH_PATH
 from fwprofile import module_profile as _profile
 _P = _profile("milestones.m8_driver")
 
@@ -74,7 +75,7 @@ def run(h, verbose=True):
     print(f"   setup: stream table {res_tbl}; stream objects installed: {all(objs)}")
     ok = ok and res_tbl.ok and all(objs)
 
-    res_open = h.call(T8P_CONTAINER_OPEN, (h.container, 0x6083E080), timeout_ms=15000)
+    res_open = h.call(T8P_CONTAINER_OPEN, (h.container, SCRATCH_PATH), timeout_ms=15000)
     h.write_u32(TABLE_COUNTER, 0)
     h.write_u32(WRITE_COUNTER, 0)
     print(f"   open container 0x{T8P_CONTAINER_OPEN:08x}: {res_open}")
@@ -87,7 +88,7 @@ def run(h, verbose=True):
     ok = ok and slot == 0
 
     print(f"   calling the driver 0x{T8P_SECTION_PTN:08x}(container, input, 1) directly:")
-    res = h.call(T8P_SECTION_PTN, (h.container, 0x6083E040, 1), timeout_ms=60000)
+    res = h.call(T8P_SECTION_PTN, (h.container, SCRATCH_INDEX, 1), timeout_ms=60000)
     f = h.fault
     print(f"      -> {res}")
     if f:

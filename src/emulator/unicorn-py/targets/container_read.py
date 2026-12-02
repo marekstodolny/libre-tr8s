@@ -10,6 +10,8 @@ import struct
 from harness.memory import IMAGE_BASE
 from targets.container import CONTAINER_OBJ, prepare_container
 
+from harness.memory import SCRATCH_PATH
+from targets.container import WRITER_BUSY
 from fwprofile import module_profile as _profile
 _P = _profile("targets.container_read")
 
@@ -36,7 +38,7 @@ def read_back(h, payload):
     h.files.loads = 0
     h.files.writes = 0
     h.files.load_file(payload)
-    return h.call(T8P_READER, (h.container, 0x6083E080), timeout_ms=30000)
+    return h.call(T8P_READER, (h.container, SCRATCH_PATH), timeout_ms=30000)
 
 
 def import_job(h, vtable, container=CONTAINER_OBJ):
@@ -48,12 +50,12 @@ def import_job(h, vtable, container=CONTAINER_OBJ):
     h.container = container
     h.write(container, b"\x00" * 0x400)
     h.write_u32(container, REAL_CONTAINER_VT)     # the real .t8p container vtable
-    h.write(0x6025762C, b"\x00")                  # 0x6000C64C's "container busy" byte
+    h.write(WRITER_BUSY, b"\x00")                  # 0x6000C64C's "container busy" byte
     h.write(T8P_JOB, b"\x00" * 0x140)
     h.write_u32(T8P_JOB, vtable)
     h.write_u32(T8P_JOB + 0x110, container)
-    h.write_u32(T8P_JOB + 8, 0x6083E080)     # path, also what 0x600895C4 passes on
-    h.write(0x6083E080, b"tr8s_ptn.t8p\x00")
+    h.write_u32(T8P_JOB + 8, SCRATCH_PATH)     # path, also what 0x600895C4 passes on
+    h.write(SCRATCH_PATH, b"tr8s_ptn.t8p\x00")
     return T8P_JOB
 
 

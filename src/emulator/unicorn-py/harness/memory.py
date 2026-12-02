@@ -11,6 +11,9 @@ from unicorn import UC_PROT_ALL
 
 from fwprofile import module_profile as _profile
 _P = _profile("harness.memory")
+SCRATCH_CTX = _P["SCRATCH_CTX"]
+SCRATCH_INDEX = _P["SCRATCH_INDEX"]
+SCRATCH_PATH = _P["SCRATCH_PATH"]
 
 # ---------------------------------------------------------------------------------------------
 # Address map (all values are device addresses, not file offsets)

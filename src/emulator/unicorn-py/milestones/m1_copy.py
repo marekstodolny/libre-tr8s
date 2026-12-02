@@ -7,6 +7,7 @@ from harness.memory import TRACE_BASE
 
 from fwprofile import module_profile as _profile
 _P = _profile("milestones.m1_copy")
+COPY_SRC = _P["COPY_SRC"]
 
 MEMCPY_TCM = _P["MEMCPY_TCM"]
 MEMCPY_TRAMP = _P["MEMCPY_TRAMP"]
@@ -15,7 +16,7 @@ MEMCPY_TRAMP = _P["MEMCPY_TRAMP"]
 def run(h, verbose=True):
     print("== milestone 1: memcpy at 0x01006C56 through the TCM mapping ==")
     print(f"   TCM image {len(h.tcm)} bytes, sha256 {hashlib.sha256(h.tcm).hexdigest()[:16]}…")
-    src = 0x60800000
+    src = COPY_SRC
     dst = TRACE_BASE
     payload = bytes((i * 7 + 13) & 0xFF for i in range(0x2000))
     h.write(src, payload)

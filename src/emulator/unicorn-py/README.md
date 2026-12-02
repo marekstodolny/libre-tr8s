@@ -29,9 +29,8 @@ exports used as reference data, default `<repo>/local`), `TR8S_EMU_OUT` (capture
 Function entry points, tables and buffers differ between firmware versions and custom builds, so
 they are data, not code: `profiles/v300.toml` holds one table per module (`fwprofile.py` loads it).
 Run against another version or your own build with `TR8S_PROFILE=<path-to-your.toml>`. Names and
-comments describe roles in our own words. Addresses that appear only inside docstrings and comments
-are v3.00 commentary; the roughly 35 literals still inline in code are the next candidates to move
-into the profile.
+comments describe roles in our own words. No address literal remains in code logic: every constant is in the profile. Addresses that appear
+only inside docstrings and comments are v3.00 commentary, not behaviour.
 
 ```
 .venv/bin/python emu.py all          # m1..m8 in order
