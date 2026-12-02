@@ -47,6 +47,26 @@ So the gate is positional rather than a flag: the debug group sits in the regist
 action navigates into it. That also means a service key combination has no static support: a
 combination would have to write the page index, and no such writer exists.
 
+## Two things called "dump" (observed)
+
+The image has two unrelated features that both say dump, which is easy to confuse:
+
+- **Section dumps.** A path table in the image lists six directories on the SD card: backup,
+  three dump folders (tone, pattern, kit) and two export folders (pattern, kit). The dump items
+  write preset and object sections to files in the dump folders. These are the tab-separated
+  tables described in [TSV export](../formats/tsv-export.md), and they are what the debug page's
+  dump item produces.
+- **A memory-dump screen.** A separate screen has an address range and trigger, standby and stop
+  controls. It belongs to a different component, and it was never found to be reachable from the
+  page registry above.
+
+The section dumps are the practical benefit of the debug page: they are how the parameter tables
+used in these docs were obtained.
+
+An earlier attempt to use the dump machinery by changing the dump descriptor table (a pointer or
+size field) hung the unit at power-on in all three variants tried. That table is consumed during
+boot; see [Open questions](../open-questions.md).
+
 ## Untested ideas (hypotheses)
 
 | Idea | Cost | Notes |
