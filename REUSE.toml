@@ -1,0 +1,23 @@
+version = 1
+SPDX-PackageName = "libre-tr8s"
+
+# Later annotations override earlier ones. Default: code and everything not matched below.
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Documentation and prose.
+[[annotations]]
+path = ["docs/**", "*.md", "artifacts/README.md"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# Code that may be combined with differently licensed kernel code.
+[[annotations]]
+path = ["src/device/**", "src/patching/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>"
+SPDX-License-Identifier = "MPL-2.0"

@@ -1,0 +1,21 @@
+libre-tr8s is licensed per area. The full, unmodified licence texts are in LICENSES/; the
+path-by-path mapping is in REUSE.toml.
+
+  Documentation (docs/, and prose files such as README.md)
+      CC-BY-SA-4.0        LICENSES/CC-BY-SA-4.0.txt
+
+  Firmware-side and patching code (src/device/, src/patching/)
+      MPL-2.0             LICENSES/MPL-2.0.txt
+
+  Everything else: tools, emulator, formats, analysis, repo tooling
+      GPL-3.0-or-later    LICENSES/GPL-3.0-or-later.txt
+
+Third-party code, if any is ever fetched into third_party/, keeps its own licence and notices; it
+is not relicensed by this file.
+
+These licences cover only the work in this repository. They grant nothing in Roland's firmware,
+samples, software, documentation or trademarks, none of which is part of this project (see
+PUBLISHING-POLICY.md).
+
+Attribution: keep the copyright notices in NOTICE with any copy or derivative, as the licences
+above require.
