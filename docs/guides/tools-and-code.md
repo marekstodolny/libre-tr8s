@@ -1,12 +1,12 @@
 ---
 title: Tools and code
-summary: A tour of the code in the repository: what each project does, how the folders are organised, how the two test tiers work, and where private analysis output belongs.
+summary: "A tour of the code in the repository: what each project does, how the folders are organised, how the two test tiers work, and where private analysis output belongs."
 status: draft
 sources:
   - src/README.md
   - tools/
 parent: Guides
-nav_order: 4
+nav_order: 5
 ---
 
 # Tools and code
