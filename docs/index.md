@@ -28,6 +28,8 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 - [Artifact catalog](guides/artifact-catalog.md)
 - [Running the emulator](guides/emulator.md)
 - [Tools and code](guides/tools-and-code.md)
+- [Update procedure](guides/update-procedure.md)
+- [Methodology](guides/methodology.md)
 
 ## Analysis — file formats
 - [.t8p container](analysis/formats/t8p-container.md)
@@ -49,6 +51,8 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 - [RTOS tasks](analysis/internals/rtos-tasks.md)
 - [Page system &amp; input dispatch](analysis/internals/page-system.md)
 - [Version feature map](analysis/internals/version-feature-map.md)
+- [Sub-CPU](analysis/internals/sub-cpu.md)
+- [Debug menu](analysis/internals/debug-menu.md)
 
 ## Reconciliation
 - [Open questions &amp; reconciled contradictions](analysis/open-questions.md)
