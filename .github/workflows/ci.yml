@@ -6,7 +6,7 @@ jobs:
   test-public:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Publishing guard (whole tree)
         run: python3 .claude/skills/publishing-guard/check.py --all
       - name: Public tests (no Roland files)
