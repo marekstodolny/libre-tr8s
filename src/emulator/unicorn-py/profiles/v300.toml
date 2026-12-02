@@ -1,0 +1,118 @@
+# Address profile for one firmware version (v3.00 application image).
+#
+# One table per module; the code reads these by name (see fwprofile.py). Select another profile
+# with TR8S_PROFILE=<path> to run against another version or a custom build.
+# Names and comments describe roles in our own words; no decompiler labels.
+
+[harness.devices]
+SINK = 0x60850000  # synthetic stream object for the container (attempt C)
+SINK_DEV = 0x60850200  # (placed above the 0x5FB8-byte staging record)
+SINK_WRITE_STUB = 0x700E0000  # tiny `bx lr` in the trace page, hooked from Python
+STREAM_DEV = 0x6086E000  # synthesised block device handed to the firmware's stream
+STREAM_DEV_WRITE = 0x700E0100  # dev->write(stream, offset, size, src)  [dev+0x10]
+VT_NAME_STUB = 0x700E0200  # vt[0]: returns the container magic string
+VT_BUF_STUB = 0x700E0208  # vt[1]: returns the 0x20-byte entry staging buffer
+CONTAINER_NAME = 0x6083E0C0  # holds "T8P \0" (the magic the container reports)
+
+[harness.memory]
+IMAGE_BASE = 0x60000000
+TCM_BASE = 0x01000000
+# scatter-load table at 0x600DA068, entries [2][3][4]
+TCM_SEGMENTS = [[0x6025962C, 0x01000000, 0x400], [0x60259A2C, 0x01000400, 0x10D94], [0x6026A7C0, 0x01011194, 0xC8]]
+BSS_START = 0x6025962C
+BSS_END = 0x60BFFF28
+SRAM_BASE = 0x20000000
+SRAM_SIZE = 0x100000
+STACK_TOP = 0x200FF000  # grows down
+HEAP_BASE = 0x20040000  # bump allocator used by the malloc/free stubs
+# write-trapped scratch region
+TRACE_BASE = 0x70000000
+TRACE_SIZE = 0x100000
+RET_MAGIC = 0x7FFF0000  # fake return address: emu_start stops when PC reaches it
+CRC_DEV = 0x40105000  # synthesised CRC peripheral (one page)
+
+[harness.stubs]
+OPEN_ADDR = 0x60057D40
+CLOSE_ADDR = 0x60057D04
+# fread(buf,1,len,fp), fseek(fp,off,whence)
+FREAD_ADDR = 0x60057D94
+SEEK_ADDR = 0x60057DAA
+FWRITE_ADDR = 0x60057E24  # fwrite(buf,1,len,fp), used by 0x6000D4F8
+HANDLE_GLOBAL = 0x60B0F9E0
+FP_AREA = 0x60870000  # the synthetic FILE* value returned by the open stub
+MALLOC_ADDR = 0x600798D4
+FREE_ADDR = 0x60079D5C
+RTOS_CREATE_A = 0x6007982A  # -> 0x01004131 (TCM): create kernel object (task/queue)
+RTOS_CREATE_B = 0x60079820  # -> 0x01001FBD (TCM): create kernel object (mutex)
+POST_INIT = 0x6004CE60  # tail of 0x6000812A: publishes the streams (needs RTOS)
+# fake kernel object handles
+RTOS_OBJ_A = 0x20060000
+RTOS_OBJ_B = 0x20060040
+RTOS_SEM_CREATE = 0x01001FBC
+RTOS_SEM_WAIT = 0x0100213C
+RTOS_SEM_SIGNAL = 0x01002294
+
+[milestones.m1_copy]
+MEMCPY_TCM = 0x01006C56  # real memcpy body (dst, src, len)
+MEMCPY_TRAMP = 0x60079866  # movw/movt ip,#0x01006C57 ; bx ip
+
+[milestones.m6_records]
+ACC_BUF = 0x60880000  # scratch: the bytes the firmware's own append handed over
+
+[milestones.m8_driver]
+DEVICE_SINGLETON = 0x60A85940  # literal at TCM 0x01008278; the live pattern-store device
+DISPATCH = 0x0100DA46  # `ldr r0,[r0,#0x28]; bx r0` -- the method dispatch that faults
+BLOCKER_LR = 0x0100F131  # LR at the faulting dispatch (constructor 0x0100F11C tail)
+
+[targets.container]
+T8P_CONTAINER_OPEN = 0x6000CD38  # (container, filename) -> open the container stream
+T8P_CONTAINER_CLOSE = 0x6000CD78  # (container) -> close/flush
+T8P_HEADER_WRITE = 0x6000CD7E  # (container, section_count) -> build + fwrite the 0x40 header
+T8P_ENTRY_WRITE = 0x6000CE42  # (container, 0, tag, 0, size, type, stride) -> fwrite 0x20 entry
+T8P_CTX_WRITE = 0x6000D4F8  # (container+4, buf, len) -> the firmware's buffered fwrite
+T8P_TABLE = 0x6008C3EC  # "T8P " + 6 descriptors of 5 words {tag,0,0,stride,stream}
+CONTAINER_OBJ = 0x60866020  # the .t8p container object the writer operates on
+CONTAINER_VT = 0x6086F000  # synthesised vtable of the container object
+FW_CRC_INIT = 0x0100CF78
+FW_CRC_UPDATE = 0x0100CFBA
+FW_CRC_FINAL = 0x0100CFD0
+FW_CRC_FREE = 0x0100CFAA
+CRC_CTX = 0x200D0000  # scratch ctx word the engine passes around (contents unused)
+T8P_DATA_WRITE = 0x6000CF3E  # (container, buf, len): fwrite + the writer's own offset bump
+T8P_SEEK = 0x6000D53C  # (container+4, offset, whence) -> fseek; 0 on success
+T8P_HEADER_ENTRY_CRC = 0x6000CE14  # (container, count) -> header+0x38 = CRC32(entry table)
+T8P_HEADER_SELF_CRC = 0x6000CDF6  # (container) -> header+0x3C = CRC32(header[0:0x3C])
+T8P_ENTRY_DATA_CRC = 0x6000CEFC  # (container, index, crc) -> entry+0x18 = crc, 4 bytes out
+T8P_ENTRY_SELF_CRC = 0x6000CE9C  # (container, index) -> entry+0x1C = CRC32(entry[0:0x1C])
+# synthesised single TONE / PCMT records
+TONE_BUF = 0x6085F000
+PCMT_BUF = 0x6085F100
+WAVE_BUF = 0x60B10000  # synthesised WAVE payload: one 0x20000-byte SMPL block
+# firmware file offset / table length
+WRITE_COUNTER = 0x60257638
+TABLE_COUNTER = 0x60257630
+
+[targets.container_read]
+T8P_READER = 0x6000C7C2  # (container, path) -> 0 accepted; opens, verifies, walks entries
+T8P_HEADER_VERIFY = 0x6000C77E  # (container) -> magic, header+0x3C, +4 == 0, +8 != 0
+T8P_ENTRY_VERIFY = 0x6000C714  # (container, index) -> reads 0x20, checks +0x1C, skips data
+T8P_TABLE_VERIFY = 0x6000C6D6  # (container, count) -> header+0x38 == CRC32(entry array)
+JOB_OPEN = 0x6008974C  # .t8p-family job "open" wrapper (0x60089760 = this + 0x14)
+JOB_CLASS = [[0x6008974C, 0x600C1E8C, 0x60089760, "PTN"], [0x600899BC, 0x600C1EA0, 0x600899D0, "KIT"], [0x60089B12, 0x600C1EB4, 0x60089B26, "TONE"]]
+T8P_JOB = 0x60867000  # synthesised transfer job: +0 vtable, +8 path, +0x110 container
+REAL_CONTAINER_VT = 0x600BE92C  # the .t8p container object's real vtable (0x60010D2E ctor)
+PTN_RECORD_READ = 0x60010EC0  # (container, index, flag) -> record into 0x6072A974
+PTN_BANK = 0x6072A974  # the real PTN destination bank the helper memcpys into
+JOB_STEP = 0x600895C4  # the next-level driver that calls JOB_OPEN
+KIT_BANK_T8K = 0x6040F9B4  # destination the .t8k-style step driver fills
+
+[targets.section_write]
+STAGING = 0x6083E7F4  # staging record the .t8p writer copies from
+CONTAINER = 0x6074AF2C  # .t8p container accumulator
+T8P_WRITER = 0x6000FA76  # .t8p section writer entry
+T8P_SECTION_PTN = 0x60011CD6  # (container, index_array, count) -> wrapper that calls FA76
+
+[targets.stream_table]
+STREAM_TABLE_INIT = 0x6000812A  # () -> installs the five container streams
+STREAM_OBJ0 = 0x6079D46C  # stream 0 object (block/device front-end)
+CONTAINER0 = 0x6074AF2C  # stream 0 front-end: +8 -> STREAM_OBJ0
