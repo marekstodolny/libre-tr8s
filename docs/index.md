@@ -48,6 +48,7 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 - [Sample playback](analysis/internals/sample-playback.md)
 - [RTOS tasks](analysis/internals/rtos-tasks.md)
 - [Page system &amp; input dispatch](analysis/internals/page-system.md)
+- [Version feature map](analysis/internals/version-feature-map.md)
 
 ## Reconciliation
 - [Open questions &amp; reconciled contradictions](analysis/open-questions.md)
