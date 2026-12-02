@@ -56,12 +56,15 @@ t_add_duplicate_path() { mk; echo hi > "$A/src/x.bin"; run add src src/x.bin --i
   run add src src/x.bin --id y --info u; ok 1 && has "duplicate path" && [ "$(mrows)" = 1 ]; }
 t_add_after_no_newline() { mk; echo hi > "$A/src/x.bin"; printf '# h' > "$A/MANIFEST"; run add src src/x.bin --id x --info u; ok 0 && [ "$(wc -l < "$A/MANIFEST" | tr -d ' ')" = 2 ]; }
 
+t_unlisted_collapsed() { mk; : > "$A/MANIFEST"; i=0; while [ $i -lt 30 ]; do echo x > "$A/src/f$i"; i=$((i+1)); done; run check; ok 0 && has "more unlisted" \
+  && [ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" -le 8 ] || { echo "  too many lines"; return 1; }; }
+
 for t in t_check_ok t_missing_essential t_missing_optional t_src_mismatch t_out_mismatch_warns \
          t_out_missing_silent t_unlisted_note t_no_manifest t_malformed_row t_out_bad_from t_spaces_in_path \
          t_list t_add_src t_add_out_requires_from t_add_out_from_unknown t_add_missing_file t_add_duplicate_id \
          t_add_creates_manifest t_add_src_requires_info t_add_info_with_tab t_add_default_id t_add_wrong_dir \
          t_no_trailing_newline t_two_mistakes_row t_bad_sha_malformed t_option_missing_value t_add_unreadable \
-         t_add_newline_info t_add_empty_id t_add_duplicate_path t_add_after_no_newline; do
+         t_add_newline_info t_add_empty_id t_add_duplicate_path t_add_after_no_newline t_unlisted_collapsed; do
   RAN=$((RAN+1))
   if ( "$t" ); then echo "PASS $t"; else echo "FAIL $t"; FAILS=$((FAILS+1)); fi
 done

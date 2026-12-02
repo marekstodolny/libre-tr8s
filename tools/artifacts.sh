@@ -55,13 +55,18 @@ cmd_check() {
       else echo "warn $id: $path sha256 differs from manifest (toolchain may differ)"; fi
     fi
   done < "$MANIFEST"
-  for d in src out; do
+  unl=$(for d in src out; do
     [ -d "$ARTIFACTS_DIR/$d" ] || continue
     find "$ARTIFACTS_DIR/$d" -type f | while IFS= read -r f; do
       rel=${f#"$ARTIFACTS_DIR"/}
-      has_path "$rel" || echo "note: unlisted file $rel"
+      has_path "$rel" || echo "$rel"
     done
-  done
+  done)
+  if [ -n "$unl" ]; then
+    total=$(printf '%s\n' "$unl" | wc -l | tr -d ' ')
+    printf '%s\n' "$unl" | head -5 | sed 's/^/note: unlisted file /'
+    [ "$total" -le 5 ] || echo "note: $((total-5)) more unlisted files"
+  fi
   [ "$fails" = 0 ]
 }
 
