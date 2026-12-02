@@ -116,7 +116,9 @@ These are genuinely unresolved and were not forced to a conclusion.
 - **Two- vs three-processor framing.** Resolved for the docs' purposes (see above) but kept
   here as a standing item because the sub-CPU's precise role is an inference from its peripheral
   mix, not a fully traced data path, and the ARM↔DSP mailbox framing is only partially recovered.
-  *What would settle it:* tracing the sub-CPU UART protocol and the DSP voice-descriptor layout.
+  The sub-CPU's update protocol is now documented (see [sub-cpu.md](internals/sub-cpu.md)); what
+  remains is its runtime data path to the main processor.
+  *What would settle it:* tracing the sub-CPU's runtime messages and the DSP voice-descriptor layout.
   See [architecture.md](../concepts/architecture.md).
 
 - **The 12-byte `+0x20` "id" field across containers — related forms, algorithm unresolved.**
