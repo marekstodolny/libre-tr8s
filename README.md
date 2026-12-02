@@ -71,11 +71,14 @@ useful playground; one hard wall. Features are designed to live inside the ARM's
 
 ```
 libre-tr8s/
-  docs/     documentation: file formats, firmware map, analysis notes, the knowledge base
-  tools/    host-side tooling: the emulator, repack/patch helpers, the SysEx CLI
-  rust/     Rust crates: the data-model SDK and (later) on-device payloads
-  README.md
+  README.md                        this file
+  PUBLISHING-POLICY.md             what may / must not be published here
+  .gitignore                       firmware and asset types excluded by construction
+  .claude/skills/publishing-guard  pre-commit guard enforcing the policy
 ```
+
+Content directories (documentation, host-side tooling, Rust crates) are added as that work
+lands; they are not pre-created empty.
 
 Firmware and binary artifacts are **git-ignored on purpose** (see `.gitignore`) so that a
 manufacturer file can never be committed by accident. Keep your own firmware outside the repo,
