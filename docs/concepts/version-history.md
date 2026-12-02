@@ -58,6 +58,9 @@ feature releases (v2.00, v2.50, v3.00) grow the payload by tens to hundreds of k
 introduce many new code regions, while the pure bug-fix releases (v2.01, v2.03, v2.51) change
 far less — v2.51 in particular differs from v2.50 by only a handful of bytes.
 
+The sizes behind this comparison, and how the alignment works, are on
+[Version feature map](../analysis/internals/version-feature-map.md).
+
 ## Earlier point releases (not in our analysed set)
 
 From the published histories, before v1.10: v1.02 introduced pattern/kit import and export, a
