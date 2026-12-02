@@ -45,6 +45,7 @@ need it. It applies to an update file you obtained yourself; see
 ## What an update does and does not touch
 
 The updater itself lives in the unit's ROM, outside the application image, so how it validates a
-file cannot be read from the image alone. One open question: whether an update that carries factory
-preset data replaces a user-modified kit or skips it. Keep a backup of your own data on an SD card
-first either way. See [Open questions](../analysis/open-questions.md).
+file cannot be read from the image alone. One observation: a normal update carrying factory preset
+data did not replace an owner's custom kit (see [Preset loading](../analysis/internals/preset-loading.md)),
+but why is unsettled. Keep a backup of your own data on an SD card first either way. See
+[Open questions](../analysis/open-questions.md).
