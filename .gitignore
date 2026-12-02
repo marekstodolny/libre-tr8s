@@ -38,3 +38,10 @@ __pycache__/
 *.swp
 .idea/
 .vscode/
+
+# Jekyll local preview
+Gemfile.lock
+_site/
+.jekyll-cache/
+.sass-cache/
+vendor/

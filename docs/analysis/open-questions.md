@@ -1,0 +1,134 @@
+---
+title: Open questions and reconciled contradictions
+summary: The reconciliation pass over the clean-room docs — which writer-flagged contradictions are now resolved (with evidence pointers) and which questions stay genuinely open pending hardware work.
+status: draft
+parent: Analysis
+nav_order: 3
+---
+
+# Open questions and reconciled contradictions
+
+This note is the output of a reconciliation pass over the twenty clean-room documents in
+`concepts/`, `analysis/formats/` and `analysis/internals/`. Where two documents stated the
+same fact, they were checked for agreement; where the writers flagged a contradiction, it was
+resolved if the evidence allowed and left open if it did not. Addresses are cited as evidence
+only, in keeping with the publishing policy.
+
+## Resolved contradictions
+
+Each row is: the earlier/superseded claim → the resolution now carried in the docs → where the
+evidence lives.
+
+- **Section entry `+0x10` is a COUNT, not a type tag.** The values `0x17`/`0x13`/`0x27` once
+  read as an export "mode"/type were simply each section's item count; the "single-pattern
+  type-`0x1` mode" is retracted. Every doc now says count.
+  Evidence: [t8p-container.md](formats/t8p-container.md) (superseded note + entry table),
+  [backup-container.md](formats/backup-container.md), [import-path.md](internals/import-path.md).
+
+- **Header `+0x38` is a CRC-32 over the actual entry-array bytes**, recomputed and verified —
+  not "cosmetic" or a "function of the count alone". It depends on every entry's bytes.
+  Evidence: [t8p-container.md](formats/t8p-container.md),
+  [import-path.md](internals/import-path.md) (step 4, "corrects an earlier 'function of the
+  count alone' note").
+
+- **The real `.tsv` writer is near `0x6000F260`; `0x6000E8BE` is the Pattern/Kit List `.txt`
+  writer.** The earlier conflation (on the strength of a nearby `tsv` string in shared
+  file-dialog code) is corrected consistently.
+  Evidence: [export-path.md](internals/export-path.md) (three-writer split),
+  [section-engine.md](internals/section-engine.md), [tsv-export.md](formats/tsv-export.md).
+
+- **The shadow/`FACT` restore path is NOT the "sole bank ingress."** A separate direct
+  file→live deserializer family writes the live banks, and there is **no shadow→live RAM copy**
+  (bounded proof: all 84 memcpy-trampoline call sites decoded, none loads a shadow base and a
+  live base together). The "sole ingress" framing is withdrawn everywhere.
+  Evidence: [import-path.md](internals/import-path.md) (the reconciliation section).
+
+- **The A–H variation mask is at `+0x30`,** not `+0x6C`. No doc still cites `+0x6C`.
+  Evidence: [pattern-record.md](formats/pattern-record.md) (record-header table),
+  [section-engine.md](internals/section-engine.md) (display formatter reads `pattern + 0x30`).
+
+- **The PTN step word's sub-step occupies bits 8–10 only; bits 11–14 are reserved** (zero in
+  all observed data), and this bitfield **applies to PTN step tracks only** — PRM/motion words
+  use a different encoding and must not be decoded with it.
+  Evidence: [pattern-record.md](formats/pattern-record.md) (step-word table + caveats).
+
+- **Only the PTN record stride `0x5FB8` has an explicit `movw`+`muls` accessor** (at three
+  sites). The KIT `0x520`, TONE `0x24`, PCMT `0x40` and SYS `0x2F0` sections are reached via the
+  descriptor table's stride field or by shifts; no explicit KIT stride-multiply is claimed.
+  Evidence: [section-engine.md](internals/section-engine.md) (inline accessor family).
+
+- **PCMT `+0x00..0x1B` are zero in ROM presets but populated in a sample-bearing export** —
+  both are valid states of the same record; they are not "unused". The two documents that touch
+  this now agree.
+  Evidence: [kit-tone-pcmt-records.md](formats/kit-tone-pcmt-records.md),
+  [sample-playback.md](internals/sample-playback.md).
+
+- **PCMT `+0x1C..0x1F` — two readings of the same four bytes.** The parameter catalog reads
+  `Channel` (u8) / `Gain` (u8) / reserved; the wave-container code reads the same bytes as a
+  single `u32` format-flags word. Presented as two interpretations of one field, with the
+  scalar `Channel`/`Gain` naming as the authoritative semantic. (Surfaced during this pass.)
+  Evidence: [kit-tone-pcmt-records.md](formats/kit-tone-pcmt-records.md),
+  [wave-samples.md](formats/wave-samples.md).
+
+- **PCMT `+0x20` — `TONE_ID`×4 is primary; the header-constant overlap is noted.** The catalog
+  names `+0x20..0x2F` as four `TONE_ID` words; the raw bytes have also been observed to equal
+  the container's 12-byte header-id constant plus a small counter. Same bytes; `TONE_ID` is the
+  clearer semantic and is primary, with the overlap recorded so a dump is not surprising.
+  Evidence: [kit-tone-pcmt-records.md](formats/kit-tone-pcmt-records.md).
+
+- **Processor framing — canonical decision.** The deep analysis finds a third chip (an
+  STM32-class panel sub-CPU, flashed over UART and carried in the update), but it does **not**
+  move the modification ceiling. Canonical framing: [architecture.md](../concepts/architecture.md)
+  acknowledges all three processors (ARM application, panel sub-CPU, BMC DSP); the
+  [scope-and-ceiling.md](../concepts/scope-and-ceiling.md) note keeps its hard-wall argument in
+  terms of ARM-vs-DSP and mentions the sub-CPU only to say it does not move the ceiling.
+  Maintainer note: the repository README still frames the device as ARM+DSP; it may want a
+  one-line sub-CPU footnote. That call is left to the maintainer — the README was **not** edited
+  by this pass.
+
+## Open questions
+
+These are genuinely unresolved and were not forced to a conclusion.
+
+- **SysEx model byte: `0x4E` vs `00 00 00 45`.** The firmware receive path (v3.00 disasm) keys
+  on a 1-byte model id `0x4E` and the out-builder emits `0x4E`; hardware-verified captures
+  (≤ fw 2.51 / `tr8s-studio`) use a 4-byte extended model `00 00 00 45`. These differ by more
+  than length — `0x4E` ≠ `0x45` — so a simple width mismatch does not explain it; firmware
+  version skew is a candidate but unconfirmed.
+  *What would settle it:* confirm on real hardware which byte the receive path matches, and
+  whether a second (table-driven) parser consumes the 4-byte form.
+  See [sysex.md](internals/sysex.md).
+
+- **Where the DSP program payload lives.** The DSP voice microcode is not in the ARM update
+  image; symbol-pool addresses point past the payload or into a separate address space. Whether
+  the bytes live wholly in an external flash window or are compressed inside the ARM app is
+  unsettled; current evidence favours external storage.
+  *What would settle it:* a hardware flash dump.
+  See [architecture.md](../concepts/architecture.md), [scope-and-ceiling.md](../concepts/scope-and-ceiling.md).
+
+- **Boot-time integrity check.** Modified images have not booted cleanly, and no self-check has
+  been located (static searches found none). It is open whether the device enforces an
+  image-level check or, e.g., validates a dump descriptor at boot.
+  *What would settle it:* locating the check (or proving its absence) — likely needs a runtime
+  trace on hardware, since "no evidence of a check" is not "no check".
+  See [boot.md](../concepts/boot.md), [safety-model.md](../concepts/safety-model.md).
+
+- **Two- vs three-processor framing.** Resolved for the docs' purposes (see above) but kept
+  here as a standing item because the sub-CPU's precise role is an inference from its peripheral
+  mix, not a fully traced data path, and the ARM↔DSP mailbox framing is only partially recovered.
+  *What would settle it:* tracing the sub-CPU UART protocol and the DSP voice-descriptor layout.
+  See [architecture.md](../concepts/architecture.md).
+
+### Blocked work (stated, not resolved)
+
+- **T10 — step-clock internals.** The per-step flam/probability/sub-step emission and the exact
+  tempo→pulse-cadence arithmetic sit behind runtime-constructed C++ player vtables
+  (`vtable[+0x24]`) that a linear/Capstone scan cannot follow; a decompiler/data-flow tool was
+  unavailable in the analysis environment. The transport layer and tick distribution *are*
+  mapped. **Blocked.** See [step-clock.md](internals/step-clock.md).
+
+- **T20 — firmware-driven writer end-to-end.** A function-level emulator reproduces the writer
+  by hand and produces a byte-accurate container, but the firmware's own top-level per-section
+  driver queries a µT-Kernel pattern-store subsystem that only exists once boot initialisation
+  runs, which a function-level harness does not do. A fully self-driven, byte-for-byte run is
+  **blocked** on modelling that store. See [export-path.md](internals/export-path.md).

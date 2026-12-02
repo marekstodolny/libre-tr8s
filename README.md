@@ -62,6 +62,10 @@ The TR-8S splits work between an ARM application processor (the firmware image w
 a separate **BMC DSP** co-processor that does the actual per-sample sound synthesis. The DSP's
 voice microcode is **not** part of the ARM image we can see.
 
+> There is also a third, smaller **panel sub-CPU** (STM32-class) that handles front-panel I/O;
+> its firmware rides inside the same update file and is flashed over an internal UART. It does
+> not change the modification ceiling described below — the hard wall is the ARM↔DSP boundary.
+
 That means owner modifications can reach **everything the ARM controls** — the sequencer, the
 UI/pages, MIDI and SysEx, file I/O, parameter handling, and *how* and *with what parameters*
 voices are triggered — but they **cannot** replace the drum-synthesis engine itself. Large,
