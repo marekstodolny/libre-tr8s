@@ -105,6 +105,29 @@ harness does not run. Milestone m8 reaches that boundary and asserts it, so the 
 fact. See [export path](../analysis/internals/export-path.md#running-the-writer-end-to-end--partially-blocked)
 and [open questions](../analysis/open-questions.md) (T20).
 
+## What a passing result does and does not prove
+
+A passing milestone is evidence about the container layer, not a guarantee that a real unit would
+accept the file.
+
+- **[observed] Container layer: satisfied.** The firmware's own reader accepts the emulator's file
+  and rejects each tampered variant (a bad entry self-CRC, a bad header CRC, a zero-size section).
+- **Section contents are not validated by that reader.** It skips over section data and never
+  checks the per-section data CRC, so payload corruption is invisible at this layer. Parsing of the
+  contents happens in per-family loaders that only m7 exercises, and only on the emulator's own
+  data.
+- **The 12-byte id constant is not interpreted here.** Setting those bytes to a different value and
+  re-sealing the header CRC still passes. A zero constant is not a rejection reason; it just
+  differs from a real export.
+- **The CRC arithmetic is modelled.** The firmware's helpers run and write every CRC byte, but the
+  hardware CRC block behind them is not part of the image, so the harness models it with a
+  standard CRC-32 and calibrates that model against a real export. The model matches all four
+  checked fields, so this is checked, not assumed.
+- **The real top-level writer does not run end to end** (see above), so the sizes it computes are
+  not reproduced; the harness drives the same call sequence instead.
+- **[inferred] The entry's `+0x10` field is an item count**, not a type tag, which retires an earlier
+  note that called it an export mode tag. See [.t8p container](../analysis/formats/t8p-container.md).
+
 ## Caveats
 
 - **Unicorn version.** [observed] Version 2.1.4 loses conditional-execution (IT block) state when
