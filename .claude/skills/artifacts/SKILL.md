@@ -22,6 +22,8 @@ and `artifacts/README.md` are committed. Nothing Roland-made ever enters git
 `kind  id  path  sha256  essential|-  from|-  info`
 
 `path` is relative to `artifacts/`. `info` = where to obtain it (`src`) or how it was made (`out`).
+`info` names a project tool or docs page — **never** keys, IVs, or other protection-circumvention
+parameters (`PUBLISHING-POLICY.md`).
 `from` = the `src` id an `out` was derived from. Don't hand-edit rows with an editor that turns
 tabs into spaces; prefer `make artifacts-add`.
 
@@ -55,5 +57,6 @@ make artifacts-add ARGS="out out/ID/NAME --id ID-dec --from ID --info 'how it wa
 4. Before committing the manifest change, run the **publishing-guard** skill. The guard blocks
    anything under `artifacts/` except `MANIFEST` and `README.md`.
 
-When a hash changes because the user has a different firmware version, add a new entry rather
-than overwriting — the manifest also records which versions the docs refer to.
+When a hash changes because the user has a different firmware version, add a new entry under a
+**versioned path** (`src/fw140/...`, `src/fw150/...`) — the manifest also records which versions
+the docs refer to. `add` refuses a second entry for the same path.

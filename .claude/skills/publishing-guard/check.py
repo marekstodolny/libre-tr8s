@@ -67,9 +67,27 @@ MAX_BINARY_BYTES = 2048   # an unexplained binary file larger than this -> HARD
 
 def staged_paths() -> list[str]:
     out = subprocess.run(
-        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
+        ["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"],
         capture_output=True, text=True)
-    return [p for p in out.stdout.splitlines() if p.strip()]
+    return [p for p in out.stdout.split("\0") if p.strip()]
+
+
+def _repo_root() -> str:
+    r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    return (r.stdout.strip() or os.getcwd()).replace("\\", "/")
+
+
+ROOT = _repo_root()
+
+
+def repo_rel(path: str) -> str:
+    """Normalise to a repo-root-relative, forward-slash path (handles ./, absolute, backslashes)."""
+    p = path.replace("\\", "/")
+    if os.path.isabs(p):
+        p = os.path.realpath(p).replace("\\", "/")
+    if p.startswith(ROOT + "/"):
+        p = p[len(ROOT) + 1:]
+    return os.path.normpath(p).replace(os.sep, "/")
 
 
 def read_staged(path: str) -> bytes | None:
@@ -113,7 +131,7 @@ def scan(path: str, data: bytes) -> list[tuple[str, str]]:
     _, ext = os.path.splitext(base.lower())
 
     # 0. artifacts/ holds BYO files; only the manifest and README may be tracked
-    norm = path.replace("\\", "/")
+    norm = repo_rel(path)
     if norm.startswith("artifacts/") and norm not in ARTIFACTS_ALLOWED:
         findings.append(("HARD", "artifacts/ may only contain MANIFEST and README.md — BYO files are never committed"))
 
