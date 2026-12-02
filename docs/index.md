@@ -19,6 +19,11 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 - [Boot](concepts/boot.md)
 - [Scope &amp; ceiling](concepts/scope-and-ceiling.md)
 - [Safety model](concepts/safety-model.md)
+- [Version history](concepts/version-history.md)
+- [Firmware image &amp; encryption](concepts/firmware-image-and-encryption.md)
+
+## Guides
+- [Safety and recovery](guides/safety-and-recovery.md)
 
 ## Analysis — file formats
 - [.t8p container](analysis/formats/t8p-container.md)
@@ -27,6 +32,7 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 - [Kit / Tone / PCMT records](analysis/formats/kit-tone-pcmt-records.md)
 - [TSV export](analysis/formats/tsv-export.md)
 - [WAVE samples](analysis/formats/wave-samples.md)
+- [Init / parameter file](analysis/formats/init-param.md)
 
 ## Analysis — firmware internals
 - [Export path](analysis/internals/export-path.md)
@@ -37,6 +43,7 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 - [Parameters](analysis/internals/parameters.md)
 - [Sample playback](analysis/internals/sample-playback.md)
 - [RTOS tasks](analysis/internals/rtos-tasks.md)
+- [Page system &amp; input dispatch](analysis/internals/page-system.md)
 
 ## Reconciliation
 - [Open questions &amp; reconciled contradictions](analysis/open-questions.md)

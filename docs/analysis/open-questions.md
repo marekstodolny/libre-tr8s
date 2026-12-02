@@ -119,6 +119,18 @@ These are genuinely unresolved and were not forced to a conclusion.
   *What would settle it:* tracing the sub-CPU UART protocol and the DSP voice-descriptor layout.
   See [architecture.md](../concepts/architecture.md).
 
+- **The 12-byte `+0x20` "id" field across containers — related forms, algorithm unresolved.**
+  Three containers carry a 12-byte field at header `+0x20`: in an export `.t8p` it is a *fixed*
+  per-firmware constant; in a PCMT record a same-width field overlaps that constant plus a small
+  counter; in the **init / parameter (`.tr8s`) file** the field instead *varies* exactly when the
+  preset data changes, and its derivation has not been reproduced. Whether these are the same
+  mechanism, and whether the device enforces the init-file value (versus keeping it only as a
+  fingerprint), is open.
+  *What would settle it:* derive the init-file value from the section bytes (identify the
+  hash/checksum), and test on hardware whether a wrong value is rejected.
+  See [init-param.md](formats/init-param.md), [t8p-container.md](formats/t8p-container.md),
+  [kit-tone-pcmt-records.md](formats/kit-tone-pcmt-records.md).
+
 ### Blocked work (stated, not resolved)
 
 - **T10 — step-clock internals.** The per-step flam/probability/sub-step emission and the exact
