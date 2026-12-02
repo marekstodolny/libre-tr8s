@@ -22,12 +22,11 @@ This file only points; read the current files for truth. Don't trust a summary o
 - **`artifacts/`** — gitignored BYO files (+ committed `MANIFEST` of checksums); `make artifacts-check|list|add`. Use the `artifacts` skill.
 - **`Makefile`** — `make docs` previews the site at http://localhost:4000; `make docs-stop`.
 
-## Deeper source material (not in this repo)
+## Local instructions
 
-The raw, evidence-heavy reverse-engineering notes and the emulator live in **sibling repos under
-`~/apps/roland/`** (e.g. `tr8s/`, `tr8s-team-update/`). Treat those as the source; this repo is
-the distilled, clean-room public face. Pull facts from there, re-check against `docs/`, and never
-copy firmware disassembly, dumps, keys, or samples into this public repo.
+Personal or machine-specific instructions (for example, where your sibling source repos live)
+belong in **`CLAUDE.local.md`** at the repo root. It is gitignored and never committed; Claude
+Code loads it automatically when present. Keep anything private to your machine there.
 
 ## Conventions
 
