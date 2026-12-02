@@ -56,6 +56,7 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 - [Debug menu](analysis/internals/debug-menu.md)
 - [Preset loading](analysis/internals/preset-loading.md)
 - [Call graph coverage](analysis/internals/call-graph-coverage.md)
+- [TCM module](analysis/internals/tcm-module.md)
 
 ## Reconciliation
 - [Open questions &amp; reconciled contradictions](analysis/open-questions.md)
