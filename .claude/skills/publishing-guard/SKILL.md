@@ -41,7 +41,8 @@ carry firmware, decompiled code, samples, or keys.
 
 ## What it checks (and its limits)
 
-Forbidden file types and firmware filename patterns; unexplained binary blobs; PEM private keys;
+Anything staged under `artifacts/` other than `MANIFEST` and `README.md` (HARD);
+forbidden file types and firmware filename patterns; unexplained binary blobs; PEM private keys;
 dense decompiler tokens (`FUN_`/`DAT_`/`undefined`/…); long runs of raw disassembly lines; and
 bulk raw-hex dumps. It is a heuristic — it can miss things and can false-positive. It does not
 replace reading `PUBLISHING-POLICY.md` or, for real edge cases, a lawyer. Human judgment owns the

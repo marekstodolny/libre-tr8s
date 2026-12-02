@@ -61,6 +61,7 @@ PEM = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 DECOMP_THRESHOLD = 8      # total decompiler-token hits in one file -> REVIEW
 DISASM_RUN = 20           # a block of this many disasm-looking lines -> REVIEW
 HEXBLOB_RUN = 8           # a run of this many raw-hex lines -> REVIEW
+ARTIFACTS_ALLOWED = {"artifacts/MANIFEST", "artifacts/README.md"}
 MAX_BINARY_BYTES = 2048   # an unexplained binary file larger than this -> HARD
 
 
@@ -110,6 +111,11 @@ def scan(path: str, data: bytes) -> list[tuple[str, str]]:
     findings = []
     base = os.path.basename(path)
     _, ext = os.path.splitext(base.lower())
+
+    # 0. artifacts/ holds BYO files; only the manifest and README may be tracked
+    norm = path.replace("\\", "/")
+    if norm.startswith("artifacts/") and norm not in ARTIFACTS_ALLOWED:
+        findings.append(("HARD", "artifacts/ may only contain MANIFEST and README.md — BYO files are never committed"))
 
     # 1. forbidden file types
     if ext in HARD_EXT:
