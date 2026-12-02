@@ -1,0 +1,3 @@
+# kind<TAB>id<TAB>path<TAB>sha256<TAB>essential|-<TAB>from|-<TAB>info
+# All fields non-empty; use - for none. path is relative to artifacts/.
+# Manage entries with: make artifacts-add ARGS="..."  (see artifacts/README.md)

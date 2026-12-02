@@ -45,3 +45,8 @@ _site/
 .jekyll-cache/
 .sass-cache/
 vendor/
+
+# --- BYO artifacts: only the manifest and README are tracked (see artifacts/README.md) ---
+artifacts/*
+!artifacts/MANIFEST
+!artifacts/README.md
