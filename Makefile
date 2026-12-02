@@ -1,5 +1,5 @@
 # libre-tr8s — developer tasks
-.PHONY: docs docs-stop artifacts-check artifacts-list artifacts-add pdf2md
+.PHONY: docs docs-stop artifacts-check artifacts-list artifacts-add pdf2md test-public test-byo
 
 DOCS_DOCKER_IMAGE := bretfisher/jekyll-serve
 DOCS_DOCKER_NAME  := tr8s-docs
@@ -31,3 +31,17 @@ artifacts-add:
 ## pdf2md: convert a manifest PDF to markdown in artifacts/out/, e.g. make pdf2md ID=TR-8S_eng03_W
 pdf2md:
 	@sh tools/pdf2md/pdf2md.sh $(ID)
+
+## test-public: tests that need no Roland files (what CI runs)
+test-public:
+	sh tools/artifacts/test-artifacts.sh
+	@for d in src/*/*/; do \
+	  [ -f "$$d/Makefile" ] && grep -q '^test-public:' "$$d/Makefile" && { echo "== $$d"; $(MAKE) -C "$$d" test-public || exit 1; }; \
+	done; true
+
+## test-byo: tests that need your own files in artifacts/ (local only; projects skip if inputs are missing)
+test-byo:
+	@sh tools/artifacts/artifacts.sh check || echo "note: artifacts check failed; BYO tests may skip"
+	@for d in src/*/*/; do \
+	  [ -f "$$d/Makefile" ] && grep -q '^test-byo:' "$$d/Makefile" && { echo "== $$d"; $(MAKE) -C "$$d" test-byo || exit 1; }; \
+	done; true

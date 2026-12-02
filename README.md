@@ -1,5 +1,7 @@
 # libre-tr8s
 
+**Docs: <https://marekstodolny.github.io/libre-tr8s/>**
+
 **Community fix & patching tools for the Roland TR-8S.**
 
 An independent, open toolkit and documentation set built by owners of the Roland TR-8S
