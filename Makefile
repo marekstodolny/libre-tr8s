@@ -39,6 +39,8 @@ pdf2md:
 ## test-public: tests that need no Roland files (what CI runs)
 test-public:
 	sh tools/artifacts/test-artifacts.sh
+	sh tools/artifacts/check-docs.sh
+	python3 tools/docs/check-frontmatter.py
 	@for d in src/*/*/; do \
 	  [ -f "$$d/Makefile" ] && grep -q '^test-public:' "$$d/Makefile" && { echo "== $$d"; $(MAKE) -C "$$d" test-public || exit 1; }; \
 	done; true

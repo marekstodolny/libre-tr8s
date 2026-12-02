@@ -95,5 +95,6 @@ own words.
 
 - [Firmware image and encryption](../concepts/firmware-image-and-encryption.md): why the repo
   takes this stance.
+- [Artifact catalog](artifact-catalog.md): what each file in the manifest is and where to get it.
 - [Running the emulator](emulator.md) and [Tools and code](tools-and-code.md): what consumes
   these files.

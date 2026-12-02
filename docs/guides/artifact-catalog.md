@@ -1,0 +1,123 @@
+---
+title: Artifact catalog
+summary: "A descriptive list of every file the project knows about: the firmware update files, USB drivers, the companion editor, the manuals, and the products derived from them, with what each is, where to get it and what uses it."
+status: draft
+sources:
+  - artifacts/MANIFEST
+  - the manufacturer's public support pages
+parent: Guides
+nav_order: 3
+---
+
+# Artifact catalog
+
+[Bring your own files](bring-your-own-files.md) explains how the `artifacts/` folder works. This page
+describes what is in the manifest. None of these files ship in the repository; you obtain them
+yourself, and the manifest records a checksum for each so you can check you have the same bytes.
+Sizes below are rounded and were measured on the files the project was developed against.
+
+The manufacturer's download page for the unit is the source for everything below that is not a
+manual: [the TR-8S updates and drivers page](https://www.roland.com/pl/support/by_product/tr-8s/updates_drivers). Older firmware versions
+are no longer on that page; they are found by searching for the version's title (for example
+"TR-8S System Program Ver.1.10").
+
+## At a glance
+
+| Group | Files | Needed for |
+|---|---|---|
+| [Firmware update files](#firmware-update-files) | 9 versions, v1.10 to v3.00 | the analysis, the update-container tool, the emulator |
+| [USB drivers](#usb-drivers) | 4 macOS, 2 Windows archives | reference only |
+| [Companion editor](#companion-editor) | TR Editor 2.0.0 for macOS | reference only |
+| [Manuals](#manuals) | owner's and reference manual | looking things up, and the markdown conversion |
+| [Derived products](#derived-products) | 2 manuals as markdown, 1 application image | the emulator, searching and citing |
+
+Only one file is marked **essential**, the v3.00 update file. It is the version most of the
+analysis and the emulator's address profile are written against, so the checker fails without it.
+Everything else is optional: a missing optional file is a note, not a failure.
+
+## Firmware update files
+
+An update file is a single `TR8S_UP` file (about 3.5 to 4 MB) that the unit installs through the
+manufacturer's update procedure. It is a tar-style container holding an encrypted application member and a
+parameter member. How the container is laid out, and why this project says nothing further about
+the encrypted member, is in [Firmware image and encryption](../concepts/firmware-image-and-encryption.md).
+What changed in each version is in [Version history](../concepts/version-history.md).
+
+| Id | Version | Released | Size | Notes |
+|---|---|---|---|---|
+| `tr8s_sys_v110` | 1.10 | Aug 2018 | 3.5 MB | the oldest version in the analysed set; the extension is upper case (`.BIN`) |
+| `tr8s_sys_v111` | 1.11 | Dec 2018 | 3.5 MB | upper-case extension |
+| `tr8s_sys_v113` | 1.13 | Sep 2019 | 3.5 MB | upper-case extension |
+| `tr8s_sys_v200` | 2.00 | Aug 2020 | 3.8 MB | the large feature release, including the FM generator |
+| `tr8s_sys_v201` | 2.01 | Jan 2021 | 3.8 MB | |
+| `tr8s_sys_v203` | 2.03 | Sep 2021 | 3.8 MB | |
+| `tr8s_sys_v250` | 2.50 | Aug 2022 | 3.9 MB | |
+| `tr8s_sys_v251` | 2.51 | Oct 2022 | 3.9 MB | |
+| `tr8s_sys_v300` | 3.00 | Sep 2023 | 4.0 MB | **essential**; the latest version in the set, and the one the emulator profile targets |
+
+Each lives in its own folder under `artifacts/src/firmware/`, named after its id. These are what the
+[update-container tool](tools-and-code.md) inspects, unpacks and repacks, and the nine versions are
+what the cross-version analysis compares. Point releases before 1.10 exist in the published histories
+but are outside the set the project holds.
+
+## USB drivers
+
+Six archives of the manufacturer's USB drivers, kept for reference. The macOS ones are `.tgz` and the
+Windows ones are `.zip`; they live under `artifacts/src/drivers/`.
+
+| Id | Platform | Size | Notes |
+|---|---|---|---|
+| `tr8s_macd_v100` | macOS | 2.2 MB | version 1.00 by its name [inferred] |
+| `tr8s_mac11drv102` | macOS | 1.5 MB | name suggests a driver for macOS 11 [inferred] |
+| `tr8s_mac14drv_m103` | macOS | 1.5 MB | name suggests a driver for macOS 14 [inferred] |
+| `tr8s_m15d101` | macOS | 0.9 MB | name suggests a driver for macOS 15 [inferred] |
+| `tr8s_wind_v100` | Windows | 9.4 MB | version 1.00 by its name [inferred] |
+| `tr8s_w1011d_v101DL` | Windows | 5.9 MB | name suggests a driver for Windows 10 and 11 [inferred] |
+
+Version meanings are read from the file names, not confirmed against the manufacturer's notes.
+
+## Companion editor
+
+| Id | What it is | Notes |
+|---|---|---|
+| `tr-editor-2.0.0` | the manufacturer's TR Editor, version 2.0.0, a macOS application | copied from an installed Mac (about 42 MB); the manifest identifies it by its main executable, and the rest of the bundle is unlisted |
+
+It is the manufacturer's host-side software for the unit, kept as a reference for how that software
+behaves. It sits at `artifacts/src/tr-editor/`. The version-3.00 release notes mention editor
+support, which is why it is in the set.
+
+## Manuals
+
+| Id | Document | Pages | Size |
+|---|---|---|---|
+| `TR-8S_eng03_W` | Owner's Manual (English) | 24 | 3.0 MB |
+| `TR-8S_Reference_eng05_W` | Reference Manual (English) | 56 | 3.3 MB |
+
+Both are public PDFs from the manufacturer's static asset host; the manifest has the exact URLs. The
+owner's manual covers the basics, and the reference manual has the parameter tables and detailed
+operation. They live under `artifacts/src/docs/`.
+
+## Derived products
+
+Products are made from a source file, never downloaded. Each names the entry it came from.
+
+| Id | Made from | What it is | Made by |
+|---|---|---|---|
+| `TR-8S_eng03_W-md` | `TR-8S_eng03_W` | the owner's manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_eng03_W` |
+| `TR-8S_Reference_eng05_W-md` | `TR-8S_Reference_eng05_W` | the reference manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_Reference_eng05_W` |
+| `tr8s_sys_v300-app` | `tr8s_sys_v300` | the v3.00 application image the [emulator](emulator.md) runs | you produce it privately; this project describes no method |
+
+The markdown files are searchable and citable by page, and they stay out of the repository like the
+PDFs. The application image is the one product here that the repository cannot help you make.
+
+## One entry that is not described
+
+The manifest holds one further entry for private, user-supplied material. It is deliberately not
+described here: the project hosts none of it and documents no way to obtain it. See
+[Firmware image and encryption](../concepts/firmware-image-and-encryption.md) for the stance behind
+that.
+
+## Keeping this page honest
+
+A check in `make test-public` fails if a manifest entry is missing from this page, so a new artifact
+cannot be added without describing it here.

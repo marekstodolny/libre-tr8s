@@ -6,7 +6,7 @@ sources:
   - src/emulator/unicorn-py/README.md
   - src/emulator/unicorn-py/selftest.py
 parent: Guides
-nav_order: 3
+nav_order: 4
 ---
 
 # Running the emulator
