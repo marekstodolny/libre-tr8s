@@ -2,6 +2,7 @@
 name = "tr8s-core"
 version = "0.1.0"
 edition = "2021"
+license = "GPL-3.0-or-later"
 publish = false
 description = "Readers/writers for Roland TR-8S preset containers, T8P exports and debug TSV dumps"
 
