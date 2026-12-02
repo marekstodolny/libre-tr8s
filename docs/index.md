@@ -37,6 +37,7 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 - [Pattern record](analysis/formats/pattern-record.md)
 - [Kit / Tone / PCMT records](analysis/formats/kit-tone-pcmt-records.md)
 - [TSV export](analysis/formats/tsv-export.md)
+- [Parameter enumerations](analysis/formats/parameter-enums.md)
 - [WAVE samples](analysis/formats/wave-samples.md)
 - [Init / parameter file](analysis/formats/init-param.md)
 
@@ -53,6 +54,8 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 - [Version feature map](analysis/internals/version-feature-map.md)
 - [Sub-CPU](analysis/internals/sub-cpu.md)
 - [Debug menu](analysis/internals/debug-menu.md)
+- [Preset loading](analysis/internals/preset-loading.md)
+- [Call graph coverage](analysis/internals/call-graph-coverage.md)
 
 ## Reconciliation
 - [Open questions &amp; reconciled contradictions](analysis/open-questions.md)
