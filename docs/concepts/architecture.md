@@ -2,7 +2,7 @@
 title: Compute architecture
 summary: How the TR-8S splits work across an ARM application processor, a small panel controller, and a dedicated sound-synthesis DSP.
 status: draft
-sources: [tr8s-team-update/HANDOFF.md, tr8s-team-update/docs/image-map.md, tr8s-team-update/tasks/done/T13-sample-playback-path.md, tr8s-team-update/tasks/done/T16-rtos-tasks.md, tr8s/analysis/subcpu.md, tr8s/analysis/subcpu_protocol.md, tr8s/analysis/dsp_programs.md, tr8s/analysis/platform_subtraction.md]
+sources: [tr8s-team-update/HANDOFF.md, tr8s-team-update/docs/image-map.md, tr8s-team-update/tasks/done/T13-sample-playback-path.md, tr8s-team-update/tasks/done/T16-rtos-tasks.md, tr8s/analysis/subcpu.md, tr8s/analysis/subcpu_protocol.md, tr8s/analysis/dsp_programs.md, tr8s/analysis/platform_subtraction.md, owner board inspection and photographs (unverified, not fact-checked)]
 parent: Concepts
 nav_order: 1
 ---
@@ -71,6 +71,26 @@ voice is triggered, but you cannot replace the sound-generation algorithm itself
   stability across sound-engine releases). The DSP program payloads most likely live
   outside the update file entirely; reading them would require a hardware flash dump,
   not just an update image.
+
+## Board hardware (unverified owner observation)
+
+> **Status: unverified.** This section is an **observation** made by the project owner from
+> inspecting the physical main board and from board photographs. It has **not been
+> fact-checked** against datasheets, service documentation, or a second unit, and nothing else
+> in these docs depends on it. Treat every line as "reported", not "established".
+
+| Item | Reported | Notes |
+|---|---|---|
+| Main board | assembly `5100058834` | Marking read from the board. |
+| Sound/DSP chip | Roland "BMC" part `5100040716`, BGA package | Also described as the supervisory/UI part in the owner's notes; that role split is **not** verified here and may not match the three-processor picture above. |
+| Firmware/sample storage | Spansion `S29GL512S10TFI01`, 512 Mbit (64 MB) parallel NOR flash, TSOP56 | Reported to hold the bootloader, system, factory samples and DSP models. Would be consistent with the external flash window mentioned above (inference). |
+| Working memory | ISSI `IS42S16160G-7TL`, 256 Mbit (32 MB) SDR SDRAM, 143 MHz class | One package on the rear; a matching one reported on the front. |
+| Storage / I/O | SD card slot wired to the main chip; USB-B (audio + MIDI); 5-pin DIN MIDI, opto-isolated | Panel and LEDs reported to connect over three flat cables. |
+
+Practical consequence, if the flash part is as reported: it is a TSOP56 package, so reading
+or reprogramming it outside the normal update path would need a flash programmer on the part,
+so the manufacturer's update path (see [safety and recovery](../guides/safety-and-recovery.md))
+is the practical route for owners. No flash dump exists in this project today.
 
 ## Open unknowns
 
