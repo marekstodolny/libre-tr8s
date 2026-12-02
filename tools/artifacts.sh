@@ -7,6 +7,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ARTIFACTS_DIR=${ARTIFACTS_DIR:-$ROOT/artifacts}
 MANIFEST=$ARTIFACTS_DIR/MANIFEST
 TAB=$(printf '\t')
+CR=$(printf '\r')
+NL=$(printf '\n_'); NL=${NL%_}
 
 die() { echo "artifacts: $*" >&2; exit 1; }
 
@@ -25,11 +27,12 @@ has_path() { P="$1" awk -F'\t' '$3==ENVIRON["P"] {f=1} END{exit !f}' "$MANIFEST"
 cmd_check() {
   if [ ! -f "$MANIFEST" ]; then echo "note: no manifest at $MANIFEST"; return 0; fi
   fails=0; n=0
-  while IFS=$TAB read -r kind id path sha essential from info; do
+  while IFS=$TAB read -r kind id path sha essential from info || [ -n "$kind" ]; do
     n=$((n+1))
     case "$kind" in ''|'#'*) continue;; esac
     case "$info" in *"$TAB"*) info=;; esac
-    if [ -z "$info" ] || { [ "$kind" != src ] && [ "$kind" != out ]; } \
+    case "$sha" in *[!0-9a-f]*) sha=;; esac
+    if [ -z "$info" ] || [ "${#sha}" != 64 ] || { [ "$kind" != src ] && [ "$kind" != out ]; } \
        || { [ "$essential" != essential ] && [ "$essential" != - ]; }; then
       echo "FAIL line $n: malformed row (need 7 non-empty tab-separated fields; use '-' for none)"
       fails=$((fails+1)); continue
@@ -64,7 +67,7 @@ cmd_check() {
 
 cmd_list() {
   [ -f "$MANIFEST" ] || { echo "note: no manifest at $MANIFEST"; return 0; }
-  while IFS=$TAB read -r kind id path sha essential from info; do
+  while IFS=$TAB read -r kind id path sha essential from info || [ -n "$kind" ]; do
     case "$kind" in ''|'#'*) continue;; esac
     if [ -f "$ARTIFACTS_DIR/$path" ]; then st=present; else st=missing; fi
     [ "$essential" = essential ] && flag=" (essential)" || flag=
@@ -79,10 +82,10 @@ cmd_add() {
   id=; essential=-; from=-; info=
   while [ $# -gt 0 ]; do
     case "$1" in
-      --id) id=$2; shift 2;;
+      --id) [ $# -ge 2 ] || die "--id needs a value"; id=$2; shift 2;;
       --essential) essential=essential; shift;;
-      --from) from=$2; shift 2;;
-      --info) info=$2; shift 2;;
+      --from) [ $# -ge 2 ] || die "--from needs a value"; from=$2; shift 2;;
+      --info) [ $# -ge 2 ] || die "--info needs a value"; info=$2; shift 2;;
       *) die "unknown option: $1";;
     esac
   done
@@ -90,11 +93,13 @@ cmd_add() {
   case "$path" in "$kind"/*) ;; *) die "path must be under $kind/ (relative to artifacts/)";; esac
   [ -f "$ARTIFACTS_DIR/$path" ] || die "file not found: $ARTIFACTS_DIR/$path"
   if [ -z "$id" ]; then id=$(basename "$path"); id=${id%.*}; fi
+  [ -n "$id" ] || die "empty id; pass --id"
   for v in "$id" "$path" "$from" "$info"; do
-    case "$v" in *"$TAB"*) die "tab characters are not allowed in fields";; esac
+    case "$v" in *"$TAB"*|*"$NL"*|*"$CR"*) die "tab/newline characters are not allowed in fields";; esac
   done
   [ ! -f "$MANIFEST" ] || ! awk -F'\t' -v i="$id" '$1!~/^#/ && $2==i {f=1} END{exit !f}' "$MANIFEST" \
     || die "duplicate id: $id"
+  [ ! -f "$MANIFEST" ] || ! has_path "$path" || die "duplicate path: $path (use a versioned path, e.g. src/fw140/...)"
   if [ "$kind" = src ]; then
     [ -n "$info" ] || die "src needs --info (where to obtain it)"
     [ "$from" = - ] || die "--from only applies to out"
@@ -104,11 +109,14 @@ cmd_add() {
     [ -f "$MANIFEST" ] && has_id src "$from" || die "--from id not found among src entries: $from"
     [ -n "$info" ] || info=unspecified
   fi
-  sum=$(hash_file "$ARTIFACTS_DIR/$path")
+  sum=$(hash_file "$ARTIFACTS_DIR/$path" 2>/dev/null)
+  case "$sum" in *[!0-9a-f]*|'') sum=;; esac
+  [ "${#sum}" = 64 ] || die "could not hash $path (unreadable file or no sha256 tool)"
   if [ ! -f "$MANIFEST" ]; then
     printf '%s\n' '# kind<TAB>id<TAB>path<TAB>sha256<TAB>essential|-<TAB>from|-<TAB>info' \
       '# All fields non-empty; use - for none. path is relative to artifacts/.' > "$MANIFEST"
   fi
+  [ -z "$(tail -c1 "$MANIFEST")" ] || printf '\n' >> "$MANIFEST"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$id" "$path" "$sum" "$essential" "$from" "$info" >> "$MANIFEST"
   echo "added $kind $id ($sum)"
 }

@@ -18,6 +18,9 @@ and `MANIFEST`** — never commit firmware, samples, or anything derived from th
 
 Files present in `src/` or `out/` but not in `MANIFEST` are reported as `unlisted` (a note).
 
+Keep `info` to a source URL / project tool name. Never put keys or circumvention parameters in it.
+Different versions of a file go under versioned paths (`src/fw140/…`).
+
 ## Commands
 
 ```sh
