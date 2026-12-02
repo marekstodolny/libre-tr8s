@@ -38,6 +38,7 @@ src/
 |---|---|---|
 | `src/formats/tr8s-core` | Rust, no dependencies | Reads and writes the preset container, .t8p pattern exports and debug TSV dumps, with typed pattern, kit and tone views. Unknown fields are kept as raw bytes, so an unmodified file round-trips byte for byte. Includes an inspection tool. See the [format docs](../analysis/formats/index.md). |
 | `src/formats/update-container` | Python | Inspects, unpacks, verifies and repacks the update file. The program member is carried through verbatim; the tool never decrypts or re-encrypts anything. |
+| `src/formats/init-param` | Python | Inspects, decodes and verifies the plaintext factory preset container: checks the three redundant copies, the trailer and every section checksum. Read-only; verified against all nine versions. See the [init / parameter file](../analysis/formats/init-param.md). |
 | `src/formats/sysex` | Python | A small generic codec for Roland-style SysEx: checksum, 7-bit packing, framing. The caller supplies the header, because the TR-8S model id is an [open question](../analysis/open-questions.md). |
 | `src/emulator/unicorn-py` | Python | The function-level emulator. See [Running the emulator](emulator.md). |
 | `tools/artifacts` | shell | Checks your files against the manifest. See [Bring your own files](bring-your-own-files.md). |
