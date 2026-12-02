@@ -1,0 +1,9 @@
+title: libre-tr8s
+description: Community fix & patching tools for the Roland TR-8S
+theme: just-the-docs
+search_enabled: true
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
