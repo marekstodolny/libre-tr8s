@@ -53,3 +53,6 @@ artifacts/*
 
 # Local planning docs (specs/plans) - not published with the site
 docs/superpowers/
+
+# Local, per-user Claude Code instructions
+CLAUDE.local.md
