@@ -1,5 +1,5 @@
 # libre-tr8s — developer tasks
-.PHONY: docs docs-stop artifacts-check artifacts-list artifacts-add
+.PHONY: docs docs-stop artifacts-check artifacts-list artifacts-add pdf2md
 
 DOCS_DOCKER_IMAGE := bretfisher/jekyll-serve
 DOCS_DOCKER_NAME  := tr8s-docs
@@ -27,3 +27,7 @@ artifacts-list:
 ## artifacts-add: record a file, e.g. make artifacts-add ARGS="src src/x.bin --id x --essential --info URL"
 artifacts-add:
 	@sh tools/artifacts/artifacts.sh add $(ARGS)
+
+## pdf2md: convert a manifest PDF to markdown in artifacts/out/, e.g. make pdf2md ID=TR-8S_eng03_W
+pdf2md:
+	@sh tools/pdf2md/pdf2md.sh $(ID)

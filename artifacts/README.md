@@ -30,4 +30,17 @@ make artifacts-add ARGS="src src/NAME --id ID --essential --info 'where to get i
 make artifacts-add ARGS="out out/ID/NAME --id ID-dec --from ID --info 'how it was made'"
 ```
 
+## Manuals as markdown
+
+```sh
+make pdf2md ID=TR-8S_Reference_eng05_W    # -> out/<ID>/<name>.md, registered as <ID>-md
+```
+
+Converts a PDF `src` entry with `pymupdf4llm` (venv auto-created in `tools/pdf2md/.venv`), one
+`<!-- page N -->` marker per page so docs can cite pages. Output stays gitignored (Roland's text);
+cite it from `docs/`, never copy it in. Two-column pages are converted column by column. The
+script prints `check: page N ...` for pages where words from the PDF text layer are missing or
+garbled in the markdown — verify those against the PDF. Tall tables with wrapped cells can still
+come out as fragmented rows.
+
 Runs on macOS, Linux and Windows (Git Bash); needs `shasum`, `sha256sum` or `openssl`.
