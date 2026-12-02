@@ -1,0 +1,40 @@
+# --- Firmware and any manufacturer-supplied files must NEVER be committed ---
+# Bring Your Own Firmware: keep these out of the repo by construction.
+*.bin
+*.svf
+*.img
+TR8S_UP*
+tr8s_sys*
+tr8s_v*
+init_param*
+*.tr8s
+# Device data exports (your own content, but keep the repo clean)
+*.t8p
+*.t8k
+*.tsv
+*.wav
+# Firmware/working directories
+firmware/
+local/
+images/
+decrypted/
+extracted/
+
+# --- Build / tooling artifacts ---
+build/
+dist/
+target/
+**/target/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.o
+*.elf
+*.map
+
+# --- OS / editor noise ---
+.DS_Store
+*.swp
+.idea/
+.vscode/

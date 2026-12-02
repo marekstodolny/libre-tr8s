@@ -1,0 +1,127 @@
+# libre-tr8s
+
+**Community fix & patching tools for the Roland TR-8S.**
+
+An independent, open toolkit and documentation set built by owners of the Roland TR-8S
+drum machine. Its goal is to keep the instrument fully working — fix known bugs, improve
+day-to-day ergonomics, and add owner-defined features — now that the manufacturer's active
+software support has wound down.
+
+This project works in the spirit of the **Right to Repair**, and within EU law on reverse
+engineering for maintenance and interoperability. We believe the owner of a piece of
+hardware should be able to repair it and adapt it to their own needs when the manufacturer
+no longer ships updates.
+
+> **Status:** early. The offline half is mature — file formats, the export/import path, and
+> the firmware's data model are documented and reproduced in a function-level emulator. The
+> on-device half (running your own code safely on the unit) is work in progress. See
+> [Project status](#project-status).
+
+---
+
+## Ethics and legal (please read)
+
+- **No manufacturer intellectual property.** This repository contains **no** firmware files,
+  no sound samples, and no source code belonging to Roland Corporation. It holds only our own
+  analysis notes, documentation, and independently written tools.
+- **Bring Your Own Firmware (BYOF).** The tools here operate only on update files that **you**
+  downloaded yourself, directly from the manufacturer's official site, for the unit you own.
+  Nothing in this repo distributes or reproduces those files — they stay on your machine.
+- **No affiliation.** This is an educational and maintenance project. It is **not** affiliated
+  with, supported by, or authorized by Roland. All trade names (Roland, TR-8S, ACB, …) belong
+  to their respective owners and are used only for identification.
+- **Warranty and risk.** Loading modified software onto hardware carries a real risk of
+  damaging the device (bricking). **You use these tools entirely at your own risk.** The unit
+  is recoverable to stock through the manufacturer's normal firmware-update path; keep a clean
+  copy of your original update file before you change anything.
+
+## Why this exists
+
+The TR-8S is a capable instrument that owners intend to keep using for many years. When the
+vendor stops fixing bugs, the choices are to live with the defects or to repair the device
+ourselves. This project is the second choice, done carefully and in the open, so that what one
+owner learns another owner can reuse — instead of everyone re-deriving the same facts alone.
+
+## What this is / isn't
+
+**It is:**
+- documentation of the TR-8S's own data files (patterns, kits, tones, samples) and its
+  firmware layout, derived by our own static analysis of firmware *you* supply;
+- host-side tools: a function-level emulator for testing changes offline, format
+  readers/writers, and a SysEx utility;
+- a disciplined, evidence-cited knowledge base so findings accumulate instead of evaporating.
+
+**It isn't:**
+- a firmware download, a crack, or a redistribution of anything Roland owns;
+- a way to pirate sound content;
+- a product with any warranty or guarantee of fitness.
+
+## Scope and ceiling (set expectations honestly)
+
+The TR-8S splits work between an ARM application processor (the firmware image we analyse) and
+a separate **BMC DSP** co-processor that does the actual per-sample sound synthesis. The DSP's
+voice microcode is **not** part of the ARM image we can see.
+
+That means owner modifications can reach **everything the ARM controls** — the sequencer, the
+UI/pages, MIDI and SysEx, file I/O, parameter handling, and *how* and *with what parameters*
+voices are triggered — but they **cannot** replace the drum-synthesis engine itself. Large,
+useful playground; one hard wall. Features are designed to live inside the ARM's authority.
+
+## Repository layout
+
+```
+libre-tr8s/
+  docs/     documentation: file formats, firmware map, analysis notes, the knowledge base
+  tools/    host-side tooling: the emulator, repack/patch helpers, the SysEx CLI
+  rust/     Rust crates: the data-model SDK and (later) on-device payloads
+  README.md
+```
+
+Firmware and binary artifacts are **git-ignored on purpose** (see `.gitignore`) so that a
+manufacturer file can never be committed by accident. Keep your own firmware outside the repo,
+or in an ignored path.
+
+## Project status
+
+| Area | State |
+|---|---|
+| `.t8p` / backup container formats + CRCs | documented, reproduced byte-exact |
+| Pattern / kit / tone / PCMT record layouts | mapped and verified against device exports |
+| Firmware file writers, importer, validation | traced with addresses and error codes |
+| RTOS / memory layout, TCM module, task list | mapped |
+| Function-level emulator (offline testing) | round-trips real data through the firmware's own code |
+| Byte-exact repack of a user-supplied update | proven (no-change rebuild is identical) |
+| Running your own code on the unit | **in progress** — the current focus |
+
+**Current goal:** a safe, reversible, emulator-gated way to run a small piece of our own code
+on the unit — the on-device "hello world" — after which bug fixes and custom features become
+ordinary edit cycles.
+
+## Safety model
+
+Two rules keep this from bricking units:
+
+1. **Emulate before flash.** Every change is run against the final patched image bytes in the
+   emulator and must behave correctly there *before* it ever touches hardware.
+2. **One-command revert.** Keep the original update file staged; reverting to stock is a single,
+   rehearsed step, not an improvisation.
+
+A failure must produce an observable signal (a timestamp, an LED, a byte out) before it is
+allowed to become a hypothesis. Guessing at a frozen unit wastes the most time of anything.
+
+## Contributing
+
+Findings belong in the knowledge base with the evidence that supports them, tagged as
+*observed*, *inferred*, or *unknown* — not as unsourced claims. Open questions are tracked, not
+quietly dropped. Bring your own firmware; never commit one.
+
+## License
+
+To be decided by the project owner. Until a `LICENSE` file is added, no license is granted for
+reuse. (Documentation and independently written tooling are candidates for a permissive or
+copyleft license; firmware is never part of this repo regardless.)
+
+---
+
+*Not affiliated with Roland Corporation. Roland and TR-8S are trademarks of their respective
+owners. Use at your own risk.*
