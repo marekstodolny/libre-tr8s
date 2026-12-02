@@ -1,0 +1,10 @@
+[package]
+name = "tr8s-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Readers/writers for Roland TR-8S preset containers, T8P exports and debug TSV dumps"
+
+[dependencies]
+# Deliberately empty: the crate uses only the Rust standard library so it can
+# build on an offline machine.
