@@ -1,16 +1,20 @@
 # libre-tr8s — developer tasks
-.PHONY: docs docs-stop artifacts-check artifacts-list artifacts-add pdf2md test-public test-byo
+.PHONY: docs docs-image docs-stop artifacts-check artifacts-list artifacts-add pdf2md test-public test-byo
 
-DOCS_DOCKER_IMAGE := bretfisher/jekyll-serve
 DOCS_DOCKER_NAME  := tr8s-docs
 DOCS_DOCKER_PORT  := 4000
+# The image is built once and tagged with a hash of what goes into it, so it rebuilds only when
+# tools/docs/Dockerfile or docs/Gemfile change.
+DOCS_IMAGE := tr8s-docs:$(shell cat docs/Gemfile tools/docs/Dockerfile | shasum | cut -c1-8)
+
+## docs-image: build the docs preview image if it does not exist yet (cached afterwards)
+docs-image:
+	@docker image inspect $(DOCS_IMAGE) >/dev/null 2>&1 || docker build -t $(DOCS_IMAGE) -f tools/docs/Dockerfile docs
 
 ## docs: live docs preview (just-the-docs) at http://localhost:$(DOCS_DOCKER_PORT) — Ctrl-C to stop
-docs:
-	docker run --rm -it --name $(DOCS_DOCKER_NAME) --platform linux/amd64 -p $(DOCS_DOCKER_PORT):4000 \
-	  -v "$(CURDIR)/docs":/site --entrypoint sh $(DOCS_DOCKER_IMAGE) \
-	  -c "cd /site && bundle install && bundle exec jekyll serve -H 0.0.0.0 -P 4000 \
-	      --config _config_local.yml --watch --force_polling"
+docs: docs-image
+	docker run --rm $$([ -t 0 ] && echo -it) --name $(DOCS_DOCKER_NAME) -p $(DOCS_DOCKER_PORT):4000 \
+	  -v "$(CURDIR)/docs":/site $(DOCS_IMAGE)
 
 ## docs-stop: stop a stray detached preview container
 docs-stop:

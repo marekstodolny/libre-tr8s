@@ -24,6 +24,9 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 
 ## Guides
 - [Safety and recovery](guides/safety-and-recovery.md)
+- [Bring your own files](guides/bring-your-own-files.md)
+- [Running the emulator](guides/emulator.md)
+- [Tools and code](guides/tools-and-code.md)
 
 ## Analysis — file formats
 - [.t8p container](analysis/formats/t8p-container.md)
