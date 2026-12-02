@@ -62,7 +62,60 @@ cmd_check() {
   [ "$fails" = 0 ]
 }
 
+cmd_list() {
+  [ -f "$MANIFEST" ] || { echo "note: no manifest at $MANIFEST"; return 0; }
+  while IFS=$TAB read -r kind id path sha essential from info; do
+    case "$kind" in ''|'#'*) continue;; esac
+    if [ -f "$ARTIFACTS_DIR/$path" ]; then st=present; else st=missing; fi
+    [ "$essential" = essential ] && flag=" (essential)" || flag=
+    printf '%-4s %-20s %-8s %s%s\n' "$kind" "$id" "$st" "$path" "$flag"
+  done < "$MANIFEST"
+}
+
+# add <src|out> <path> [--id ID] [--essential] [--from ID] [--info TEXT]
+cmd_add() {
+  kind=$1; path=$2; [ $# -ge 2 ] || die "usage: add <src|out> <path> [--id ID] [--essential] [--from ID] [--info TEXT]"
+  shift 2
+  id=; essential=-; from=-; info=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --id) id=$2; shift 2;;
+      --essential) essential=essential; shift;;
+      --from) from=$2; shift 2;;
+      --info) info=$2; shift 2;;
+      *) die "unknown option: $1";;
+    esac
+  done
+  case "$kind" in src|out) ;; *) die "kind must be src or out";; esac
+  case "$path" in "$kind"/*) ;; *) die "path must be under $kind/ (relative to artifacts/)";; esac
+  [ -f "$ARTIFACTS_DIR/$path" ] || die "file not found: $ARTIFACTS_DIR/$path"
+  if [ -z "$id" ]; then id=$(basename "$path"); id=${id%.*}; fi
+  for v in "$id" "$path" "$from" "$info"; do
+    case "$v" in *"$TAB"*) die "tab characters are not allowed in fields";; esac
+  done
+  [ ! -f "$MANIFEST" ] || ! awk -F'\t' -v i="$id" '$1!~/^#/ && $2==i {f=1} END{exit !f}' "$MANIFEST" \
+    || die "duplicate id: $id"
+  if [ "$kind" = src ]; then
+    [ -n "$info" ] || die "src needs --info (where to obtain it)"
+    [ "$from" = - ] || die "--from only applies to out"
+  else
+    [ "$essential" = - ] || die "--essential only applies to src"
+    [ "$from" != - ] || die "out needs --from <src id>"
+    [ -f "$MANIFEST" ] && has_id src "$from" || die "--from id not found among src entries: $from"
+    [ -n "$info" ] || info=unspecified
+  fi
+  sum=$(hash_file "$ARTIFACTS_DIR/$path")
+  if [ ! -f "$MANIFEST" ]; then
+    printf '%s\n' '# kind<TAB>id<TAB>path<TAB>sha256<TAB>essential|-<TAB>from|-<TAB>info' \
+      '# All fields non-empty; use - for none. path is relative to artifacts/.' > "$MANIFEST"
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$id" "$path" "$sum" "$essential" "$from" "$info" >> "$MANIFEST"
+  echo "added $kind $id ($sum)"
+}
+
 case "$1" in
   check) shift; cmd_check "$@";;
+  list) shift; cmd_list "$@";;
+  add) shift; cmd_add "$@";;
   *) echo "usage: artifacts.sh check|list|add" >&2; exit 1;;
 esac
