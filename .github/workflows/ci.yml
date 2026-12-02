@@ -1,0 +1,13 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test-public:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publishing guard (whole tree)
+        run: python3 .claude/skills/publishing-guard/check.py --all
+      - name: Public tests (no Roland files)
+        run: make test-public
