@@ -1,0 +1,13 @@
+#!/bin/sh
+# libre-tr8s publishing-guard pre-commit hook.
+# Blocks firmware / decompiler dumps / samples / keys from being committed.
+root="$(git rev-parse --show-toplevel)"
+py="$(command -v python3 || command -v python)"
+[ -z "$py" ] && { echo "publishing-guard: python not found; skipping (install python3)"; exit 0; }
+"$py" "$root/.claude/skills/publishing-guard/check.py"
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "publishing-guard: commit blocked (rc=$rc). See PUBLISHING-POLICY.md."
+  echo "  HARD (rc=2): remove the file.  REVIEW (rc=1): re-commit with PUBLISHING_GUARD_ACK=1 after checking."
+fi
+exit $rc
