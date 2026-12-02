@@ -19,6 +19,7 @@ This file only points; read the current files for truth. Don't trust a summary o
     re-deriving something or asserting a disputed fact.
 - **`.claude/skills/`** — project skills: `publishing-guard` (clean-room check) and
   `docs-contributing` (how docs are structured, front matter, previewing). Use them.
+- **`artifacts/`** — gitignored BYO files (+ committed `MANIFEST` of checksums); `make artifacts-check|list|add`. Use the `artifacts` skill.
 - **`Makefile`** — `make docs` previews the site at http://localhost:4000; `make docs-stop`.
 
 ## Deeper source material (not in this repo)
