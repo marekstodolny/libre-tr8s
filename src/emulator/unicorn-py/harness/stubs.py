@@ -11,6 +11,7 @@ from .memory import STACK_TOP, align_up
 
 from fwprofile import module_profile as _profile
 _P = _profile("harness.stubs")
+SEM_HANDLE = _P["SEM_HANDLE"]
 
 # ---------------------------------------------------------------------------------------------
 # File API (addresses)
@@ -187,6 +188,6 @@ def install_kernel(h):
     # peripheral; 0x0100CFAA releases it (0x01002294).  Those need the kernel object tables
     # that the image does not contain, so they are stubbed the same way m3 stubs the stream
     # table's creators.  The CRC maths itself is not stubbed.
-    h.install_stub(RTOS_SEM_CREATE, "sem_create", lambda: 0x200006B0)
+    h.install_stub(RTOS_SEM_CREATE, "sem_create", lambda: SEM_HANDLE)
     h.install_stub(RTOS_SEM_WAIT, "sem_wait", lambda: 0)
     h.install_stub(RTOS_SEM_SIGNAL, "sem_signal", lambda: 0)

@@ -16,6 +16,7 @@ from targets.container import (TABLE_COUNTER, T8P_CONTAINER_CLOSE, T8P_CONTAINER
                                prepare_container, prepare_payloads)
 from targets.section_write import STAGING, T8P_WRITER, prepare_t8p_input
 from targets.stream_table import STREAM_TABLE_INIT, attach_stream_device, install_stream_table
+from harness.memory import SCRATCH_CTX, SCRATCH_INDEX, SCRATCH_PATH
 
 
 def run(h, verbose=True):
@@ -42,13 +43,13 @@ def run(h, verbose=True):
     prepare_t8p_input(h)
     prepare_container(h)
     prepare_payloads(h)
-    res_build = h.call(T8P_WRITER, (0x6083E000, 0x6083E040, 1), timeout_ms=20000)
+    res_build = h.call(T8P_WRITER, (SCRATCH_CTX, SCRATCH_INDEX, 1), timeout_ms=20000)
     print(f"   2. section builder 0x{T8P_WRITER:08x}: {res_build}   "
           f"device-boundary: {len(h.dev_calls)} writes / {len(h.dev_bytes)} bytes")
     ok = ok and res_build.ok and len(h.dev_bytes) > 0
 
     # (3) open the container and rewind, exactly as 0x60011CD6 does
-    res_open = h.call(T8P_CONTAINER_OPEN, (h.container, 0x6083E080), timeout_ms=15000)
+    res_open = h.call(T8P_CONTAINER_OPEN, (h.container, SCRATCH_PATH), timeout_ms=15000)
     res_seek0 = h.call(T8P_SEEK, (h.container + 4, 0, 0), timeout_ms=5000)
     h.write_u32(TABLE_COUNTER, 0)      # 0x60011D6C: str fp,[0x60257630]
     h.write_u32(WRITE_COUNTER, 0)      # 0x60011D8E: str r7,[0x60257638]

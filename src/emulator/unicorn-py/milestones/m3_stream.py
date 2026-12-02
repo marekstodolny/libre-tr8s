@@ -10,6 +10,7 @@ from targets.container import (T8P_CONTAINER_CLOSE, T8P_CONTAINER_OPEN, T8P_CTX_
                                prepare_container)
 from targets.section_write import STAGING, T8P_WRITER, prepare_t8p_input
 from targets.stream_table import CONTAINER0, STREAM_TABLE_INIT, attach_stream_device, install_stream_table
+from harness.memory import SCRATCH_CTX, SCRATCH_INDEX, SCRATCH_PATH
 
 
 def run(h, verbose=True):
@@ -35,7 +36,7 @@ def run(h, verbose=True):
     # (2) firmware section builder appends real records through the firmware stream layer
     pattern = prepare_t8p_input(h)
     prepare_container(h)
-    res_build = h.call(T8P_WRITER, (0x6083E000, 0x6083E040, 1), timeout_ms=20000)
+    res_build = h.call(T8P_WRITER, (SCRATCH_CTX, SCRATCH_INDEX, 1), timeout_ms=20000)
     print(f"   2. section builder 0x{T8P_WRITER:08x}(staging, idx=[0], n=1): {res_build}")
     print(f"      device-boundary writes: {len(h.dev_calls)} calls, "
           f"{len(h.dev_bytes)} bytes"
@@ -44,7 +45,7 @@ def run(h, verbose=True):
     ok = ok and res_build.ok and len(h.dev_bytes) > 0
 
     # (3) open the container through the firmware's own open path
-    res_open = h.call(T8P_CONTAINER_OPEN, (h.container, 0x6083E080), timeout_ms=15000)
+    res_open = h.call(T8P_CONTAINER_OPEN, (h.container, SCRATCH_PATH), timeout_ms=15000)
     print(f"   3. container open 0x{T8P_CONTAINER_OPEN:08x}: {res_open}"
           f"   (container+4 = FILE* 0x{h.read_u32(h.container + 4):08x})")
     ok = ok and res_open.ok and res_open.ret == 0

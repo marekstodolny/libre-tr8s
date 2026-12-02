@@ -30,6 +30,9 @@ TRACE_BASE = 0x70000000
 TRACE_SIZE = 0x100000
 RET_MAGIC = 0x7FFF0000  # fake return address: emu_start stops when PC reaches it
 CRC_DEV = 0x40105000  # synthesised CRC peripheral (one page)
+SCRATCH_CTX = 0x6083E000  # scratch struct: container context + index array + name (0x200 bytes, zeroed per run)
+SCRATCH_INDEX = 0x6083E040  # index array inside the scratch struct: {pattern 0}
+SCRATCH_PATH = 0x6083E080  # synthetic filename (tr8s_ptn.t8p) handed to the writer and reader
 
 [harness.stubs]
 OPEN_ADDR = 0x60057D40
@@ -51,10 +54,12 @@ RTOS_OBJ_B = 0x20060040
 RTOS_SEM_CREATE = 0x01001FBC
 RTOS_SEM_WAIT = 0x0100213C
 RTOS_SEM_SIGNAL = 0x01002294
+SEM_HANDLE = 0x200006B0  # fake semaphore handle returned by the sem_create stub
 
 [milestones.m1_copy]
 MEMCPY_TCM = 0x01006C56  # real memcpy body (dst, src, len)
 MEMCPY_TRAMP = 0x60079866  # movw/movt ip,#0x01006C57 ; bx ip
+COPY_SRC = 0x60800000  # source buffer for the memcpy test
 
 [milestones.m6_records]
 ACC_BUF = 0x60880000  # scratch: the bytes the firmware's own append handed over
@@ -91,6 +96,9 @@ WAVE_BUF = 0x60B10000  # synthesised WAVE payload: one 0x20000-byte SMPL block
 # firmware file offset / table length
 WRITE_COUNTER = 0x60257638
 TABLE_COUNTER = 0x60257630
+WRITER_BUSY = 0x6025762C  # "writer busy" flag byte the writer checks
+COUNTER_MID = 0x60257634  # byte counter between TABLE_COUNTER and WRITE_COUNTER
+CRC_TEST_BUF = 0x200E0000  # SRAM scratch buffer each CRC test input is copied into
 
 [targets.container_read]
 T8P_READER = 0x6000C7C2  # (container, path) -> 0 accepted; opens, verifies, walks entries
@@ -111,6 +119,7 @@ STAGING = 0x6083E7F4  # staging record the .t8p writer copies from
 CONTAINER = 0x6074AF2C  # .t8p container accumulator
 T8P_WRITER = 0x6000FA76  # .t8p section writer entry
 T8P_SECTION_PTN = 0x60011CD6  # (container, index_array, count) -> wrapper that calls FA76
+PTN_DESCRIPTORS = 0x6083E978  # 11 descriptors (stride 0x34) the writer scans; each first u16 is a bit index in a 0x400-bit set
 
 [targets.stream_table]
 STREAM_TABLE_INIT = 0x6000812A  # () -> installs the five container streams
