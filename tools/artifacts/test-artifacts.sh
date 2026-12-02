@@ -1,7 +1,7 @@
 #!/bin/sh
-# Tests for tools/artifacts.sh. Run: sh tools/test-artifacts.sh
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPT="$ROOT/tools/artifacts.sh"
+# Tests for tools/artifacts/artifacts.sh. Run: sh tools/artifacts/test-artifacts.sh
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+SCRIPT="$ROOT/tools/artifacts/artifacts.sh"
 TAB=$(printf '\t')
 FAILS=0; RAN=0
 BADSHA=$(printf '%064d' 0)
@@ -59,12 +59,16 @@ t_add_after_no_newline() { mk; echo hi > "$A/src/x.bin"; printf '# h' > "$A/MANI
 t_unlisted_collapsed() { mk; : > "$A/MANIFEST"; i=0; while [ $i -lt 30 ]; do echo x > "$A/src/f$i"; i=$((i+1)); done; run check; ok 0 && has "more unlisted" \
   && [ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" -le 8 ] || { echo "  too many lines"; return 1; }; }
 
+t_unlisted_toplevel() { mk; : > "$A/MANIFEST"; mkdir -p "$A/src/d/e"; echo x > "$A/src/d/a"; echo x > "$A/src/d/e/b"; run check; ok 0 && has "unlisted files or directories in src/: d/" \
+  && [ "$(printf '%s\n' "$OUT" | grep -c unlisted)" = 1 ] || { echo "  not rolled up"; return 1; }; }
+t_summary_ok() { mk; echo hi > "$A/src/a.bin"; row src a src/a.bin "$(sha "$A/src/a.bin")" essential - url; run check; ok 0 && has "essential: all 1 present" && has "optional: none listed"; }
+t_summary_missing() { mk; row src a src/a.bin "$BADSHA" essential - url; row src b src/b.bin "$BADSHA" - - url; run check; ok 1 && has "essential: 1 of 1 MISSING" && has "optional: 0 of 1 present, 1 missing"; }
 for t in t_check_ok t_missing_essential t_missing_optional t_src_mismatch t_out_mismatch_warns \
          t_out_missing_silent t_unlisted_note t_no_manifest t_malformed_row t_out_bad_from t_spaces_in_path \
          t_list t_add_src t_add_out_requires_from t_add_out_from_unknown t_add_missing_file t_add_duplicate_id \
          t_add_creates_manifest t_add_src_requires_info t_add_info_with_tab t_add_default_id t_add_wrong_dir \
          t_no_trailing_newline t_two_mistakes_row t_bad_sha_malformed t_option_missing_value t_add_unreadable \
-         t_add_newline_info t_add_empty_id t_add_duplicate_path t_add_after_no_newline t_unlisted_collapsed; do
+         t_add_newline_info t_add_empty_id t_add_duplicate_path t_add_after_no_newline t_unlisted_collapsed t_unlisted_toplevel t_summary_ok t_summary_missing; do
   RAN=$((RAN+1))
   if ( "$t" ); then echo "PASS $t"; else echo "FAIL $t"; FAILS=$((FAILS+1)); fi
 done

@@ -3,7 +3,7 @@
 # Manifest: tab-separated, '#' comments, fields:
 #   kind  id  path  sha256  essential|-  from|-  info      (all non-empty; '-' = none)
 # path is relative to artifacts/. Override the dir with ARTIFACTS_DIR (used by tests).
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ARTIFACTS_DIR=${ARTIFACTS_DIR:-$ROOT/artifacts}
 MANIFEST=$ARTIFACTS_DIR/MANIFEST
 TAB=$(printf '\t')
@@ -26,7 +26,7 @@ has_path() { P="$1" awk -F'\t' '$3==ENVIRON["P"] {f=1} END{exit !f}' "$MANIFEST"
 
 cmd_check() {
   if [ ! -f "$MANIFEST" ]; then echo "note: no manifest at $MANIFEST"; return 0; fi
-  fails=0; n=0
+  fails=0; n=0; et=0; em=0; ot=0; om=0
   while IFS=$TAB read -r kind id path sha essential from info || [ -n "$kind" ]; do
     n=$((n+1))
     case "$kind" in ''|'#'*) continue;; esac
@@ -38,14 +38,17 @@ cmd_check() {
       fails=$((fails+1)); continue
     fi
     file="$ARTIFACTS_DIR/$path"
+    if [ "$kind" = src ]; then
+      if [ "$essential" = essential ]; then et=$((et+1)); else ot=$((ot+1)); fi
+    fi
     if [ "$kind" = out ] && ! has_id src "$from"; then
       echo "FAIL $id: 'from' id '$from' is not a src id"; fails=$((fails+1)); continue
     fi
     if [ ! -f "$file" ]; then
       if [ "$kind" = src ] && [ "$essential" = essential ]; then
-        echo "FAIL $id: missing essential $path — get it from: $info"; fails=$((fails+1))
+        echo "FAIL $id: missing essential $path — get it from: $info"; fails=$((fails+1)); em=$((em+1))
       elif [ "$kind" = src ]; then
-        echo "note $id: optional $path not present ($info)"
+        echo "note $id: optional $path not present ($info)"; om=$((om+1))
       fi
       continue
     fi
@@ -55,17 +58,24 @@ cmd_check() {
       else echo "warn $id: $path sha256 differs from manifest (toolchain may differ)"; fi
     fi
   done < "$MANIFEST"
+  if [ "$et" = 0 ]; then echo "essential: none listed"
+  elif [ "$em" = 0 ]; then echo "essential: all $et present"
+  else echo "essential: $em of $et MISSING"; fi
+  if [ "$ot" = 0 ]; then echo "optional: none listed"
+  elif [ "$om" = 0 ]; then echo "optional: all $ot present"
+  else echo "optional: $((ot-om)) of $ot present, $om missing (see notes above)"; fi
   unl=$(for d in src out; do
     [ -d "$ARTIFACTS_DIR/$d" ] || continue
     find "$ARTIFACTS_DIR/$d" -type f | while IFS= read -r f; do
       rel=${f#"$ARTIFACTS_DIR"/}
       has_path "$rel" || echo "$rel"
     done
-  done)
+  done | awk -F/ 'NF>2 {print $1"/"$2"/"; next} {print}' | sort -u)
   if [ -n "$unl" ]; then
     total=$(printf '%s\n' "$unl" | wc -l | tr -d ' ')
-    printf '%s\n' "$unl" | head -5 | sed 's/^/note: unlisted file /'
-    [ "$total" -le 5 ] || echo "note: $((total-5)) more unlisted files"
+    printf '%s\n' "$unl" | head -5 | awk -F/ '{ d=$1"/"; e=substr($0,length(d)+1); if(!(d in l)){o[++n]=d}; l[d]=(d in l)?l[d]", "e:e }
+      END{ for(i=1;i<=n;i++) print "note: unlisted files or directories in " o[i] ": " l[o[i]] }'
+    [ "$total" -le 5 ] || echo "note: $((total-5)) more unlisted entries"
   fi
   [ "$fails" = 0 ]
 }

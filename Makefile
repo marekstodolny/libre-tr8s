@@ -18,12 +18,12 @@ docs-stop:
 
 ## artifacts-check: verify BYO files in artifacts/ against artifacts/MANIFEST
 artifacts-check:
-	@sh tools/artifacts.sh check
+	@sh tools/artifacts/artifacts.sh check
 
 ## artifacts-list: list manifest entries and whether each file is present
 artifacts-list:
-	@sh tools/artifacts.sh list
+	@sh tools/artifacts/artifacts.sh list
 
 ## artifacts-add: record a file, e.g. make artifacts-add ARGS="src src/x.bin --id x --essential --info URL"
 artifacts-add:
-	@sh tools/artifacts.sh add $(ARGS)
+	@sh tools/artifacts/artifacts.sh add $(ARGS)
