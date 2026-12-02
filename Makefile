@@ -1,5 +1,5 @@
 # libre-tr8s — developer tasks
-.PHONY: docs docs-stop
+.PHONY: docs docs-stop artifacts-check artifacts-list artifacts-add
 
 DOCS_DOCKER_IMAGE := bretfisher/jekyll-serve
 DOCS_DOCKER_NAME  := tr8s-docs
@@ -15,3 +15,15 @@ docs:
 ## docs-stop: stop a stray detached preview container
 docs-stop:
 	-docker rm -f $(DOCS_DOCKER_NAME)
+
+## artifacts-check: verify BYO files in artifacts/ against artifacts/MANIFEST
+artifacts-check:
+	@sh tools/artifacts.sh check
+
+## artifacts-list: list manifest entries and whether each file is present
+artifacts-list:
+	@sh tools/artifacts.sh list
+
+## artifacts-add: record a file, e.g. make artifacts-add ARGS="src src/x.bin --id x --essential --info URL"
+artifacts-add:
+	@sh tools/artifacts.sh add $(ARGS)
