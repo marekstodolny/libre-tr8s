@@ -18,21 +18,21 @@ min_priority = 3
 model = "deepseek/deepseek-flash"
 task_kind = "explore"
 max_turns = 40
-max_minutes = 30
-max_tokens = 400000
+max_minutes = 20
+max_tokens = 200000
 follow_lead_hops = 2
 checkpoint_at_fraction = 0.5
 
 [roles.analyst]
 model = "deepseek/deepseek-flash"
 task_kind = "task"
-max_turns = 60
-max_minutes = 45
-max_tokens = 600000
+max_turns = 15
+max_minutes = 8
+max_tokens = 80000
 
 [roles.crosscheck]
 model = "deepseek/deepseek-v4-pro"
 task_kind = "crosscheck"
-max_turns = 30
-max_minutes = 30
-max_tokens = 300000
+max_turns = 12
+max_minutes = 8
+max_tokens = 80000
