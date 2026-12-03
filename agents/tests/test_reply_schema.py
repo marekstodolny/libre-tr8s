@@ -1,9 +1,7 @@
 import json
-import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 SCHEMA = Path(__file__).resolve().parent.parent / "schemas" / "reply.schema.json"
 
 
@@ -53,13 +51,21 @@ class ReplySchemaTest(unittest.TestCase):
         self.assertIn("turns_used", b)
         self.assertEqual(b["status"]["enum"], ["complete", "checkpoint", "exhausted"])
 
-    def test_sample_reply_has_all_required_keys(self):
+    def test_required_set_is_pinned(self):
         s = load()
-        reply = {"summary": "x", "facts": [], "leads": [], "dead_ends": [], "tools": [],
-                 "budget": {"turns_used": 1, "status": "complete"}}
-        for k in s["required"]:
-            self.assertIn(k, reply)
-        self.assertLessEqual(set(reply), set(s["properties"]))
+        self.assertEqual(set(s["required"]),
+                         {"summary", "facts", "leads", "dead_ends", "tools", "budget"})
+
+    def test_enums_and_nullables(self):
+        s = load()
+        fact = s["properties"]["facts"]["items"]["properties"]
+        self.assertEqual(fact["kind"]["enum"],
+                         ["finding", "symbol", "hypothesis", "refutation", "note", "question", "answer"])
+        self.assertEqual(fact["confidence"]["enum"], ["low", "medium", "high"])
+        self.assertEqual(s["properties"]["budget"]["properties"]["status"]["enum"],
+                         ["complete", "checkpoint", "exhausted"])
+        for k in ("question", "handoff"):
+            self.assertIn("null", s["properties"][k]["type"])
 
 
 if __name__ == "__main__":
