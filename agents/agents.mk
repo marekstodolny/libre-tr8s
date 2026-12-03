@@ -1,0 +1,107 @@
+# Agent pipeline: T3 preset lifecycle, facts passthroughs, sandbox block test.
+# Included from the root Makefile. Runtime state lives under $(AGENTS_HOME) (gitignored).
+# Offline targets never start T3 or contact a provider; owner-run targets launch/spend.
+AGENTS_HOME ?= $(CURDIR)/local/agents
+T3_PORT     ?= 3791
+NO_TRACK    := DO_NOT_TRACK=1 T3CODE_TELEMETRY_ENABLED=false OTEL_SDK_DISABLED=true
+T3          := $(NO_TRACK) T3CODE_HOME=$(AGENTS_HOME)/t3 T3CODE_WORKFLOWS=$(CURDIR)/agents/workflows t3
+FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
+
+.PHONY: agents-setup agents-config-check agents-blocktest agents-status \
+        facts-search facts-leads facts-digest \
+        agents-up agents-down agents-kill agents-ui \
+        agents-explore agents-run agents-smoke
+
+define AGENTS_CONFIG_CHECK_PY
+import json, os, sys
+p = sys.argv[1]
+try:
+    d = json.load(open(p))
+except Exception as e:
+    sys.exit("config-check: cannot parse %s: %s" % (p, e))
+bins = []
+def walk(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k == "binaryPath":
+                bins.append(v)
+            else:
+                walk(v)
+    elif isinstance(o, list):
+        for v in o:
+            walk(v)
+walk(d)
+errs = []
+if not bins:
+    errs.append("no binaryPath found")
+for b in bins:
+    if not (os.path.isfile(b) and os.access(b, os.X_OK)):
+        errs.append("binaryPath not an executable file: %s" % b)
+for k in ("enableAgentBrowserAccess", "enablePreviewTunnel"):
+    if d.get(k) is not False:
+        errs.append("%s must be false" % k)
+if d.get("workflowsEnabled") is not True:
+    errs.append("workflowsEnabled must be true")
+if errs:
+    sys.exit("config-check FAILED:\n  " + "\n  ".join(errs))
+print("config-check OK:", p)
+endef
+export AGENTS_CONFIG_CHECK_PY
+
+## agents-setup: create local/agents state, render T3 settings, init facts DB, run block test (offline)
+agents-setup:
+	mkdir -p $(AGENTS_HOME)/t3 $(CURDIR)/agents/workflows
+	@[ -f $(AGENTS_HOME)/config.toml ] || cp agents/config.example.toml $(AGENTS_HOME)/config.toml
+	python3 -I agents/render_t3_settings.py render --wrapper $(CURDIR)/agents/sandbox/opencode-worker -o $(AGENTS_HOME)/t3/settings.json
+	$(FACTS) lint >/dev/null
+	sh agents/sandbox/blocktest.sh
+	@for c in t3 opencode python3; do command -v $$c >/dev/null 2>&1 || { echo "missing prerequisite: $$c" >&2; exit 1; }; done
+	@echo "agents-setup OK ($(AGENTS_HOME))"
+
+## agents-config-check: verify rendered T3 settings (binaryPath executable, browser/tunnel off, workflows on)
+agents-config-check:
+	@python3 -I -c "$$AGENTS_CONFIG_CHECK_PY" $(AGENTS_HOME)/t3/settings.json
+
+## agents-blocktest: prove the sandbox wrapper blocks credential access
+agents-blocktest:
+	sh agents/sandbox/blocktest.sh
+
+## agents-status: report whether a T3 daemon answers on loopback T3_PORT (starts nothing)
+agents-status:
+	@if nc -z 127.0.0.1 $(T3_PORT) >/dev/null 2>&1; then echo "up (127.0.0.1:$(T3_PORT))"; else echo "down"; fi
+
+## facts-search: search facts (ARGS="query ...")
+facts-search:
+	$(FACTS) search $(ARGS)
+
+## facts-leads: list leads (ARGS="--status proposed")
+facts-leads:
+	$(FACTS) lead list $(ARGS)
+
+## facts-digest: digest of a task (ARGS="--task ID")
+facts-digest:
+	$(FACTS) digest $(ARGS)
+
+## agents-up: OWNER-RUN. Start the T3 daemon on loopback T3_PORT (refuses if port busy)
+agents-up:
+	@if nc -z 127.0.0.1 $(T3_PORT) >/dev/null 2>&1; then echo "agents-up: port $(T3_PORT) already in use; refusing to start" >&2; exit 1; fi
+	@mkdir -p $(AGENTS_HOME)/t3
+	@echo "starting T3 on 127.0.0.1:$(T3_PORT) (Ctrl-C or 'make agents-down' to stop)"
+	@echo $$$$ > $(AGENTS_HOME)/t3/t3.pid; exec $(T3) serve --host 127.0.0.1 --port $(T3_PORT) --no-browser
+
+## agents-down: OWNER-RUN. Stop the T3 daemon (SIGTERM)
+agents-down:
+	@if [ -f $(AGENTS_HOME)/t3/t3.pid ]; then kill `cat $(AGENTS_HOME)/t3/t3.pid` 2>/dev/null && echo stopped || echo "not running"; rm -f $(AGENTS_HOME)/t3/t3.pid; else echo "no pidfile; nothing to stop"; fi
+
+## agents-kill: OWNER-RUN. Force-stop the T3 daemon (SIGKILL pidfile, then whatever listens on T3_PORT)
+agents-kill:
+	@[ -f $(AGENTS_HOME)/t3/t3.pid ] && kill -9 `cat $(AGENTS_HOME)/t3/t3.pid` 2>/dev/null; rm -f $(AGENTS_HOME)/t3/t3.pid; \
+	p=`lsof -ti tcp:$(T3_PORT) -sTCP:LISTEN 2>/dev/null`; [ -z "$$p" ] || kill -9 $$p; echo "kill done"
+
+## agents-ui: OWNER-RUN. Open the served T3 UI in a browser
+agents-ui:
+	open http://127.0.0.1:$(T3_PORT)/
+
+## agents-explore: OWNER-RUN stub (needs Plans 3+4)
+agents-explore agents-run agents-smoke:
+	@echo "$@: requires Plan 3 (worker OpenCode config) + Plan 4 (workflows)" >&2; exit 1
