@@ -104,7 +104,11 @@ def _is_own_author(fact, reviewer_model, reviewer_provider):
 
 def add_review(conn, fact_id, verdict, reviewer_role, reviewer_model=None, note=None,
                reviewer_provider=None):
-    """Record a review; returns its id. Only a verifier who is not the author may confirm."""
+    """Record a review; returns its id. Only a verifier who is not the author may confirm.
+
+    Own-author rule: reviewer_model == fact.author_model and providers don't contradict.
+    Confirming also requires a reviewer_model to be present (identity can't be omitted).
+    """
     if verdict not in VERDICTS:
         raise ValueError("invalid verdict %r (allowed: %s)" % (verdict, ", ".join(VERDICTS)))
     fact = conn.execute("SELECT * FROM facts WHERE id=?", (fact_id,)).fetchone()
@@ -112,12 +116,14 @@ def add_review(conn, fact_id, verdict, reviewer_role, reviewer_model=None, note=
         raise ValueError("unknown fact %r" % (fact_id,))
     if verdict == "confirmed" and reviewer_role != "verifier":
         raise PermissionError("only role 'verifier' may confirm a fact")
+    if verdict == "confirmed" and not reviewer_model:
+        raise PermissionError("confirming requires reviewer identity (model)")
     if _is_own_author(fact, reviewer_model, reviewer_provider):
         raise PermissionError("a reviewer may not review their own fact")
     cur = conn.execute(
-        "INSERT INTO reviews (fact_id, verdict, reviewer_role, reviewer_model, note, at)"
-        " VALUES (?,?,?,?,?,?)",
-        (fact_id, verdict, reviewer_role, reviewer_model, note, now_iso()))
+        "INSERT INTO reviews (fact_id, verdict, reviewer_role, reviewer_model,"
+        " reviewer_provider, note, at) VALUES (?,?,?,?,?,?,?)",
+        (fact_id, verdict, reviewer_role, reviewer_model, reviewer_provider, note, now_iso()))
     conn.commit()
     return cur.lastrowid
 

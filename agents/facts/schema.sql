@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS reviews (
     verdict TEXT,
     reviewer_role TEXT,
     reviewer_model TEXT,
+    reviewer_provider TEXT,
     note TEXT,
     at TEXT
 );

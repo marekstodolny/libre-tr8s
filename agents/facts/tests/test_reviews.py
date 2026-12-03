@@ -45,6 +45,17 @@ class ReviewsTest(unittest.TestCase):
                              reviewer_model="deepseek-v3", reviewer_provider="deepseek")
         self.assertEqual(facts.fact_status(self.conn, self.fid), "unreviewed")
 
+    def test_modelless_confirm_blocked(self):
+        with self.assertRaises(PermissionError):
+            facts.add_review(self.conn, self.fid, "confirmed", "verifier")
+        self.assertEqual(facts.fact_status(self.conn, self.fid), "unreviewed")
+
+    def test_provider_persisted(self):
+        facts.add_review(self.conn, self.fid, "confirmed", "verifier",
+                         reviewer_model="opus", reviewer_provider="anthropic")
+        row = self.conn.execute("SELECT reviewer_provider FROM reviews").fetchone()
+        self.assertEqual(row[0], "anthropic")
+
     def test_self_refute_blocked_other_allowed(self):
         with self.assertRaises(PermissionError):
             facts.add_review(self.conn, self.fid, "refuted", "analyst",
