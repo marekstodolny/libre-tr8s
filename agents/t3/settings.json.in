@@ -4,9 +4,7 @@
       "config": {
         "binaryPath": "@WRAPPER@",
         "environment": {
-          "FACTS_AUTHOR_PROVIDER": "opencode",
-          "FACTS_WORKFLOWS_DIR": "@WORKFLOWS@",
-          "FACTS_AGENTS_HOME": "@AGENTS_HOME@"
+          "FACTS_AUTHOR_PROVIDER": "opencode"
         }
       }
     }
