@@ -59,3 +59,6 @@ CLAUDE.local.md
 
 # Gitignored-only skill: crypto research (decrypt/encrypt/build/modify), never committed
 .claude/skills/crypto-research/
+
+# Git worktrees for isolated plan execution
+.worktrees/
