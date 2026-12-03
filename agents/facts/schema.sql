@@ -1,0 +1,72 @@
+CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY,
+    kind TEXT,
+    title TEXT,
+    why TEXT,
+    territory TEXT,
+    role TEXT,
+    provider TEXT,
+    model TEXT,
+    t3_thread_id TEXT,
+    budget TEXT,
+    tokens_in INTEGER,
+    tokens_out INTEGER,
+    cost REAL,
+    created_by TEXT,
+    created_at TEXT,
+    status TEXT
+);
+
+CREATE TABLE IF NOT EXISTS facts (
+    id INTEGER PRIMARY KEY,
+    subject TEXT,
+    kind TEXT,
+    body TEXT,
+    evidence TEXT,
+    confidence TEXT,
+    fw_version TEXT,
+    local_only INTEGER DEFAULT 0,
+    tags TEXT,
+    task_id TEXT REFERENCES tasks(id),
+    author_role TEXT,
+    author_provider TEXT,
+    author_model TEXT,
+    created_at TEXT,
+    relates_to INTEGER,
+    supersedes INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS leads (
+    id INTEGER PRIMARY KEY,
+    title TEXT,
+    why_interesting TEXT,
+    cheapest_next_test TEXT,
+    parent_lead INTEGER,
+    source_fact INTEGER,
+    status TEXT,
+    claimed_by_task TEXT,
+    priority INTEGER,
+    hops INTEGER,
+    created_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS tools (
+    name TEXT PRIMARY KEY,
+    path TEXT,
+    usage TEXT,
+    test_cmd TEXT,
+    sha256 TEXT,
+    author_task TEXT,
+    uses INTEGER DEFAULT 0,
+    status TEXT
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY,
+    fact_id INTEGER REFERENCES facts(id),
+    verdict TEXT,
+    reviewer_role TEXT,
+    reviewer_model TEXT,
+    note TEXT,
+    at TEXT
+);
