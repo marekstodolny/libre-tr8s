@@ -2,6 +2,7 @@
 """facts: a small SQLite-backed store of research facts, tasks, leads and tools (stdlib only)."""
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import sqlite3
@@ -260,6 +261,42 @@ def open_leads(conn, limit=10, status="proposed"):
                         (status, limit)).fetchall()
 
 
+def add_tool(conn, name, path, usage, test_cmd, author_task, sha256=None, status="scratch"):
+    """Register or update a tool by name (uses is preserved on update)."""
+    if sha256 is None and path and os.path.isfile(path):
+        with open(path, "rb") as f:
+            sha256 = hashlib.sha256(f.read()).hexdigest()
+    with conn:
+        conn.execute(
+            "INSERT INTO tools (name, path, usage, test_cmd, sha256, author_task, uses, status)"
+            " VALUES (?,?,?,?,?,?,0,?)"
+            " ON CONFLICT(name) DO UPDATE SET path=excluded.path, usage=excluded.usage,"
+            " test_cmd=excluded.test_cmd, sha256=excluded.sha256,"
+            " author_task=excluded.author_task, status=excluded.status",
+            (name, path, usage, test_cmd, sha256, author_task, status))
+
+
+def find_tools(conn, query):
+    like = "%" + _like_escape(query) + "%"
+    return conn.execute("SELECT * FROM tools WHERE name LIKE ? ESCAPE '\\'"
+                        " OR usage LIKE ? ESCAPE '\\' ORDER BY name",
+                        (like, like)).fetchall()
+
+
+def use_tool(conn, name):
+    """Increment a tool's use count; returns the new count."""
+    with conn:
+        cur = conn.execute("UPDATE tools SET uses=COALESCE(uses,0)+1 WHERE name=?", (name,))
+        if cur.rowcount == 0:
+            raise ValueError("no such tool: %s" % name)
+        return conn.execute("SELECT uses FROM tools WHERE name=?", (name,)).fetchone()[0]
+
+
+def graduate_candidates(conn, min_uses=2):
+    return conn.execute("SELECT * FROM tools WHERE uses>=? AND status='scratch'"
+                        " ORDER BY uses DESC, name", (min_uses,)).fetchall()
+
+
 def _line(r):
     return "#%d [%s/%s] %s: %s" % (r["id"], r["kind"], r["status"], r["subject"],
                                    " ".join((r["snippet"] if "snippet" in r.keys()
@@ -355,6 +392,24 @@ def build_parser():
     ll.add_argument("--status", default="proposed")
     ll.add_argument("--limit", type=int, default=10)
     ll.add_argument("--json", action="store_true")
+    to = sub.add_parser("tool", help="tool registry")
+    osub = to.add_subparsers(dest="sub", required=True)
+    oa = osub.add_parser("add", help="register or update a tool")
+    oa.add_argument("--name", required=True)
+    oa.add_argument("--path", required=True)
+    oa.add_argument("--usage", required=True)
+    oa.add_argument("--test", help="test command")
+    oa.add_argument("--task")
+    oa.add_argument("--sha256")
+    oa.add_argument("--status", default="scratch")
+    of = osub.add_parser("find", help="substring search over name+usage")
+    of.add_argument("query")
+    of.add_argument("--json", action="store_true")
+    ou = osub.add_parser("use", help="record a use; prints new count")
+    ou.add_argument("name")
+    oc = osub.add_parser("candidates", help="scratch tools worth graduating")
+    oc.add_argument("--min-uses", type=int, default=2)
+    oc.add_argument("--json", action="store_true")
     return p
 
 
@@ -452,6 +507,27 @@ def main(argv):
         else:
             for r in rows:
                 print("#%d [p%s/%s] %s" % (r["id"], r["priority"], r["status"], r["title"]))
+        return 0
+    if args.cmd == "tool":
+        if args.sub == "add":
+            add_tool(conn, args.name, args.path, args.usage, args.test, args.task,
+                     sha256=args.sha256, status=args.status)
+            return 0
+        if args.sub == "use":
+            try:
+                print(use_tool(conn, args.name))
+            except ValueError as e:
+                print("error: %s" % e, file=sys.stderr)
+                return 1
+            return 0
+        rows = (find_tools(conn, args.query) if args.sub == "find"
+                else graduate_candidates(conn, args.min_uses))
+        if args.json:
+            print(json.dumps([dict(r) for r in rows]))
+        else:
+            for r in rows:
+                print("%s [%s/uses=%s] %s: %s" % (r["name"], r["status"], r["uses"],
+                                                  r["path"], r["usage"]))
         return 0
     return 2
 
