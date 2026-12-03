@@ -1,0 +1,38 @@
+# Worker roles: model and budget per role.
+#
+# The verifier is Claude-side (Plan 5), not a worker role, so it is not listed here.
+# Model ids are taken verbatim from the spec and resolve at the first live run;
+# adjust them here if the provider names them differently.
+
+[defaults]
+provider = "opencode"
+daily_spend_cap_usd = 10
+
+# A lead is auto-ready for a worker when it is within `within_hops` of a
+# confirmed fact and its priority is at least `min_priority`.
+[auto_ready]
+within_hops = 2
+min_priority = 3
+
+[roles.explorer]
+model = "deepseek/deepseek-flash"
+task_kind = "explore"
+max_turns = 40
+max_minutes = 30
+max_tokens = 400000
+follow_lead_hops = 2
+checkpoint_at_fraction = 0.5
+
+[roles.analyst]
+model = "deepseek/deepseek-flash"
+task_kind = "task"
+max_turns = 60
+max_minutes = 45
+max_tokens = 600000
+
+[roles.crosscheck]
+model = "deepseek/deepseek-v4-pro"
+task_kind = "crosscheck"
+max_turns = 30
+max_minutes = 30
+max_tokens = 300000
