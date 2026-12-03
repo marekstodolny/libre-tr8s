@@ -221,10 +221,14 @@ LEAD_CLOSE_STATUSES = ("done", "dead", "promoted", "ready")
 
 
 def add_lead(conn, title, why_interesting=None, cheapest_next_test=None, priority=3,
-             parent_lead=None, source_fact=None, hops=0, status="proposed"):
-    """Insert a lead; returns its id. A child lead (parent set, hops<=2, priority>=3) is
-    auto-promoted to 'ready'; a direct caller may pass status='ready' explicitly."""
-    if status == "proposed" and parent_lead is not None and hops <= 2 and priority >= 3:
+             parent_lead=None, source_fact=None, hops=0, status="proposed",
+             within_hops=2, min_priority=3):
+    """Insert a lead; returns its id. A child lead (parent set, hops<=within_hops,
+    priority>=min_priority) is auto-promoted to 'ready'. The thresholds are caller-supplied
+    (default 2/3, matching roles.toml [auto_ready]); a direct caller may also pass
+    status='ready' explicitly."""
+    if (status == "proposed" and parent_lead is not None
+            and hops <= within_hops and priority >= min_priority):
         status = "ready"
     cur = conn.execute(
         "INSERT INTO leads (title, why_interesting, cheapest_next_test, parent_lead,"
@@ -508,6 +512,10 @@ def build_parser():
     la.add_argument("--source-fact", type=int)
     la.add_argument("--hops", type=int, default=0)
     la.add_argument("--status", default="proposed")
+    la.add_argument("--within-hops", type=int, default=2,
+                    help="auto-ready a child lead only if hops <= this")
+    la.add_argument("--min-priority", type=int, default=3,
+                    help="auto-ready a child lead only if priority >= this")
     lc = lsub.add_parser("claim", help="atomically claim ready leads")
     lc.add_argument("--limit", type=int, required=True)
     lc.add_argument("--daily-cap", type=float, help="claim nothing if spend today >= cap")
@@ -635,7 +643,8 @@ def main(argv):
     if args.cmd == "lead":
         if args.sub == "add":
             print(add_lead(conn, args.title, args.why, args.test, args.priority, args.parent,
-                           args.source_fact, args.hops, args.status))
+                           args.source_fact, args.hops, args.status,
+                           within_hops=args.within_hops, min_priority=args.min_priority))
             return 0
         if args.sub == "claim":
             spent = args.spend_today if args.spend_today is not None else spend_today(conn)
