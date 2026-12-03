@@ -1,6 +1,5 @@
 # libre-tr8s — developer tasks
 .PHONY: docs docs-image docs-stop artifacts-check artifacts-list artifacts-add pdf2md docbook2md man2txt products test-public test-byo
-include agents/agents.mk
 
 DOCS_DOCKER_NAME  := tr8s-docs
 DOCS_DOCKER_PORT  := 4000
@@ -65,3 +64,5 @@ test-byo:
 	@for d in src/*/*/; do \
 	  [ -f "$$d/Makefile" ] && grep -q '^test-byo:' "$$d/Makefile" && { echo "== $$d"; $(MAKE) -C "$$d" test-byo || exit 1; }; \
 	done; true
+
+include agents/agents.mk
