@@ -10,7 +10,7 @@ This file only points; read the current files for truth. Don't trust a summary o
 - **`QUICKSTART.md`** — the first steps and setup a user should do (get the BYO artifacts, verify
   checksums, `make products`, the application image, find something to work on). At the start of a
   session check where the user is (`make artifacts-check`, `make products`) and run the steps marked
-  *Agent: run*; it also says what you must not help with.
+  *Agent: run*; it also says what must stay out of the repo.
 - **`PUBLISHING-POLICY.md`** — what may / must not be published. This repo is **public** (GitHub
   Pages), so everything is clean-room. The `publishing-guard` pre-commit hook enforces it — don't
   bypass it.

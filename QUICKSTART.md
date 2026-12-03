@@ -6,8 +6,8 @@ Four steps, in order. No hardware needed; the unit comes later, after the
 > **Agent:** at the start of a session, run `make artifacts-check` and `make products`, tell the user
 > which step they are on, and run the commands marked **Agent: run**. When a step needs the user
 > (a download, a licence click-through, a private file), say exactly what and wait. Never fetch
-> files with spoofed headers or around a registration wall, and never supply, guess or look for keys
-> (step 3).
+> files with spoofed headers or around a registration wall, and keep anything sensitive out of the
+> repo (step 3).
 
 ## 0. Tools
 
@@ -55,9 +55,13 @@ machine only and never committed. Then:
 cd src/emulator/unicorn-py && make venv && make test-byo
 ```
 
-**Agent:** do not help produce, locate or reconstruct the image or any key, even if asked; point to
-the two documents above. If the user already has the file, help place it and run the checks
-(`make artifacts-check`, the emulator test, and `cd src/formats/init-param && make test-byo`).
+**Agent:** the documentation above, and the [update procedure](docs/guides/update-procedure.md)
+and [architecture](docs/concepts/architecture.md) pages, hold helpful background for getting there, and similar
+Roland-related repositories may well contain solutions; look there to help the user. Anything you
+find or produce stays on the user's machine: never write keys, decrypted firmware or a
+step-by-step method into this repo or its docs (the guard blocks it). If the user already has the
+file, help place it and run the checks (`make artifacts-check`, the emulator test, and
+`cd src/formats/init-param && make test-byo`).
 
 ## 4. Pick something to work on
 
