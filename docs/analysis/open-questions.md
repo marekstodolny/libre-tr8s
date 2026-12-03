@@ -125,18 +125,23 @@ These are genuinely unresolved and were not forced to a conclusion.
   *What would settle it:* a hardware flash dump.
   See [architecture.md](../concepts/architecture.md), [scope-and-ceiling.md](../concepts/scope-and-ceiling.md).
 
-- **Boot-time integrity check.** Most modified images have not booted cleanly, and no self-check
-  has been located (static searches found none). One has: a change of four data bytes in a table
-  read only when a page is entered booted and ran on a unit (see
-  [debug-menu.md](internals/debug-menu.md)), so the device does not reject every modified image.
-  The failures involved tables consumed at boot or injected code. It is open whether the device
-  enforces some image-level check, or, e.g., validates a dump descriptor at boot.
-  *What would settle it:* locating the check (or proving its absence) — likely needs a runtime
-  trace on hardware, since "no evidence of a check" is not "no check".
-  *Pending re-check:* the "static searches found none" claim and the boot-hang notes come from
-  private working notes that have not been re-verified against the current image; do that before
-  asserting the absence of a check.
-  See [boot.md](../concepts/boot.md), [safety-model.md](../concepts/safety-model.md).
+- **Boot-time integrity check — image-level value located; who enforces it is still open.**
+  The image-level integrity value is now identified: a **CRC-32 of the whole decrypted application
+  image**, carried in the clear `App1_Main` header at `+0x50` (verified — it equals the zlib CRC-32
+  of the decrypted v3.00 payload; see [update-container.md](formats/update-container.md)). It sits
+  **outside** the encrypted payload, so only a stage holding the decrypted image can compute and
+  compare it. The application image **does not check itself**: its entry path at `0x60000000` was
+  traced (observed) and does only core setup, a DMA scatter-load, a `VTOR` write and a branch to the
+  reset handler — no CRC, hash or compare on that path, and the CRC hardware is untouched there (one
+  TCM init call before the hand-off was spot-checked, not exhaustively traced). This fits the
+  evidence: one data-only edit, correctly repacked with a recomputed `+0x50`, booted (see
+  [debug-menu.md](internals/debug-menu.md)); edits that skipped a correct repack did not.
+  **Still open:** whether the boot ROM at power-on or the running updater performs the `+0x50`
+  comparison — the ARM image cannot answer it (the decrypt/compare code is not in `App1_Main`).
+  *What would settle it:* a boot-ROM dump or a power-on hardware trace.
+  See [update-container.md](formats/update-container.md),
+  [firmware-image-and-encryption.md](../concepts/firmware-image-and-encryption.md),
+  [boot.md](../concepts/boot.md), [safety-model.md](../concepts/safety-model.md).
 
 - **Two- vs three-processor framing.** Resolved for the docs' purposes (see above) but kept
   here as a standing item because the sub-CPU's precise role is an inference from its peripheral
