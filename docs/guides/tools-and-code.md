@@ -43,6 +43,7 @@ src/
 | `src/emulator/unicorn-py` | Python | The function-level emulator. See [Running the emulator](emulator.md). |
 | `tools/artifacts` | shell | Checks your files against the manifest. See [Bring your own files](bring-your-own-files.md). |
 | `tools/pdf2md` | Python | Converts the manuals to searchable markdown. |
+| `tools/docbook2md` | Python, standard library only | Converts a DocBook XML specification package to markdown, one section per API call. Cleaner than converting the PDF where an XML edition exists. |
 
 ## Two test tiers
 

@@ -30,7 +30,7 @@ are no longer on that page; they are found by searching for the version's title 
 | [Companion editor](#companion-editor) | TR Editor 2.0.0 for macOS | reference only |
 | [Kernel reference package](#kernel-reference-package) | 1 TRON Forum package | comparing the firmware's kernel with the published source |
 | [Manuals](#manuals) | owner's and reference manual | looking things up, and the markdown conversion |
-| [Derived products](#derived-products) | 2 manuals as markdown, 1 application image, 2 kernel items | the emulator, searching and citing |
+| [Derived products](#derived-products) | 6 documents as markdown, 1 application image, 3 kernel items | the emulator, searching and citing |
 
 Only one file is marked **essential**, the v3.00 update file. It is the version most of the
 analysis and the emulator's address profile are written against, so the checker fails without it.
@@ -100,6 +100,17 @@ and is never committed.
 |---|---|---|---|
 | `utk-2.00.00-pkg` | µT-Kernel 2.00.00 Software Package | 265 MB | the closest match: the source prints the same boot-message format with `2.00.00`; includes the Cortex-M3 port and its documents |
 
+Kernel documents sit alongside it under `artifacts/src/docs/`:
+
+| Id | Document | Pages | Notes |
+|---|---|---|---|
+| `TEF020-S004-02.00.02_en` | µT-Kernel 2.0 Specification, December 2014 (English) | 663 | the API reference for the kernel family the firmware uses; from the [TRON Forum specifications page](https://www.tron.org/specifications/) |
+| `TEF020-S004-02.00.02_en-xml` | the same µT-Kernel 2.0 Specification as DocBook XML (zip) | 38 XML files | the structured edition: one section per API call, so it converts more cleanly than the PDF |
+| `TEF020-S001-02.01.00_en` | T-Kernel 2.0 Specification, December 2014 (English) | 553 | the full-kernel specification the µT-Kernel subset is defined against |
+| `TEF020-S009-02.00.00_en` | T-Kernel 2.0 Extension (T2EX) Specification, December 2012 (English) | 276 | the extension layer for files, memory management and more; **inferred** to be relevant because the firmware has a file system and standard I/O, but not shown |
+| `TEF020-S001-02.00.00_en-man` | T-Kernel 2.0 Specification as English man pages (tar) | 280 pages | an older, plain-text form of the same API; kept for completeness |
+| `TEF000-219-200401` | T-License 2.2, revision of April 2020 (Japanese) | 12 | the current licence text; the 2.00.00 package carries the older 2.0 text in English |
+
 The full T-Kernel, the older 1.x UCT package and the RL78 port were looked at and dropped as not
 relevant. **Observed:** no 2.00.01 µT-Kernel package was found, so the firmware is one patch level
 above the 2.00.00 source. **Inferred:** the two are close enough to compare function shapes, with small
@@ -125,6 +136,10 @@ Products are made from a source file, never downloaded. Each names the entry it 
 |---|---|---|---|
 | `TR-8S_eng03_W-md` | `TR-8S_eng03_W` | the owner's manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_eng03_W` |
 | `TR-8S_Reference_eng05_W-md` | `TR-8S_Reference_eng05_W` | the reference manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_Reference_eng05_W` |
+| `TEF020-S004-02.00.02_en-md` | `TEF020-S004-02.00.02_en` | the µT-Kernel specification as markdown, with a page marker per page | `make pdf2md ID=TEF020-S004-02.00.02_en` |
+| `TEF020-S004-02.00.02_en-xml-md` | `TEF020-S004-02.00.02_en-xml` | the µT-Kernel specification as markdown from the XML edition; the best copy for looking up an API call | `make docbook2md ID=TEF020-S004-02.00.02_en-xml` |
+| `TEF020-S001-02.01.00_en-md` | `TEF020-S001-02.01.00_en` | the T-Kernel specification as markdown, with a page marker per page | `make pdf2md ID=TEF020-S001-02.01.00_en` |
+| `TEF020-S009-02.00.00_en-md` | `TEF020-S009-02.00.00_en` | the T2EX specification as markdown, with a page marker per page | `make pdf2md ID=TEF020-S009-02.00.00_en` |
 | `utk-2.00.00-source` | `utk-2.00.00-pkg` | the µT-Kernel 2.00.00 source tarball, extracted unchanged from the package | `unzip -p` on the package |
 | `utk-2.00.00-tree` | `utk-2.00.00-pkg` | the source tarball unpacked (about 730 files); the manifest identifies it by one file, `sysmain.h`, which holds the boot message | `tar -xzf` on the tarball |
 | `t-license-2.0` | `utk-2.00.00-pkg` | the official T-License 2.0 text (English PDF) shipped in the package | `unzip -p` on the package |
