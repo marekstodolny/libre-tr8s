@@ -1,9 +1,7 @@
-import sys
 import tomllib
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 ROLES = Path(__file__).resolve().parent.parent / "roles.toml"
 
 
@@ -24,9 +22,19 @@ class RolesTomlTest(unittest.TestCase):
             self.assertGreater(role["max_minutes"], 0)
         self.assertEqual(d["roles"]["explorer"]["model"], "deepseek/deepseek-flash")
         self.assertEqual(d["roles"]["analyst"]["model"], "deepseek/deepseek-flash")
-        self.assertIn("v4-pro", d["roles"]["crosscheck"]["model"])
+        self.assertEqual(d["roles"]["crosscheck"]["model"], "deepseek/deepseek-v4-pro")
         self.assertEqual(d["roles"]["explorer"]["follow_lead_hops"], 2)
         self.assertEqual(d["roles"]["explorer"]["checkpoint_at_fraction"], 0.5)
+
+    def test_exact_budgets_and_ordering(self):
+        r = load()["roles"]
+        got = {k: (v["max_turns"], v["max_minutes"], v["max_tokens"]) for k, v in r.items()}
+        self.assertEqual(got["explorer"], (40, 20, 200000))
+        self.assertEqual(got["analyst"], (15, 8, 80000))
+        self.assertEqual(got["crosscheck"], (12, 8, 80000))
+        for axis in ("max_turns", "max_minutes", "max_tokens"):
+            self.assertGreater(r["explorer"][axis], r["analyst"][axis])
+            self.assertGreaterEqual(r["analyst"][axis], r["crosscheck"][axis])
 
     def test_spend_cap_and_auto_ready(self):
         d = load()
