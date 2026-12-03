@@ -47,6 +47,9 @@ echo "$out" | grep -q "down" || fail "agents-status did not say down: $out"
 
 make facts-leads AGENTS_HOME="$T" ARGS="--status proposed" >/dev/null 2>&1 || fail "facts-leads"
 
+# Default goal must stay the root Makefile's own (docs-image), not an agents target.
+if make -n 2>/dev/null | grep -q render_t3_settings; then fail "bare make runs agents-setup"; fi
+
 # Guards. Patterns are built so this file does not match its own greps.
 U="agents-"; U1="${U}up"; U2="${U}ui"
 if grep -nE "^[^#]*(make|\\\$\(MAKE\))[[:space:]]+($U1|$U2)([[:space:]]|\$)" "$0" | grep -v 'grep'; then
