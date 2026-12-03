@@ -17,6 +17,15 @@ class RenderTests(unittest.TestCase):
             self.assertIn(p, paths)
         self.assertTrue(all(p.startswith("/") and "~" not in p for p in paths))
 
+    def test_repo_root_denies_local_crypto_only(self):
+        paths = rp.excluded_paths("/Users/x", repo_root="/repo")
+        self.assertIn("/repo/local/crypto", paths)
+        # The rest of local/ (facts db, worker state) must stay readable.
+        self.assertNotIn("/repo/local", paths)
+        self.assertNotIn("/repo/local/agents", paths)
+        # No repo-root given -> no repo exclusion added.
+        self.assertNotIn("/repo/local/crypto", rp.excluded_paths("/Users/x"))
+
     def test_extra_excluded_merged_from_config(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = os.path.join(d, "config.toml")

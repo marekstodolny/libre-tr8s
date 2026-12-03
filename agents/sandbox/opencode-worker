@@ -48,6 +48,7 @@ DEEPSEEK_API_KEY=$key
 export DEEPSEEK_API_KEY
 
 python3 -I "$script_dir/render_profile.py" render --home "$HOME" \
-  --config "$AGENTS_HOME/config.toml" -o "$AGENTS_HOME/worker.sb"
+  --config "$AGENTS_HOME/config.toml" --repo-root "$repo_root" \
+  -o "$AGENTS_HOME/worker.sb"
 
 exec "$OPENCODE_WORKER_EXEC" -f "$AGENTS_HOME/worker.sb" "$OPENCODE_BIN" "$@"
