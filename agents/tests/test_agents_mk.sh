@@ -25,17 +25,28 @@ command = ["node", "/cache/_npx/0123456789abcdef0123456789abcdef0123456789abcdef
 TOML
 python3 -I agents/render_opencode_config.py render --config "$W/config.toml" -o "$W/opencode/opencode.json" || fail "worker render"
 make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1 || fail "worker gate rejected hex path in REA command"
-# Embedded apiKey / key-shaped token must be rejected.
-python3 -I -c '
+# Gate branches: each mutation of the good config must flip the gate to FAIL.
+mut() { # name python-statement-on-d
+  cp "$W/good.json" "$W/opencode/opencode.json"
+  python3 -I -c '
 import json,sys
-d=json.load(open(sys.argv[1])); d["provider"]={"deepseek":{"options":{"apiKey":"x"}}}
-json.dump(d,open(sys.argv[1],"w"))' "$W/opencode/opencode.json"
-if make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1; then fail "worker gate accepted embedded apiKey"; fi
-python3 -I -c '
-import json,sys
-d=json.load(open(sys.argv[1])); del d["provider"]; d["mcp"]["servers"]["rea"]["environment"]={"K":"sk-abcdefghijklmnop"}
-json.dump(d,open(sys.argv[1],"w"))' "$W/opencode/opencode.json"
-if make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1; then fail "worker gate accepted sk- token"; fi
+p=sys.argv[1]; d=json.load(open(p)); exec(sys.argv[2]); json.dump(d,open(p,"w"))' "$W/opencode/opencode.json" "$2"
+  if make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1; then fail "worker gate accepted: $1"; fi
+}
+cp "$W/opencode/opencode.json" "$W/good.json"
+make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1 || fail "positive control: good worker config rejected"
+mut apiKey 'd["provider"]={"deepseek":{"options":{"apiKey":"x"}}}'
+mut api_key 'd["x"]={"api_key":"x"}'
+mut sk-token 'd["mcp"]["servers"]["rea"]["environment"]={"K":"sk-abcdefghijklmnop"}'
+mut embedded-sk 'd["mcp"]["servers"]["rea"]["command"].append("--key=sk-abcdefghijklmnop")'
+mut bearer-sk 'd["mcp"]["servers"]["rea"]["environment"]={"H":"Bearer sk-abcdefghijklmnop"}'
+mut hex-token 'd["mcp"]["servers"]["rea"]["environment"]={"K":"0123456789abcdef0123456789abcdef01234567"}'
+mut no-rea 'del d["mcp"]["servers"]["rea"]'
+mut disabled 'd["mcp"]["servers"]["rea"]["disabled"]=True'
+mut empty-model 'd["model"]=""'
+mut abs-instr 'd["instructions"]=["/etc/x"]'
+mut tilde-instr 'd["instructions"]=["~/x"]'
+mut dotdot-instr 'd["instructions"]=["../x"]'
 rm -rf "$W"
 
 # The guard must bite: point binaryPath at a non-executable file.

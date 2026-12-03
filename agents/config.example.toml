@@ -22,4 +22,5 @@ command = ["npx", "-y", "rea", "mcp"]
 # HOPPER_LAUNCHER_PATH = "/path/to/hopper"
 
 [worker]
+# Informational: nothing reads this yet; the live model id comes from roles.toml / the WORKER_MODEL make var.
 default_model = "deepseek/deepseek-flash"
