@@ -130,7 +130,7 @@ operation. They live under `artifacts/src/docs/`.
 
 ## Derived products
 
-Products are made from a source file, never downloaded. Each names the entry it came from. Kernel products are named for what they are (`utk-spec` is the µT-Kernel specification,
+Products are made from a source file, never downloaded. Each names the entry it came from. Products are named for what they are (`utk-spec` is the µT-Kernel specification,
 `tk-man` the T-Kernel man pages, `t2ex-spec` the T2EX specification); the manifest `info` and the
 "Made from" column give the original TRON Forum file.
 
@@ -139,8 +139,8 @@ could not build (see [bring your own files](bring-your-own-files.md#build-the-de
 
 | Id | Made from | What it is | Made by |
 |---|---|---|---|
-| `TR-8S_eng03_W-md` | `TR-8S_eng03_W` | the owner's manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_eng03_W` |
-| `TR-8S_Reference_eng05_W-md` | `TR-8S_Reference_eng05_W` | the reference manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_Reference_eng05_W` |
+| `tr8s-owners-manual-md` | `TR-8S_eng03_W` | the owner's manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_eng03_W NAME=tr8s-owners-manual` |
+| `tr8s-reference-manual-md` | `TR-8S_Reference_eng05_W` | the reference manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_Reference_eng05_W NAME=tr8s-reference-manual` |
 | `utk-spec-md` | `TEF020-S004-02.00.02_en-xml` | the µT-Kernel specification as markdown from the XML edition; the best copy for looking up an API call | `make docbook2md ID=TEF020-S004-02.00.02_en-xml NAME=utk-spec` |
 | `t2ex-spec-md` | `TEF020-S009-02.00.00_en` | the T2EX specification as markdown, with a page marker per page | `make pdf2md ID=TEF020-S009-02.00.00_en NAME=t2ex-spec` |
 | `tk-man-txt` | `TEF020-S001-02.00.00_en-man` | the T-Kernel man pages rendered as one plain-text file (279 pages, each under a `=== name ===` line); the best copy for looking up a T-Kernel call | `make man2txt ID=TEF020-S001-02.00.00_en-man NAME=tk-man` |

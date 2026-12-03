@@ -98,6 +98,8 @@ These are genuinely unresolved and were not forced to a conclusion.
   *What would settle it:* confirm on real hardware which byte the receive path matches, and
   whether a second (table-driven) parser consumes the 4-byte form.
   See [sysex.md](internals/sysex.md).
+  *Pending re-check:* before relying on either side, re-read the private reverse-engineering notes
+  for how each model byte was observed (which firmware, which direction). Not yet done.
 
 - **Why the firmware says µT-Kernel 2.00.01 when the published source says 2.00.00.** The
   application image prints `micro T-Kernel Version 2.00.01` at start-up. The only public µT-Kernel
@@ -131,6 +133,9 @@ These are genuinely unresolved and were not forced to a conclusion.
   enforces some image-level check, or, e.g., validates a dump descriptor at boot.
   *What would settle it:* locating the check (or proving its absence) — likely needs a runtime
   trace on hardware, since "no evidence of a check" is not "no check".
+  *Pending re-check:* the "static searches found none" claim and the boot-hang notes come from
+  private working notes that have not been re-verified against the current image; do that before
+  asserting the absence of a check.
   See [boot.md](../concepts/boot.md), [safety-model.md](../concepts/safety-model.md).
 
 - **Two- vs three-processor framing.** Resolved for the docs' purposes (see above) but kept
@@ -152,6 +157,25 @@ These are genuinely unresolved and were not forced to a conclusion.
   hash/checksum), and test on hardware whether a wrong value is rejected.
   See [init-param.md](formats/init-param.md), [t8p-container.md](formats/t8p-container.md),
   [kit-tone-pcmt-records.md](formats/kit-tone-pcmt-records.md).
+
+### Roadmap: things to try next
+
+Not questions about the device so much as experiments, in rough order. Each one is a hypothesis
+until it is run and its result written down.
+
+1. **Compare the firmware's kernel with the published µT-Kernel 2.00.00 source.** The source is
+   already a BYO product (`utk-2.00.00-tree`). Match the system-call table, the init sequence and
+   the control-block layouts against the image, and note any difference beyond the version string.
+   This settles or narrows the 2.00.01 versus 2.00.00 question above.
+2. **Use the debug menu that now opens.** Its dump items write preset and object sections to the
+   unit's SD card (see [debug-menu.md](internals/debug-menu.md)). Real-hardware dumps of the same
+   data the emulator reproduces would give direct checks for the open questions about the 12-byte
+   id field and the preset-data layout.
+3. **Make the next on-device change a data change.** The only change that has run on a unit so far
+   pointed an existing mechanism at different data, read on demand. Code insertion, and changes to
+   tables read at boot, are what failed before. Before adding any code, look for another existing
+   mechanism (a page factory, a table of handlers, a string table) that a few data bytes can
+   redirect, and test the exact bytes in the [emulator](../guides/emulator.md) first.
 
 ### Blocked work (stated, not resolved)
 

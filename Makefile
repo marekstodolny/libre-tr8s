@@ -32,7 +32,7 @@ artifacts-list:
 artifacts-add:
 	@sh tools/artifacts/artifacts.sh add $(ARGS)
 
-## pdf2md: convert a manifest PDF to markdown in artifacts/out/, e.g. make pdf2md ID=TR-8S_eng03_W
+## pdf2md: convert a manifest PDF to markdown in artifacts/out/, e.g. make pdf2md ID=TR-8S_eng03_W NAME=tr8s-owners-manual
 pdf2md:
 	@sh tools/pdf2md/pdf2md.sh $(ID) $(NAME)
 

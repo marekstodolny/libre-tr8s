@@ -34,7 +34,8 @@ make artifacts-add ARGS="out out/ID/NAME --id ID-dec --from ID --info 'how it wa
 ## Manuals as markdown
 
 ```sh
-make pdf2md ID=TR-8S_Reference_eng05_W    # -> out/<ID>/<name>.md, registered as <ID>-md
+make pdf2md ID=TR-8S_Reference_eng05_W NAME=tr8s-reference-manual   # -> out/<NAME>/<NAME>.md, id <NAME>-md
+make pdf2md ID=<src-id>                  # without NAME: out/<ID>/<file>.md, id <ID>-md
 ```
 
 Add `NAME=<readable-name>` to any of the converters (`pdf2md`, `docbook2md`, `man2txt`) to name the
