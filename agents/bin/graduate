@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Promote a registered scratch tool into src/analysis/ (Plan 5, spec §10).
+
+A tool graduates when it is used by >= min-uses tasks, its recorded test passes, and
+the publishing guard is clean on its files. This helper gates on all three and stops
+for the owner to commit — it never commits, and it never leaves a half-copied tree.
+
+  graduate <tool-name> [--db DB] [--tools-dir DIR] [--dest DIR] [--min-uses N]
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+FACTS = [sys.executable, "-I", os.path.join(REPO, "agents", "facts", "facts.py")]
+GUARD = os.path.join(REPO, ".claude", "skills", "publishing-guard", "check.py")
+
+
+def die(msg):
+    print("graduate: " + msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def candidates(db, min_uses):
+    out = subprocess.run(
+        FACTS + ["--db", db, "tool", "candidates", "--min-uses", str(min_uses), "--json"],
+        capture_output=True, text=True,
+    )
+    if out.returncode != 0:
+        return {}
+    try:
+        return {c["name"]: c for c in json.loads(out.stdout)}
+    except json.JSONDecodeError:
+        return {}
+
+
+def files_under(d):
+    acc = []
+    for root, _dirs, names in os.walk(d):
+        for n in names:
+            acc.append(os.path.join(root, n))
+    return acc
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="graduate")
+    ap.add_argument("tool")
+    ap.add_argument("--db", default=os.path.join(REPO, "local", "agents", "facts.db"))
+    ap.add_argument("--tools-dir", default=os.path.join(REPO, "local", "agents", "tools"))
+    ap.add_argument("--dest", default=os.path.join(REPO, "src", "analysis"))
+    ap.add_argument("--min-uses", type=int, default=2)
+    args = ap.parse_args()
+
+    cand = candidates(args.db, args.min_uses)
+    if args.tool not in cand:
+        die("%r is not a graduation candidate (needs >= %d uses and a registered test; "
+            "see `facts tool candidates`)" % (args.tool, args.min_uses))
+    rec = cand[args.tool]
+
+    src = os.path.join(args.tools_dir, args.tool)
+    if not os.path.isdir(src):
+        die("tool directory not found: %s" % src)
+
+    destdir = os.path.join(args.dest, args.tool)
+    if os.path.exists(destdir):
+        die("destination already exists, refusing to overwrite: %s" % destdir)
+
+    stage = destdir + ".staging"
+    if os.path.exists(stage):
+        shutil.rmtree(stage)
+    shutil.copytree(src, stage)
+
+    def cleanup():
+        shutil.rmtree(stage, ignore_errors=True)
+
+    # Publishing guard on the staged files — HARD or REVIEW both block a tool.
+    guard = subprocess.run([sys.executable, GUARD, *files_under(stage)],
+                           capture_output=True, text=True)
+    if guard.returncode != 0:
+        cleanup()
+        die("publishing guard refused %r:\n%s%s" % (args.tool, guard.stdout, guard.stderr))
+
+    # The tool's recorded test must pass (run from the repo root, as tools expect).
+    test_cmd = rec.get("test_cmd")
+    if test_cmd:
+        t = subprocess.run(test_cmd, shell=True, cwd=REPO, capture_output=True, text=True)
+        if t.returncode != 0:
+            cleanup()
+            die("tool test failed (%r):\n%s%s" % (test_cmd, t.stdout, t.stderr))
+    else:
+        cleanup()
+        die("tool has no recorded test_cmd; graduation requires a passing test")
+
+    shutil.move(stage, destdir)
+    print("graduated %r -> %s" % (args.tool, os.path.relpath(destdir, REPO)))
+    for f in sorted(files_under(destdir)):
+        print("  " + os.path.relpath(f, REPO))
+    print("review the diff and commit it yourself (this helper never commits).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
