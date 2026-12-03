@@ -2,6 +2,7 @@
 """facts: a small SQLite-backed store of research facts, tasks, leads and tools (stdlib only)."""
 import argparse
 import datetime
+import json
 import os
 import sqlite3
 import sys
@@ -138,6 +139,75 @@ def fact_status(conn, fact_id):
     return row["verdict"] if row else "unreviewed"
 
 
+def fts_query(text):
+    """Arbitrary user text -> safe FTS5 MATCH string: each whitespace token is a quoted phrase."""
+    return " ".join('"%s"' % t.replace('"', '""') for t in text.split())
+
+
+_STATUS_SQL = (
+    "CASE WHEN EXISTS (SELECT 1 FROM facts s WHERE s.supersedes=f.id AND s.id<>f.id)"
+    " THEN 'superseded' ELSE COALESCE((SELECT verdict FROM reviews r WHERE r.fact_id=f.id"
+    " ORDER BY r.at DESC, r.id DESC LIMIT 1), 'unreviewed') END")
+
+
+def search_facts(conn, query=None, *, status=None, kind=None, subject=None, task=None,
+                 author=None, since=None, fw=None, limit=3, include_hidden=False):
+    """Returns (total_count, rows). Rows carry `status` and `snippet`. Ranked by bm25 when a
+    query is given, else newest first. refuted/superseded are hidden unless asked for."""
+    match = fts_query(query) if query and query.strip() else None
+    where, params = [], []
+    if match:
+        where.append("facts_fts MATCH ?")
+        params.append(match)
+    for col, val in (("f.kind", kind), ("f.subject", subject), ("f.task_id", task),
+                     ("f.author_model", author), ("f.fw_version", fw)):
+        if val is not None:
+            where.append(col + " = ?")
+            params.append(val)
+    if since is not None:
+        where.append("f.created_at >= ?")
+        params.append(since)
+    if status is not None:
+        where.append("(%s) = ?" % _STATUS_SQL)
+        params.append(status)
+    elif not include_hidden:
+        where.append("(%s) NOT IN ('refuted','superseded')" % _STATUS_SQL)
+    frm = "facts f JOIN facts_fts ON facts_fts.rowid=f.id" if match else "facts f"
+    wsql = (" WHERE " + " AND ".join(where)) if where else ""
+    total = conn.execute("SELECT COUNT(*) FROM " + frm + wsql, params).fetchone()[0]
+    if match:
+        snip = "snippet(facts_fts, -1, '[', ']', '...', 12)"
+        order = "bm25(facts_fts), f.id DESC"
+    else:
+        snip = "substr(f.body, 1, 100)"
+        order = "f.id DESC"
+    sql = ("SELECT f.*, (%s) AS status, %s AS snippet FROM %s%s ORDER BY %s" %
+           (_STATUS_SQL, snip, frm, wsql, order))
+    if limit is not None:
+        sql += " LIMIT ?"
+        params = params + [limit]
+    return total, conn.execute(sql, params).fetchall()
+
+
+def show_fact(conn, fact_id):
+    row = conn.execute("SELECT f.*, (%s) AS status FROM facts f WHERE f.id=?" % _STATUS_SQL,
+                       (fact_id,)).fetchone()
+    if row is None:
+        raise ValueError("unknown fact %r" % (fact_id,))
+    return row
+
+
+def facts_for_subject(conn, subject):
+    return conn.execute("SELECT f.*, (%s) AS status FROM facts f WHERE f.subject=?"
+                        " ORDER BY f.created_at, f.id" % _STATUS_SQL, (subject,)).fetchall()
+
+
+def _line(r):
+    return "#%d [%s/%s] %s: %s" % (r["id"], r["kind"], r["status"], r["subject"],
+                                   " ".join((r["snippet"] if "snippet" in r.keys()
+                                             else r["body"] or "").split()))
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="facts", description="Facts store CLI.")
     p.add_argument("--db", required=True, help="SQLite database path (always explicit)")
@@ -182,6 +252,27 @@ def build_parser():
     rv.add_argument("--provider", help="reviewer provider (own-author check)")
     rv.add_argument("--model", help="reviewer model (own-author check)")
     rv.add_argument("--note")
+
+    se = sub.add_parser("search", help="search facts (count first)")
+    se.add_argument("query", nargs="?")
+    se.add_argument("--status")
+    se.add_argument("--kind")
+    se.add_argument("--subject")
+    se.add_argument("--task")
+    se.add_argument("--author", help="author model")
+    se.add_argument("--since", help="ISO date/time lower bound on created_at")
+    se.add_argument("--fw")
+    se.add_argument("--limit", type=int, default=3)
+    se.add_argument("--all", action="store_true", help="no limit; include refuted/superseded")
+    se.add_argument("--json", action="store_true")
+
+    sh = sub.add_parser("show", help="show one fact")
+    sh.add_argument("id", type=int)
+    sh.add_argument("--json", action="store_true")
+
+    su = sub.add_parser("subject", help="all facts for a subject, chronological")
+    su.add_argument("key")
+    su.add_argument("--json", action="store_true")
     return p
 
 
@@ -222,6 +313,40 @@ def main(argv):
             print("error: %s" % e, file=sys.stderr)
             return 1
         print(rid)
+        return 0
+    if args.cmd == "search":
+        total, rows = search_facts(
+            conn, args.query, status=args.status, kind=args.kind, subject=args.subject,
+            task=args.task, author=args.author, since=args.since, fw=args.fw,
+            limit=None if args.all else args.limit, include_hidden=args.all)
+        if args.json:
+            print(json.dumps({"count": total, "results": [dict(r) for r in rows]}))
+            return 0
+        print("%d matches \u00b7 showing %d best \u00b7 more: --limit N | --all | "
+              "facts show ID | --subject S" % (total, len(rows)))
+        for r in rows:
+            print(_line(r))
+        return 0
+    if args.cmd == "show":
+        try:
+            r = show_fact(conn, args.id)
+        except ValueError as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(dict(r)))
+        else:
+            for k in r.keys():
+                print("%s: %s" % (k, r[k]))
+        return 0
+    if args.cmd == "subject":
+        rows = facts_for_subject(conn, args.key)
+        if args.json:
+            print(json.dumps({"count": len(rows), "results": [dict(r) for r in rows]}))
+        else:
+            print("%d facts for %s" % (len(rows), args.key))
+            for r in rows:
+                print(_line(r))
         return 0
     return 2
 

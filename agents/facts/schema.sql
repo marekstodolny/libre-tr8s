@@ -71,3 +71,29 @@ CREATE TABLE IF NOT EXISTS reviews (
     note TEXT,
     at TEXT
 );
+
+CREATE INDEX IF NOT EXISTS idx_facts_subject ON facts(subject);
+
+-- External-content FTS over facts; kept in sync by the triggers below.
+-- (Hex-address tokens tokenize as whole words under unicode61; a trigram index could be added later.)
+CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts USING fts5(
+    subject, body, evidence, tags,
+    content='facts', content_rowid='id', tokenize='porter unicode61'
+);
+
+CREATE TRIGGER IF NOT EXISTS facts_ai AFTER INSERT ON facts BEGIN
+    INSERT INTO facts_fts(rowid, subject, body, evidence, tags)
+    VALUES (new.id, new.subject, new.body, new.evidence, new.tags);
+END;
+
+CREATE TRIGGER IF NOT EXISTS facts_ad AFTER DELETE ON facts BEGIN
+    INSERT INTO facts_fts(facts_fts, rowid, subject, body, evidence, tags)
+    VALUES ('delete', old.id, old.subject, old.body, old.evidence, old.tags);
+END;
+
+CREATE TRIGGER IF NOT EXISTS facts_au AFTER UPDATE ON facts BEGIN
+    INSERT INTO facts_fts(facts_fts, rowid, subject, body, evidence, tags)
+    VALUES ('delete', old.id, old.subject, old.body, old.evidence, old.tags);
+    INSERT INTO facts_fts(rowid, subject, body, evidence, tags)
+    VALUES (new.id, new.subject, new.body, new.evidence, new.tags);
+END;
