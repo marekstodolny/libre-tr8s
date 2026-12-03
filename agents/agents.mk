@@ -155,7 +155,7 @@ agents-up: agents-config-check
 	@if nc -z 127.0.0.1 $(T3_PORT) >/dev/null 2>&1; then echo "agents-up: port $(T3_PORT) already in use; refusing to start" >&2; exit 1; fi
 	@mkdir -p $(AGENTS_HOME)/t3
 	@echo "starting T3 on 127.0.0.1:$(T3_PORT) (Ctrl-C or 'make agents-down' to stop)"
-	@echo $$$$ > $(AGENTS_HOME)/t3/t3.pid; exec $(T3) serve --host 127.0.0.1 --port $(T3_PORT) --no-browser
+	@echo $$$$ > $(AGENTS_HOME)/t3/t3.pid; exec env $(T3) serve --host 127.0.0.1 --port $(T3_PORT) --no-browser
 
 ## agents-down: OWNER-RUN. Stop the T3 daemon (SIGTERM)
 agents-down:
