@@ -1,0 +1,47 @@
+#!/bin/sh
+# opencode-worker: launch OpenCode inside the macOS sandbox with worker-private
+# XDG dirs, DO_NOT_TRACK=1 and the DeepSeek key. See README.md.
+set -eu
+
+script_dir=$(cd "$(dirname "$0")" && pwd)
+repo_root=$(cd "$script_dir/../.." && pwd)
+
+AGENTS_HOME=${AGENTS_HOME:-$repo_root/local/agents}
+DEEPSEEK_CONFIG=${DEEPSEEK_CONFIG:-$HOME/.deepseek/config.toml}
+OPENCODE_WORKER_EXEC=${OPENCODE_WORKER_EXEC:-sandbox-exec}
+OPENCODE_BIN=${OPENCODE_BIN:-opencode}
+
+mkdir -p "$AGENTS_HOME/opencode/config" "$AGENTS_HOME/opencode/data" \
+         "$AGENTS_HOME/opencode/state" "$AGENTS_HOME/opencode/cache"
+
+XDG_CONFIG_HOME="$AGENTS_HOME/opencode/config"
+XDG_DATA_HOME="$AGENTS_HOME/opencode/data"
+XDG_STATE_HOME="$AGENTS_HOME/opencode/state"
+XDG_CACHE_HOME="$AGENTS_HOME/opencode/cache"
+OPENCODE_CONFIG="$AGENTS_HOME/opencode/opencode.json"
+DO_NOT_TRACK=1
+export XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME OPENCODE_CONFIG DO_NOT_TRACK
+
+# Top-level `api_key = "..."` in the DeepSeek config (before the first [table]).
+key=
+if [ -f "$DEEPSEEK_CONFIG" ]; then
+  key=$(awk '
+    /^[[:space:]]*\[/ { exit }
+    /^[[:space:]]*api_key[[:space:]]*=/ {
+      sub(/^[^=]*=[[:space:]]*/, "")
+      sub(/[[:space:]]*(#.*)?$/, "")
+      gsub(/^["\047]|["\047]$/, "")
+      print; exit
+    }' "$DEEPSEEK_CONFIG")
+fi
+if [ -z "$key" ]; then
+  echo "opencode-worker: no DeepSeek API key in $DEEPSEEK_CONFIG" >&2
+  exit 1
+fi
+DEEPSEEK_API_KEY=$key
+export DEEPSEEK_API_KEY
+
+python3 -I "$script_dir/render_profile.py" render --home "$HOME" \
+  --config "$AGENTS_HOME/config.toml" -o "$AGENTS_HOME/worker.sb"
+
+exec "$OPENCODE_WORKER_EXEC" -f "$AGENTS_HOME/worker.sb" "$OPENCODE_BIN" "$@"
