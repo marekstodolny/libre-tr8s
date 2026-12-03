@@ -11,3 +11,15 @@ port = 3791
 # default blocklist (see agents/sandbox/ and the sandbox plan, Plan 1).
 # Absolute paths only; entries are symlink-resolved before the deny is applied.
 extra_excluded = []
+
+[rea]
+# REA (reverse-engineering) MCP server the sandboxed worker loads, as one argv array.
+# Fill with YOUR real invocation (see your Claude MCP config's "rea" server). Example only:
+command = ["npx", "-y", "rea", "mcp"]
+[rea.env]
+# Machine-specific tool dirs REA needs, if any (leave empty if not):
+# GHIDRA_INSTALL_DIR = "/path/to/ghidra"
+# HOPPER_LAUNCHER_PATH = "/path/to/hopper"
+
+[worker]
+default_model = "deepseek/deepseek-flash"

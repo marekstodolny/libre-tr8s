@@ -5,6 +5,7 @@ AGENTS_HOME ?= $(CURDIR)/local/agents
 T3_PORT     ?= 3791
 NO_TRACK    := DO_NOT_TRACK=1 T3CODE_TELEMETRY_ENABLED=false OTEL_SDK_DISABLED=true
 T3          := $(NO_TRACK) T3CODE_HOME=$(AGENTS_HOME)/t3 T3CODE_WORKFLOWS=$(CURDIR)/agents/workflows t3
+WORKER_MODEL ?= deepseek/deepseek-flash
 WRAPPER     := $(CURDIR)/agents/sandbox/opencode-worker
 FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
 
@@ -51,11 +52,66 @@ print("config-check OK:", p)
 endef
 export AGENTS_CONFIG_CHECK_PY
 
-## agents-setup: create local/agents state, render T3 settings, init facts DB, run block test (offline)
+define AGENTS_WORKER_CHECK_PY
+import json, re, sys
+p = sys.argv[1]
+try:
+    d = json.load(open(p))
+except Exception as e:
+    sys.exit("worker-config-check: cannot parse %s: %s" % (p, e))
+errs = []
+def get(o, *ks):
+    for k in ks:
+        o = o.get(k) if isinstance(o, dict) else None
+    return o
+r = get(d, "mcp", "servers", "rea")
+if not isinstance(r, dict):
+    errs.append("mcp.servers.rea missing")
+else:
+    if r.get("type") != "local":
+        errs.append("rea.type must be local")
+    c = r.get("command")
+    if not (isinstance(c, list) and c and all(isinstance(x, str) for x in c)):
+        errs.append("rea.command must be a non-empty list of strings")
+    if r.get("disabled") is not False:
+        errs.append("rea.disabled must be false")
+m = d.get("model")
+if not (isinstance(m, str) and m):
+    errs.append("model must be a non-empty string")
+ins = d.get("instructions")
+if not isinstance(ins, list):
+    errs.append("instructions must be a list")
+else:
+    for i in ins:
+        if not isinstance(i, str) or i.startswith(("/", "~")) or ".." in i:
+            errs.append("instruction not worktree-relative: %r" % (i,))
+keyshape = re.compile(r"[A-Za-z0-9+_=-]{32,}")
+def walk(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in ("apiKey", "api_key"):
+                errs.append("embedded %s key" % k)
+            walk(v)
+    elif isinstance(o, list):
+        for v in o:
+            walk(v)
+    elif isinstance(o, str):
+        if o.startswith("sk-") or keyshape.fullmatch(o):
+            errs.append("string value looks like an embedded secret")
+walk(d)
+if errs:
+    sys.exit("worker-config-check FAILED:\n  " + "\n  ".join(errs))
+print("worker-config-check OK:", p)
+endef
+export AGENTS_WORKER_CHECK_PY
+
+## agents-setup: create local/agents state, render T3 + worker OpenCode settings, init facts DB, run block test (offline)
 agents-setup:
 	mkdir -p $(AGENTS_HOME)/t3 $(CURDIR)/agents/workflows
 	@[ -f $(AGENTS_HOME)/config.toml ] || cp agents/config.example.toml $(AGENTS_HOME)/config.toml
 	python3 -I agents/render_t3_settings.py render --wrapper $(WRAPPER) -o $(AGENTS_HOME)/t3/settings.json
+	mkdir -p $(AGENTS_HOME)/opencode
+	python3 -I agents/render_opencode_config.py render --config $(AGENTS_HOME)/config.toml --model $(WORKER_MODEL) -o $(AGENTS_HOME)/opencode/opencode.json
 	$(FACTS) lint >/dev/null
 	sh agents/sandbox/blocktest.sh
 	@for c in t3 opencode python3; do command -v $$c >/dev/null 2>&1 || { echo "missing prerequisite: $$c" >&2; exit 1; }; done
@@ -64,6 +120,7 @@ agents-setup:
 ## agents-config-check: verify rendered T3 settings (binaryPath executable, browser/tunnel off, workflows on)
 agents-config-check:
 	@python3 -I -c "$$AGENTS_CONFIG_CHECK_PY" $(AGENTS_HOME)/t3/settings.json $(WRAPPER)
+	@python3 -I -c "$$AGENTS_WORKER_CHECK_PY" $(AGENTS_HOME)/opencode/opencode.json
 
 ## agents-blocktest: prove the sandbox wrapper blocks credential access
 agents-blocktest:
