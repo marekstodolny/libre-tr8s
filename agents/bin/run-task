@@ -1,0 +1,47 @@
+#!/bin/sh
+# run-task: queue a one-off explorer task by adding a ready lead to the facts store.
+#
+# The lead enters the normal queue as `ready`, so the dispatch workflow claims it
+# (within its 5-minute tick, or immediately via `make agents-explore`) and runs it
+# through the same sandboxed, cap-gated explore-lead path as any other lead. This is
+# "outside the queue" only in that a human asks for a specific territory ad hoc; the
+# bookkeeping (task row, cost, lead lifecycle) stays correct.
+#
+# Adding the lead needs no running server, so this is offline-safe and testable.
+set -eu
+
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+FACTS_DB=${FACTS_DB:-$repo/local/agents/facts.db}
+
+title=
+why=
+test_=
+priority=3
+
+usage() {
+  echo "usage: run-task --title TITLE [--why WHY] [--test CHEAPEST_TEST] [--priority N]" >&2
+  exit 2
+}
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --title) title=${2:-}; shift 2 ;;
+    --why) why=${2:-}; shift 2 ;;
+    --test) test_=${2:-}; shift 2 ;;
+    --priority) priority=${2:-}; shift 2 ;;
+    -h|--help) usage ;;
+    *) echo "run-task: unknown argument: $1" >&2; usage ;;
+  esac
+done
+
+[ -n "$title" ] || usage
+
+python3 -I "$repo/agents/facts/facts.py" --db "$FACTS_DB" lead add \
+  --title "$title" \
+  --why "${why:-$title}" \
+  --test "${test_:-}" \
+  --priority "$priority" \
+  --status ready
+
+echo "run-task: queued '$title' as a ready lead."
+echo "  dispatch will claim it on its next tick, or run 'make agents-explore' to trigger now."

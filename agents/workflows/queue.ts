@@ -1,0 +1,242 @@
+// Queue runner for the agent pipeline (Plan 4b).
+//
+// Two T3 Code workflows the server hot-loads from T3CODE_WORKFLOWS:
+//   - dispatch:      every 5 min, claims ready leads, fans out one explore-lead run each.
+//   - explore-lead:  concurrency 3, runs a sandboxed DeepSeek explorer against one lead
+//                    in its own worktree and records the reply into the facts store.
+//
+// Design rulings (see docs/superpowers/plans/2026-12-03-queue-runner.md):
+//   R1 both workflows in ONE file so dispatch holds explore-lead's definition handle
+//      for start(); a cross-file import would double-register with the folder watcher.
+//   R2 worktrees branch off LOCAL "main" (origin is deliberately ~30 commits stale).
+//   R3 no agent `returns` schema; the worker emits reply JSON (reply.schema.json) and
+//      `facts ingest` validates + maps it, so a malformed reply fails one step, not T3.
+//   R4 dispatch claims a fixed batch (= concurrency); `lead claim` is atomic + never
+//      re-returns a claimed lead, and start() is keyed by lead id, so no double-starts.
+//   R6 shell runs inside a step via execFileSync wrapped in Effect.try (the documented-
+//      closest pattern; owner confirms on the live server).
+//
+// Not type-checked; runs under Node type-stripping (erasable TS only). Never import from
+// "effect" — Effect/Schema/Option are injected globals. T3 helpers come off the T3 global.
+
+import { execFileSync } from "node:child_process";
+
+const { workflow, step, agent, ask, start, every, Tick } = T3;
+
+// FACTS_DB is an absolute path, set by the `T3` make macro for the server process.
+// A step fails loudly (below) if it is somehow unset.
+const FACTS_DB = process.env.FACTS_DB || "";
+const BATCH = process.env.DISPATCH_BATCH || "3";
+const DAILY_CAP = process.env.AGENTS_DAILY_CAP || "10";
+
+// facts(...) -> argv for `python3 -I agents/facts/facts.py --db <FACTS_DB> ...`.
+const facts = (...args: string[]): string[] => [
+  "-I",
+  "agents/facts/facts.py",
+  "--db",
+  FACTS_DB,
+  ...args,
+];
+
+// exec: run a command, capture stdout as a string, inside an Effect (for use in a step).
+// `input` is written to the child's stdin (used for `ingest --reply -`).
+const exec = (file: string, args: string[], input?: string) =>
+  Effect.try({
+    try: () => {
+      if (!FACTS_DB) throw new Error("FACTS_DB is not set in the server environment");
+      return execFileSync(file, args, {
+        encoding: "utf8",
+        input,
+        maxBuffer: 64 * 1024 * 1024,
+      }) as unknown as string;
+    },
+    catch: (e) => new Error(`exec ${file} ${args.join(" ")} failed: ${String(e)}`),
+  });
+
+// A claimed lead row, as `facts lead claim --json` emits it. All fields listed so the
+// payload decodes whether or not T3's schema decode rejects excess keys.
+const Lead = Schema.Struct({
+  id: Schema.Number,
+  title: Schema.String,
+  why_interesting: Schema.NullOr(Schema.String),
+  cheapest_next_test: Schema.NullOr(Schema.String),
+  parent_lead: Schema.NullOr(Schema.Number),
+  source_fact: Schema.NullOr(Schema.Number),
+  status: Schema.String,
+  claimed_by_task: Schema.NullOr(Schema.Union(Schema.String, Schema.Number)),
+  priority: Schema.Number,
+  hops: Schema.Number,
+  created_at: Schema.String,
+});
+
+// "T-0007" <- "T-0007\n" (task add prints the new id).
+const taskIdOf = (stdout: string): string => stdout.trim().split(/\s+/).pop() || "";
+
+// The explorer's task-specific brief. AGENTS.md + roles/explorer.md load automatically
+// as the worker's OpenCode instructions; this adds the lead and the task id.
+const buildBrief = (lead: any, taskId: string): string =>
+  [
+    `You are the explorer. Your task id is ${taskId}.`,
+    `Territory: ${lead.title}`,
+    lead.why_interesting ? `Why it is interesting: ${lead.why_interesting}` : "",
+    lead.cheapest_next_test ? `Cheapest next test: ${lead.cheapest_next_test}` : "",
+    "",
+    "Follow AGENTS.md and your role brief. Record every finding, dead end, lead and tool",
+    `with the facts CLI under this task id (facts ... --task ${taskId}). When done, print`,
+    "your final reply as a single JSON object matching agents/schemas/reply.schema.json.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+// reply.question is a nullable string; return it when present so we can ask a human.
+const questionOf = (replyJson: string): string | null => {
+  try {
+    const q = JSON.parse(replyJson)?.question;
+    return typeof q === "string" && q.length > 0 ? q : null;
+  } catch {
+    return null;
+  }
+};
+
+const ingestArgs = (taskId: string): string[] =>
+  facts(
+    "ingest",
+    "--task",
+    taskId,
+    "--role",
+    "explorer",
+    "--provider",
+    "opencode",
+    "--model",
+    "deepseek-flash",
+    "--reply",
+    "-",
+  );
+
+export const exploreLead = workflow(
+  "explore-lead",
+  {
+    version: 1,
+    payload: Lead,
+    concurrency: 3,
+    asks: { worker: "Worker question" },
+  },
+  Effect.fn(function* (lead: any, run: any) {
+    const taskOut = yield* step(
+      "task-add",
+      { returns: Schema.String },
+      exec(
+        "python3",
+        facts(
+          "task",
+          "add",
+          "--kind",
+          "explore",
+          "--role",
+          "explorer",
+          "--provider",
+          "opencode",
+          "--model",
+          "deepseek-flash",
+          "--title",
+          lead.title,
+          "--why",
+          lead.why_interesting || lead.title,
+          "--territory",
+          String(lead.id),
+        ),
+      ),
+    );
+    const taskId = taskIdOf(taskOut);
+
+    const out = yield* agent("explore", {
+      brief: buildBrief(lead, taskId),
+      model: { instanceId: "opencode", model: "deepseek/deepseek-flash" },
+      workspace: { type: "worktree", baseRef: "main" },
+      timeout: "2 hours",
+    });
+
+    yield* step(
+      "set-thread",
+      { returns: Schema.String },
+      exec("python3", facts("task", "update", taskId, "--thread", out.thread)),
+    );
+
+    // Validates the whole reply and maps it; a malformed reply fails here (nothing lands).
+    yield* step(
+      "ingest",
+      { returns: Schema.String },
+      exec("python3", ingestArgs(taskId), out.value),
+    );
+
+    // Non-fatal: lint reports, never blocks the run.
+    yield* step.try(
+      "lint",
+      { returns: Schema.String },
+      exec("python3", facts("lint", "--task", taskId)),
+    );
+
+    // One question hop (v1): surface the worker's question to a human, feed the answer back.
+    const q = questionOf(out.value);
+    if (q) {
+      const ans = yield* ask("worker", { title: q, kind: "worker" });
+      if (Option.isSome(ans)) {
+        const cont = yield* agent("explore-cont", {
+          thread: out.thread,
+          brief: ans.value.choice,
+        });
+        yield* step(
+          "ingest-cont",
+          { returns: Schema.String },
+          exec("python3", ingestArgs(taskId), cont.value),
+        );
+      }
+    }
+
+    yield* step(
+      "close",
+      { returns: Schema.String },
+      exec("python3", facts("lead", "close", String(lead.id), "--status", "done")),
+    );
+  }),
+);
+
+export const dispatch = workflow(
+  "dispatch",
+  {
+    version: 1,
+    payload: Tick,
+    triggers: [every("5 minutes")],
+    concurrency: 1,
+  },
+  Effect.fn(function* (_tick: any, run: any) {
+    const claimed = yield* step(
+      "claim",
+      { returns: Schema.String },
+      exec(
+        "python3",
+        facts("lead", "claim", "--limit", BATCH, "--daily-cap", DAILY_CAP, "--json"),
+      ),
+    );
+
+    let leads: any[] = [];
+    try {
+      leads = JSON.parse(claimed || "[]");
+    } catch {
+      leads = [];
+    }
+
+    for (const lead of leads) {
+      // start() is a step/onEnd primitive -> call it inside a step. Keyed by lead id,
+      // so the same lead never starts twice; fire-and-forget, concurrency throttles.
+      yield* step(
+        `start-${lead.id}`,
+        { returns: Schema.String },
+        Effect.gen(function* () {
+          const r = yield* start(exploreLead, lead, { key: String(lead.id) });
+          return r.runId;
+        }),
+      );
+    }
+  }),
+);

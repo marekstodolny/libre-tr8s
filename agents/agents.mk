@@ -4,7 +4,12 @@
 AGENTS_HOME ?= $(CURDIR)/local/agents
 T3_PORT     ?= 3791
 NO_TRACK    := DO_NOT_TRACK=1 T3CODE_TELEMETRY_ENABLED=false OTEL_SDK_DISABLED=true
-T3          := $(NO_TRACK) T3CODE_HOME=$(AGENTS_HOME)/t3 T3CODE_WORKFLOWS=$(CURDIR)/agents/workflows t3
+# Daily DeepSeek spend cap (from roles.toml) and dispatch batch size, handed to the
+# queue workflows as env. facts.py stays policy-free: it reads neither roles.toml nor
+# these; the cap reaches `facts lead claim --daily-cap`. Both owner-overridable.
+AGENTS_DAILY_CAP ?= $(shell python3 -I -c 'import tomllib; print(tomllib.load(open("agents/roles.toml","rb"))["defaults"]["daily_spend_cap_usd"])' 2>/dev/null || echo 10)
+DISPATCH_BATCH   ?= 3
+T3          := $(NO_TRACK) T3CODE_HOME=$(AGENTS_HOME)/t3 T3CODE_WORKFLOWS=$(CURDIR)/agents/workflows FACTS_DB=$(AGENTS_HOME)/facts.db AGENTS_DAILY_CAP=$(AGENTS_DAILY_CAP) DISPATCH_BATCH=$(DISPATCH_BATCH) t3
 WORKER_MODEL ?= deepseek/deepseek-flash
 WRAPPER     := $(CURDIR)/agents/sandbox/opencode-worker
 FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
@@ -12,7 +17,7 @@ FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
 .PHONY: agents-setup agents-config-check agents-blocktest agents-status \
         facts-search facts-leads facts-digest \
         agents-up agents-down agents-kill agents-ui \
-        agents-explore agents-run agents-smoke
+        agents-explore agents-run agents-smoke agents-queue-check
 
 define AGENTS_CONFIG_CHECK_PY
 import json, os, sys
@@ -164,6 +169,18 @@ agents-kill:
 agents-ui:
 	open http://127.0.0.1:$(T3_PORT)/
 
-## agents-explore: OWNER-RUN stub (needs Plans 3+4)
-agents-explore agents-run agents-smoke:
-	@echo "$@: requires Plan 3 (worker OpenCode config) + Plan 4 (workflows)" >&2; exit 1
+## agents-explore: OWNER-RUN. Trigger the dispatch workflow now (claims ready leads; the 5-min tick also runs it)
+agents-explore: agents-config-check
+	$(T3) workflow start dispatch --key explore-$(shell date +%s)
+
+## agents-run: queue a one-off explorer task as a ready lead (ARGS="--title ... [--why ...] [--test ...] [--priority N]")
+agents-run:
+	FACTS_DB=$(AGENTS_HOME)/facts.db agents/bin/run-task $(ARGS)
+
+## agents-smoke: OWNER-RUN stub (needs Plan 5 eval investigations)
+agents-smoke:
+	@echo "$@: requires Plan 5 (eval investigations)" >&2; exit 1
+
+## agents-queue-check: OFFLINE. Validate the queue workflows + run-task without the live stack
+agents-queue-check:
+	sh agents/tests/test_queue_offline.sh

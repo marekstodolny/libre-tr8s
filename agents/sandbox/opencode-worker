@@ -20,7 +20,12 @@ XDG_STATE_HOME="$AGENTS_HOME/opencode/state"
 XDG_CACHE_HOME="$AGENTS_HOME/opencode/cache"
 OPENCODE_CONFIG="$AGENTS_HOME/opencode/opencode.json"
 DO_NOT_TRACK=1
-export XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME OPENCODE_CONFIG DO_NOT_TRACK
+# The shared facts store lives under the MAIN checkout (this wrapper's own path),
+# never the ephemeral worktree the worker runs in. AGENTS_HOME is derived from $0,
+# so FACTS_DB points at the one shared db from every worktree. local/ is not denied
+# by the sandbox profile, so the sandboxed worker may read and write it.
+FACTS_DB=${FACTS_DB:-$AGENTS_HOME/facts.db}
+export XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME OPENCODE_CONFIG DO_NOT_TRACK FACTS_DB
 
 # Top-level `api_key = "..."` in the DeepSeek config (before the first [table]).
 key=
