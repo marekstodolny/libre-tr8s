@@ -34,6 +34,7 @@ if [ -f "$DEEPSEEK_CONFIG" ]; then
       print; exit
     }' "$DEEPSEEK_CONFIG")
 fi
+key=$(printf %s "$key" | tr -d '[:space:]')
 if [ -z "$key" ]; then
   echo "opencode-worker: no DeepSeek API key in $DEEPSEEK_CONFIG" >&2
   exit 1
