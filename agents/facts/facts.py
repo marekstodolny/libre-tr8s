@@ -210,7 +210,7 @@ def add_lead(conn, title, why_interesting=None, cheapest_next_test=None, priorit
              parent_lead=None, source_fact=None, hops=0, status="proposed"):
     """Insert a lead; returns its id. A child lead (parent set, hops<=2, priority>=3) is
     auto-promoted to 'ready'; a direct caller may pass status='ready' explicitly."""
-    if parent_lead is not None and hops <= 2 and priority >= 3:
+    if status == "proposed" and parent_lead is not None and hops <= 2 and priority >= 3:
         status = "ready"
     cur = conn.execute(
         "INSERT INTO leads (title, why_interesting, cheapest_next_test, parent_lead,"
@@ -228,6 +228,8 @@ def claim_leads(conn, limit, spend_today=0.0, daily_cap=None, task_id=None):
     One UPDATE ... WHERE id IN (SELECT ...) RETURNING statement: SQLite's write lock makes
     it indivisible, so concurrent callers never claim the same lead.
     """
+    if limit is None or limit <= 0:
+        return []
     if daily_cap is not None and spend_today >= daily_cap:
         return []
     rows = conn.execute(
