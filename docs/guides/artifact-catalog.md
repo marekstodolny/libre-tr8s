@@ -130,15 +130,20 @@ operation. They live under `artifacts/src/docs/`.
 
 ## Derived products
 
-Products are made from a source file, never downloaded. Each names the entry it came from.
+Products are made from a source file, never downloaded. Each names the entry it came from. Kernel products are named for what they are (`utk-spec` is the µT-Kernel specification,
+`tk-man` the T-Kernel man pages, `t2ex-spec` the T2EX specification); the manifest `info` and the
+"Made from" column give the original TRON Forum file.
+
+`make products` builds all of them for you from whichever sources you have, and lists the ones it
+could not build (see [bring your own files](bring-your-own-files.md#build-the-derived-products)).
 
 | Id | Made from | What it is | Made by |
 |---|---|---|---|
 | `TR-8S_eng03_W-md` | `TR-8S_eng03_W` | the owner's manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_eng03_W` |
 | `TR-8S_Reference_eng05_W-md` | `TR-8S_Reference_eng05_W` | the reference manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_Reference_eng05_W` |
-| `TEF020-S004-02.00.02_en-xml-md` | `TEF020-S004-02.00.02_en-xml` | the µT-Kernel specification as markdown from the XML edition; the best copy for looking up an API call | `make docbook2md ID=TEF020-S004-02.00.02_en-xml` |
-| `TEF020-S009-02.00.00_en-md` | `TEF020-S009-02.00.00_en` | the T2EX specification as markdown, with a page marker per page | `make pdf2md ID=TEF020-S009-02.00.00_en` |
-| `TEF020-S001-02.00.00_en-man-txt` | `TEF020-S001-02.00.00_en-man` | the T-Kernel man pages rendered as one plain-text file (279 pages, each under a `=== name ===` line); the best copy for looking up a T-Kernel call | `make man2txt ID=TEF020-S001-02.00.00_en-man` |
+| `utk-spec-md` | `TEF020-S004-02.00.02_en-xml` | the µT-Kernel specification as markdown from the XML edition; the best copy for looking up an API call | `make docbook2md ID=TEF020-S004-02.00.02_en-xml NAME=utk-spec` |
+| `t2ex-spec-md` | `TEF020-S009-02.00.00_en` | the T2EX specification as markdown, with a page marker per page | `make pdf2md ID=TEF020-S009-02.00.00_en NAME=t2ex-spec` |
+| `tk-man-txt` | `TEF020-S001-02.00.00_en-man` | the T-Kernel man pages rendered as one plain-text file (279 pages, each under a `=== name ===` line); the best copy for looking up a T-Kernel call | `make man2txt ID=TEF020-S001-02.00.00_en-man NAME=tk-man` |
 | `utk-2.00.00-source` | `utk-2.00.00-pkg` | the µT-Kernel 2.00.00 source tarball, extracted unchanged from the package | `unzip -p` on the package |
 | `utk-2.00.00-tree` | `utk-2.00.00-pkg` | the source tarball unpacked (about 730 files); the manifest identifies it by one file, `sysmain.h`, which holds the boot message | `tar -xzf` on the tarball |
 | `t-license-2.0` | `utk-2.00.00-pkg` | the official T-License 2.0 text (English PDF) shipped in the package | `unzip -p` on the package |
