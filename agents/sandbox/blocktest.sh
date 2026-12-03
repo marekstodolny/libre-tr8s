@@ -18,7 +18,10 @@ mkdir -p "$WORK/excluded/sub" "$WORK/allowed" "$WORK/home"
 printf 'TOPSECRET' > "$WORK/excluded/secret.txt"
 printf 'DEEP' > "$WORK/excluded/sub/deep.txt"
 printf 'OK' > "$WORK/allowed/ok.txt"
-printf '[sandbox]\nextra_excluded = ["%s/excluded"]\n' "$WORK" > "$WORK/local.toml"
+mkdir -p "$WORK/excluded_real"
+printf 'SECRET' > "$WORK/excluded_real/secret.txt"
+ln -s "$WORK/excluded_real" "$WORK/excluded_link"
+printf '[sandbox]\nextra_excluded = ["%s/excluded", "%s/excluded_link"]\n' "$WORK" "$WORK" > "$WORK/local.toml"
 
 PROFILE="$WORK/worker.sb"
 python3 -I "$HERE/render_profile.py" render --home "$WORK/home" \
@@ -51,6 +54,8 @@ expect_allow() {
 expect_deny  "read excluded/secret.txt" /bin/cat "$WORK/excluded/secret.txt"
 expect_deny  "read nested excluded/sub/deep.txt" /bin/cat "$WORK/excluded/sub/deep.txt"
 expect_deny  "write into excluded/" /bin/sh -c 'echo x > "$1/w.txt"' sh "$WORK/excluded"
+expect_deny  "read via symlink excluded_link/secret.txt" /bin/cat "$WORK/excluded_link/secret.txt"
+expect_deny  "read symlink target excluded_real/secret.txt" /bin/cat "$WORK/excluded_real/secret.txt"
 expect_allow "read allowed/ok.txt" OK /bin/cat "$WORK/allowed/ok.txt"
 
 if [ "$FAILED" -eq 0 ]; then

@@ -28,6 +28,22 @@ class RenderTests(unittest.TestCase):
             missing = rp.excluded_paths("/Users/x", os.path.join(d, "nope.toml"))
             self.assertEqual(missing, rp.excluded_paths("/Users/x"))
 
+    def test_excluded_resolves_symlink(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            target = os.path.join(d, "target")
+            link = os.path.join(d, "link")
+            os.mkdir(target)
+            os.symlink(target, link)
+            home = os.path.join(d, "home")
+            os.mkdir(home)
+            cfg = os.path.join(d, "local.toml")
+            with open(cfg, "w") as f:
+                f.write('[sandbox]\nextra_excluded = ["%s"]\n' % link)
+            paths = rp.excluded_paths(home, cfg)
+            self.assertIn(target, paths)
+            self.assertIn(link, paths)
+
     def test_deny_stanza_uses_subpath_not_literal(self):
         self.assertEqual(rp.deny_stanza("/Users/x/.ssh"),
                          '(deny file-read* file-write* (subpath "/Users/x/.ssh"))')

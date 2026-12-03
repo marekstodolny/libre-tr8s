@@ -33,10 +33,13 @@ def excluded_paths(home, config_path=None):
         entries += list(_load(config_path).get("extra_excluded", []))
     out, seen = [], set()
     for e in entries:
-        p = _expand(e, home)
-        if p not in seen:
-            seen.add(p)
-            out.append(p)
+        plain = _expand(e, home)
+        # The kernel sandbox matches the symlink-resolved path, so deny the
+        # real target; also keep the literal path (belt and suspenders).
+        for p in (os.path.realpath(plain), plain):
+            if p not in seen:
+                seen.add(p)
+                out.append(p)
     return out
 
 
