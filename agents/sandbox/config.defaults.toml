@@ -1,5 +1,22 @@
-# agents/sandbox/config.defaults.toml — base personal-config dirs denied to workers.
+# agents/sandbox/config.defaults.toml — base personal-config/credential paths denied to workers.
+# Entries may be files (e.g. ~/.netrc) or directories — a sandbox `subpath` denies both.
 # Machine-specific extras (e.g. the T3 secrets dir) go in the gitignored
 # local/agents/config.toml under [sandbox] extra_excluded = ["..."].
 [sandbox]
-base_excluded = ["~/.claude", "~/.claude.json", "~/.ssh", "~/.config/gh", "~/.gemini"]
+base_excluded = [
+    "~/.claude",
+    "~/.claude.json",
+    "~/.ssh",
+    "~/.config/gh",
+    "~/.gemini",
+    "~/.aws",
+    "~/.config/gcloud",
+    "~/.netrc",
+    "~/.git-credentials",
+    "~/.npmrc",
+    "~/.docker",
+    "~/.kube",
+    "~/.zsh_history",
+    "~/.bash_history",
+    "~/Library/Keychains",
+]
