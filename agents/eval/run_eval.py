@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 CASES = os.path.join(HERE, "cases.toml")
 FACTS = [sys.executable, "-I", os.path.join(REPO, "agents", "facts", "facts.py")]
-REQUIRED = ("id", "territory", "subject", "assert_any", "hide_docs")
+REQUIRED = ("id", "territory", "subject", "anchor", "assert_any", "hide_docs")
 
 
 def load_cases(path):
@@ -33,13 +33,20 @@ def load_cases(path):
 
 
 def score_case(case, facts):
-    """True iff some fact's body contains any of the case's assert_any keywords."""
+    """True iff SOME single fact ties the answer to this case's locus: its subject+body
+    contains the case's distinctive `anchor` (the offset/term that pins it to this case)
+    AND at least one `assert_any` keyword. Requiring both, in the same fact, stops a
+    generic keyword (e.g. "count") from passing one case off another case's finding when
+    several cases share one facts db (the owner-run live path seeds all cases together).
+    Matching anchor/keyword in body (not an exact subject string) keeps it robust to
+    whatever subject name the explorer chose."""
     kws = [k.lower() for k in case.get("assert_any", [])]
-    if not kws:
+    anchor = (case.get("anchor") or "").lower()
+    if not kws or not anchor:
         return False
     for fact in facts:
-        body = (fact.get("body") or "").lower()
-        if any(k in body for k in kws):
+        text = ((fact.get("subject") or "") + " " + (fact.get("body") or "")).lower()
+        if anchor in text and any(k in text for k in kws):
             return True
     return False
 
@@ -77,11 +84,13 @@ def cmd_check(args):
             if not os.path.exists(os.path.join(REPO, d)):
                 errs.append("%s: hide_doc does not exist: %s" % (cid, d))
     # Self-test the scorer so a broken scorer fails the gate, not the data.
-    probe = {"id": "_", "assert_any": ["count"]}
-    if not score_case(probe, [{"body": "this field is a COUNT, not a tag"}]):
-        errs.append("scorer: a matching body must pass")
-    if score_case(probe, [{"body": "this is a type tag"}]):
-        errs.append("scorer: a non-matching body must fail")
+    probe = {"id": "_", "anchor": "0x10", "assert_any": ["count"]}
+    if not score_case(probe, [{"subject": "entry.0x10", "body": "a per-section COUNT"}]):
+        errs.append("scorer: anchor + keyword in one fact must pass")
+    if score_case(probe, [{"subject": "entry.0x10", "body": "this is a type tag"}]):
+        errs.append("scorer: anchor without the keyword must fail")
+    if score_case(probe, [{"subject": "header.0x38", "body": "a COUNT-derived checksum"}]):
+        errs.append("scorer: keyword under a DIFFERENT anchor must fail (no cross-case pass)")
     if score_case(probe, []):
         errs.append("scorer: empty facts must fail (no vacuous pass)")
     if errs:

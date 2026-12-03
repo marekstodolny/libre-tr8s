@@ -18,22 +18,31 @@ def _facts(db, *args, stdin=None):
 
 
 class ScoreCase(unittest.TestCase):
-    def test_match(self):
-        self.assertTrue(run_eval.score_case({"assert_any": ["count"]}, [{"body": "a COUNT field"}]))
+    C = {"anchor": "0x10", "assert_any": ["count"]}
 
-    def test_no_match(self):
-        self.assertFalse(run_eval.score_case({"assert_any": ["count"]}, [{"body": "a type tag"}]))
+    def test_match(self):
+        self.assertTrue(run_eval.score_case(self.C, [{"subject": "e.0x10", "body": "a COUNT field"}]))
+
+    def test_no_match_keyword(self):
+        self.assertFalse(run_eval.score_case(self.C, [{"subject": "e.0x10", "body": "a type tag"}]))
+
+    def test_no_match_anchor(self):
+        # keyword present but under a different locus -> must NOT pass (no cross-case pass)
+        self.assertFalse(run_eval.score_case(self.C, [{"subject": "h.0x38", "body": "a COUNT-derived value"}]))
 
     def test_empty_facts(self):
-        self.assertFalse(run_eval.score_case({"assert_any": ["count"]}, []))
+        self.assertFalse(run_eval.score_case(self.C, []))
 
     def test_no_keywords(self):
-        self.assertFalse(run_eval.score_case({"assert_any": []}, [{"body": "count count"}]))
+        self.assertFalse(run_eval.score_case({"anchor": "0x10", "assert_any": []}, [{"body": "count at 0x10"}]))
+
+    def test_no_anchor(self):
+        self.assertFalse(run_eval.score_case({"anchor": "", "assert_any": ["count"]}, [{"body": "count"}]))
 
     def test_second_keyword_matches(self):
-        self.assertTrue(
-            run_eval.score_case({"assert_any": ["crc", "checksum"]}, [{"body": "a checksum over data"}])
-        )
+        self.assertTrue(run_eval.score_case(
+            {"anchor": "0x38", "assert_any": ["crc", "checksum"]},
+            [{"subject": "h.0x38", "body": "a checksum over data"}]))
 
 
 class Check(unittest.TestCase):

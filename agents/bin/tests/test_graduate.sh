@@ -61,4 +61,14 @@ refused hard --db "$D" --tools-dir "$TD" --dest "$DEST" --min-uses 2 || fail "gu
 if [ -e "$DEST/hard" ]; then fail "guard HARD: left a dest"; fi
 if [ -e "$DEST/hard.staging" ]; then fail "guard HARD: left staging"; fi
 
-echo "graduate checks OK (5/5)"
+# 6. Empty tool dir: the guard would get zero paths and scan repo-staged files instead,
+#    so graduation must refuse rather than pass a never-guarded tool.
+D=$TMP/6/db; TD=$TMP/6/tools; DEST=$TMP/6/dest; mkdir -p "$TMP/6" "$TD/empty" "$DEST"
+$F --db "$D" task add --title s --why s --kind explore --role explorer >/dev/null
+$F --db "$D" tool add --name empty --path "$TD/empty" --usage u --test true --status scratch >/dev/null
+$F --db "$D" tool use empty >/dev/null; $F --db "$D" tool use empty >/dev/null
+refused empty --db "$D" --tools-dir "$TD" --dest "$DEST" --min-uses 2 || fail "empty tool dir: should refuse"
+if [ -e "$DEST/empty" ]; then fail "empty tool dir: left a dest"; fi
+if [ -e "$DEST/empty.staging" ]; then fail "empty tool dir: left staging"; fi
+
+echo "graduate checks OK (6/6)"

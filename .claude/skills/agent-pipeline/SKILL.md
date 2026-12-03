@@ -94,5 +94,6 @@ Run it after a model or tool update to catch regressions. See `agents/eval/READM
 - Do not read worker logs or dumps in bulk; read `digest` + cited facts + the evidence command.
 - Do not let raw binary excerpts, addresses, or `local_only` notes reach `docs/` or a commit.
 - Do not reference untracked local files in pipeline prompts.
+- Do not pass the owner's identity, email, or machine paths to a worker or any external service.
 - Do not mark a fact confirmed without re-run evidence, or confirm your own authored fact.
 - Do not commit, push, or touch hardware on the owner's behalf.
