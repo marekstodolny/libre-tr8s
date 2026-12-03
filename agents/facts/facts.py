@@ -423,6 +423,76 @@ def export_clean(conn, task_id=None):
     return out
 
 
+REPLY_REQUIRED = ("summary", "facts", "leads", "dead_ends", "tools", "budget")
+
+
+def _validate_reply(reply):
+    """Structural check of a worker reply; ValueError naming the first problem."""
+    if not isinstance(reply, dict):
+        raise ValueError("reply must be a JSON object")
+    for k in REPLY_REQUIRED:
+        if k not in reply:
+            raise ValueError("reply missing required key %r" % k)
+    for sect, req in (("facts", ("subject", "kind", "body")), ("leads", ("title",)),
+                      ("dead_ends", ("subject", "body")),
+                      ("tools", ("name", "path", "usage", "test_cmd"))):
+        if not isinstance(reply[sect], list):
+            raise ValueError("reply %r must be a list" % sect)
+        for i, item in enumerate(reply[sect]):
+            if not isinstance(item, dict):
+                raise ValueError("%s[%d] must be an object" % (sect, i))
+            for k in req:
+                if k not in item:
+                    raise ValueError("%s[%d] missing required key %r" % (sect, i, k))
+    for i, item in enumerate(reply["facts"]):
+        if item["kind"] not in FACT_KINDS:
+            raise ValueError("facts[%d] invalid kind %r (allowed: %s)"
+                             % (i, item["kind"], ", ".join(FACT_KINDS)))
+
+
+def ingest_reply(conn, task_id, reply, *, author_role, author_provider=None, author_model=None,
+                 within_hops=2, min_priority=3, cost=None, tokens_in=None, tokens_out=None):
+    """Map a worker's structured reply into fact/lead/tool/dead-end rows under task_id.
+
+    The whole reply is validated before anything is written. Not idempotent: ingesting the
+    same reply twice duplicates rows. Returns a count summary."""
+    _validate_reply(reply)
+    if conn.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone() is None:
+        raise ValueError("unknown task %r" % (task_id,))
+    who = dict(author_provider=author_provider, author_model=author_model)
+
+    def ev(item):
+        return json.dumps(item["evidence"]) if item.get("evidence") else None
+
+    with conn:
+        for it in reply["facts"]:
+            add_fact(conn, it["subject"], it["body"], task_id, author_role, kind=it["kind"],
+                     evidence=ev(it), confidence=it.get("confidence") or "medium",
+                     fw_version=it.get("fw_version"), local_only=bool(it.get("local_only")),
+                     tags=",".join(it.get("tags") or []) or None,
+                     relates_to=it.get("relates_to"), **who)
+        for it in reply["dead_ends"]:
+            add_fact(conn, it["subject"], it["body"], task_id, author_role, kind="dead-end",
+                     evidence=ev(it), **who)
+        handoff, question = reply.get("handoff"), reply.get("question")
+        if handoff:
+            add_fact(conn, "handoff", handoff, task_id, author_role, kind="handoff", **who)
+        if question:
+            add_fact(conn, "question", question, task_id, author_role, kind="question", **who)
+        for it in reply["leads"]:
+            prio = it.get("priority")
+            add_lead(conn, it["title"], it.get("why_interesting"), it.get("cheapest_next_test"),
+                     3 if prio is None else prio, it.get("parent_lead"), hops=1,
+                     within_hops=within_hops, min_priority=min_priority)
+        for it in reply["tools"]:
+            add_tool(conn, it["name"], it["path"], it["usage"], it["test_cmd"], task_id)
+        if cost is not None or tokens_in is not None or tokens_out is not None:
+            update_task(conn, task_id, cost=cost, tokens_in=tokens_in, tokens_out=tokens_out)
+    return {"facts": len(reply["facts"]), "leads": len(reply["leads"]),
+            "tools": len(reply["tools"]), "dead_ends": len(reply["dead_ends"]),
+            "handoff": 1 if handoff else 0, "question": 1 if question else 0}
+
+
 def _line(r):
     return "#%d [%s/%s] %s: %s" % (r["id"], r["kind"], r["status"], r["subject"],
                                    " ".join((r["snippet"] if "snippet" in r.keys()
@@ -547,6 +617,18 @@ def build_parser():
     oc = osub.add_parser("candidates", help="scratch tools worth graduating")
     oc.add_argument("--min-uses", type=int, default=2)
     oc.add_argument("--json", action="store_true")
+    ig = sub.add_parser("ingest", help="ingest a worker reply (JSON) into rows")
+    ig.add_argument("--task", required=True)
+    ig.add_argument("--reply", required=True, help="reply JSON file, or - for stdin")
+    ig.add_argument("--role", required=True)
+    ig.add_argument("--provider")
+    ig.add_argument("--model")
+    ig.add_argument("--within-hops", type=int, default=2)
+    ig.add_argument("--min-priority", type=int, default=3)
+    ig.add_argument("--cost", type=float)
+    ig.add_argument("--tokens-in", type=int)
+    ig.add_argument("--tokens-out", type=int)
+    ig.add_argument("--json", action="store_true")
     li = sub.add_parser("lint", help="DB-internal consistency checks; exit 1 if any")
     li.add_argument("--task")
     di = sub.add_parser("digest", help="one-screen summary of a task's facts")
@@ -684,6 +766,26 @@ def main(argv):
             for r in rows:
                 print("%s [%s/uses=%s] %s: %s" % (r["name"], r["status"], r["uses"],
                                                   r["path"], r["usage"]))
+        return 0
+    if args.cmd == "ingest":
+        try:
+            if args.reply == "-":
+                reply = json.load(sys.stdin)
+            else:
+                with open(args.reply) as f:
+                    reply = json.load(f)
+            out = ingest_reply(conn, args.task, reply, author_role=args.role,
+                               author_provider=args.provider, author_model=args.model,
+                               within_hops=args.within_hops, min_priority=args.min_priority,
+                               cost=args.cost, tokens_in=args.tokens_in,
+                               tokens_out=args.tokens_out)
+        except (ValueError, OSError) as e:  # json.JSONDecodeError is a ValueError
+            print("error: %s" % e, file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(out))
+        else:
+            print(" ".join("%s=%d" % kv for kv in out.items()))
         return 0
     if args.cmd == "lint":
         problems = lint_facts(conn, args.task)
