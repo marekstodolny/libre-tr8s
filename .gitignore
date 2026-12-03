@@ -56,3 +56,6 @@ docs/superpowers/
 
 # Local, per-user Claude Code instructions
 CLAUDE.local.md
+
+# Gitignored-only skill: crypto research (decrypt/encrypt/build/modify), never committed
+.claude/skills/crypto-research/
