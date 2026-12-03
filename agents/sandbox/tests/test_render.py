@@ -52,6 +52,14 @@ class RenderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rp.excluded_paths(d, cfg)
 
+    def test_base_defaults_cover_credential_stores(self):
+        paths = rp.excluded_paths(home="/Users/x")
+        for rel in (".claude", ".claude.json", ".ssh", ".config/gh", ".gemini",
+                    ".aws", ".config/gcloud", ".netrc", ".git-credentials",
+                    ".npmrc", ".docker", ".kube", ".zsh_history",
+                    ".bash_history", "Library/Keychains"):
+            self.assertIn("/Users/x/" + rel, paths)
+
     def test_deny_stanza_uses_subpath_not_literal(self):
         self.assertEqual(rp.deny_stanza("/Users/x/.ssh"),
                          '(deny file-read* file-write* (subpath "/Users/x/.ssh"))')
