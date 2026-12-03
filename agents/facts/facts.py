@@ -89,6 +89,49 @@ def similar_facts(conn, subject, body, limit=3):
         " ORDER BY id DESC LIMIT ?", params).fetchall()
 
 
+VERDICTS = ("confirmed", "refuted", "unclear")
+
+
+def _is_own_author(fact, reviewer_model, reviewer_provider):
+    """Reviewer identity = (model, optional provider); own author if the models match and the
+    providers do not contradict (an unspecified provider on either side is not a mismatch)."""
+    if not reviewer_model or reviewer_model != fact["author_model"]:
+        return False
+    if reviewer_provider and fact["author_provider"]:
+        return reviewer_provider == fact["author_provider"]
+    return True
+
+
+def add_review(conn, fact_id, verdict, reviewer_role, reviewer_model=None, note=None,
+               reviewer_provider=None):
+    """Record a review; returns its id. Only a verifier who is not the author may confirm."""
+    if verdict not in VERDICTS:
+        raise ValueError("invalid verdict %r (allowed: %s)" % (verdict, ", ".join(VERDICTS)))
+    fact = conn.execute("SELECT * FROM facts WHERE id=?", (fact_id,)).fetchone()
+    if fact is None:
+        raise ValueError("unknown fact %r" % (fact_id,))
+    if verdict == "confirmed" and reviewer_role != "verifier":
+        raise PermissionError("only role 'verifier' may confirm a fact")
+    if _is_own_author(fact, reviewer_model, reviewer_provider):
+        raise PermissionError("a reviewer may not review their own fact")
+    cur = conn.execute(
+        "INSERT INTO reviews (fact_id, verdict, reviewer_role, reviewer_model, note, at)"
+        " VALUES (?,?,?,?,?,?)",
+        (fact_id, verdict, reviewer_role, reviewer_model, note, now_iso()))
+    conn.commit()
+    return cur.lastrowid
+
+
+def fact_status(conn, fact_id):
+    """'superseded' if another fact supersedes it, else latest review verdict, else 'unreviewed'."""
+    if conn.execute("SELECT 1 FROM facts WHERE supersedes=? AND id<>?",
+                    (fact_id, fact_id)).fetchone():
+        return "superseded"
+    row = conn.execute("SELECT verdict FROM reviews WHERE fact_id=? ORDER BY at DESC, id DESC"
+                       " LIMIT 1", (fact_id,)).fetchone()
+    return row["verdict"] if row else "unreviewed"
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="facts", description="Facts store CLI.")
     p.add_argument("--db", required=True, help="SQLite database path (always explicit)")
@@ -125,6 +168,14 @@ def build_parser():
     fa.add_argument("--relates-to", type=int)
     fa.add_argument("--supersedes", type=int)
     fa.add_argument("--new", action="store_true", help="skip the similar-facts check")
+
+    rv = sub.add_parser("review", help="review a fact; prints the review id")
+    rv.add_argument("--fact", required=True, type=int)
+    rv.add_argument("--verdict", required=True)
+    rv.add_argument("--role", required=True, help="reviewer role ('verifier' to confirm)")
+    rv.add_argument("--provider", help="reviewer provider (own-author check)")
+    rv.add_argument("--model", help="reviewer model (own-author check)")
+    rv.add_argument("--note")
     return p
 
 
@@ -155,6 +206,16 @@ def main(argv):
             print("error: %s" % e, file=sys.stderr)
             return 1
         print(fid)
+        return 0
+    if args.cmd == "review":
+        try:
+            rid = add_review(conn, args.fact, args.verdict, args.role,
+                             reviewer_model=args.model, note=args.note,
+                             reviewer_provider=args.provider)
+        except (ValueError, PermissionError) as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 1
+        print(rid)
         return 0
     return 2
 
