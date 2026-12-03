@@ -33,6 +33,15 @@ sub(d)
 json.dump(d,open(sys.argv[2],"w"))' "$T/t3/settings.json" "$M/t3/settings.json" "$M/notexec"
 if make agents-config-check AGENTS_HOME="$M" >/dev/null 2>&1; then fail "config-check accepted non-executable binaryPath"; fi
 
+# Executable but wrong binaryPath (not the sandbox wrapper) must be rejected too.
+mkdir -p "$M/w/t3"
+python3 -I -c '
+import json,sys
+d=json.load(open(sys.argv[1]))
+d["providerInstances"]["opencode"]["config"]["binaryPath"]="/bin/sh"
+json.dump(d,open(sys.argv[2],"w"))' "$T/t3/settings.json" "$M/w/t3/settings.json"
+if make agents-config-check AGENTS_HOME="$M/w" >/dev/null 2>&1; then fail "config-check accepted executable non-wrapper binaryPath"; fi
+
 out=$(make agents-status AGENTS_HOME="$T" T3_PORT=1 2>&1) || fail "agents-status exit"
 echo "$out" | grep -q "down" || fail "agents-status did not say down: $out"
 
