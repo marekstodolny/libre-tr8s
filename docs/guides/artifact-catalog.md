@@ -28,8 +28,9 @@ are no longer on that page; they are found by searching for the version's title 
 | [Firmware update files](#firmware-update-files) | 9 versions, v1.10 to v3.00 | the analysis, the update-container tool, the emulator |
 | [USB drivers](#usb-drivers) | 4 macOS, 2 Windows archives | reference only |
 | [Companion editor](#companion-editor) | TR Editor 2.0.0 for macOS | reference only |
+| [Kernel reference package](#kernel-reference-package) | 1 TRON Forum package | comparing the firmware's kernel with the published source |
 | [Manuals](#manuals) | owner's and reference manual | looking things up, and the markdown conversion |
-| [Derived products](#derived-products) | 2 manuals as markdown, 1 application image | the emulator, searching and citing |
+| [Derived products](#derived-products) | 2 manuals as markdown, 1 application image, 2 kernel items | the emulator, searching and citing |
 
 Only one file is marked **essential**, the v3.00 update file. It is the version most of the
 analysis and the emulator's address profile are written against, so the checker fails without it.
@@ -86,6 +87,25 @@ It is the manufacturer's host-side software for the unit, kept as a reference fo
 behaves. It sits at `artifacts/src/tr-editor/`. The version-3.00 release notes mention editor
 support, which is why it is in the set.
 
+## Kernel reference package
+
+The firmware's kernel prints `micro T-Kernel Version 2.00.01` at start-up. The TRON Forum publishes
+the matching open-source kernel, so the project keeps the published package as reference for the
+analysis and as a possible base for your own firmware. It is free but needs a registration and
+acceptance of the TRON Forum's licence, so you fetch it yourself from the
+[TRON Forum download area](https://www.tron.org/download/). It lives under `artifacts/src/kernel/`
+and is never committed.
+
+| Id | Package | Size | Notes |
+|---|---|---|---|
+| `utk-2.00.00-pkg` | µT-Kernel 2.00.00 Software Package | 265 MB | the closest match: the source prints the same boot-message format with `2.00.00`; includes the Cortex-M3 port and its documents |
+
+The full T-Kernel, the older 1.x UCT package and the RL78 port were looked at and dropped as not
+relevant. **Observed:** no 2.00.01 µT-Kernel package was found, so the firmware is one patch level
+above the 2.00.00 source. **Inferred:** the two are close enough to compare function shapes, with small
+differences. Read the licences in the package before using it; the sources name T-License 2.0, and
+the package also carries GNU components for its toolchain.
+
 ## Manuals
 
 | Id | Document | Pages | Size |
@@ -105,6 +125,9 @@ Products are made from a source file, never downloaded. Each names the entry it 
 |---|---|---|---|
 | `TR-8S_eng03_W-md` | `TR-8S_eng03_W` | the owner's manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_eng03_W` |
 | `TR-8S_Reference_eng05_W-md` | `TR-8S_Reference_eng05_W` | the reference manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_Reference_eng05_W` |
+| `utk-2.00.00-source` | `utk-2.00.00-pkg` | the µT-Kernel 2.00.00 source tarball, extracted unchanged from the package | `unzip -p` on the package |
+| `utk-2.00.00-tree` | `utk-2.00.00-pkg` | the source tarball unpacked (about 730 files); the manifest identifies it by one file, `sysmain.h`, which holds the boot message | `tar -xzf` on the tarball |
+| `t-license-2.0` | `utk-2.00.00-pkg` | the official T-License 2.0 text (English PDF) shipped in the package | `unzip -p` on the package |
 | `tr8s_sys_v300-app` | `tr8s_sys_v300` | the v3.00 application image the [emulator](emulator.md) runs | you produce it privately; this project describes no method |
 
 The markdown files are searchable and citable by page, and they stay out of the repository like the
