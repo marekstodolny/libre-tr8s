@@ -79,6 +79,10 @@ that instead. It keeps the document's own structure (one section per API call, r
 no page-layout artefacts), so it is the better source for looking things up; the PDF version is
 still the one to cite by page.
 
+For a tar of Unix man pages, `make man2txt ID=<id>` renders every page with `mandoc` (or `man`) into
+one plain-text file, each page under a `=== name ===` line. It needs `python3` and one of those
+formatters.
+
 **Limits** [observed]: two-column pages are converted column by column, and the converter prints a
 warning for any page where words from the PDF text layer are missing or garbled. Tall tables with
 wrapped cells can still come out as fragmented rows. Check the PDF page whenever a specific value
