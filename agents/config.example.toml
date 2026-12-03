@@ -1,0 +1,13 @@
+# Owner knobs for the agent pipeline.
+# Copy to the gitignored local/agents/config.toml and edit there.
+# Do not put real machine paths or secrets in this committed example.
+
+[pipeline]
+# Local port the pipeline listens on.
+port = 3791
+
+[sandbox]
+# Extra paths the sandboxed OpenCode worker must not read, in addition to the
+# default blocklist (see agents/sandbox/ and the sandbox plan, Plan 1).
+# Absolute paths only; entries are symlink-resolved before the deny is applied.
+extra_excluded = []
