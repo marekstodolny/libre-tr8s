@@ -14,6 +14,30 @@ grep -q "BLOCKTEST: PASS" "$T/setup.log" || fail "blocktest did not pass in setu
 
 make agents-config-check AGENTS_HOME="$T" >/dev/null 2>&1 || fail "config-check on rendered file"
 
+[ -f "$T/opencode/opencode.json" ] || fail "opencode.json not rendered"
+# Gate must not reject a REA command whose path contains a long hex run.
+W=$(mktemp -d)
+mkdir -p "$W/t3" "$W/opencode"
+cp "$T/t3/settings.json" "$W/t3/settings.json"
+cat >"$W/config.toml" <<'TOML'
+[rea]
+command = ["node", "/cache/_npx/0123456789abcdef0123456789abcdef0123456789abcdef/rea.js", "mcp"]
+TOML
+python3 -I agents/render_opencode_config.py render --config "$W/config.toml" -o "$W/opencode/opencode.json" || fail "worker render"
+make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1 || fail "worker gate rejected hex path in REA command"
+# Embedded apiKey / key-shaped token must be rejected.
+python3 -I -c '
+import json,sys
+d=json.load(open(sys.argv[1])); d["provider"]={"deepseek":{"options":{"apiKey":"x"}}}
+json.dump(d,open(sys.argv[1],"w"))' "$W/opencode/opencode.json"
+if make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1; then fail "worker gate accepted embedded apiKey"; fi
+python3 -I -c '
+import json,sys
+d=json.load(open(sys.argv[1])); del d["provider"]; d["mcp"]["servers"]["rea"]["environment"]={"K":"sk-abcdefghijklmnop"}
+json.dump(d,open(sys.argv[1],"w"))' "$W/opencode/opencode.json"
+if make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1; then fail "worker gate accepted sk- token"; fi
+rm -rf "$W"
+
 # The guard must bite: point binaryPath at a non-executable file.
 M=$(mktemp -d)
 trap 'rm -rf "$T" "$M"' EXIT INT TERM
