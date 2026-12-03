@@ -17,7 +17,8 @@ FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
 .PHONY: agents-setup agents-config-check agents-blocktest agents-status \
         facts-search facts-leads facts-digest \
         agents-up agents-down agents-kill agents-ui \
-        agents-explore agents-run agents-smoke agents-queue-check
+        agents-explore agents-run agents-smoke agents-queue-check \
+        agents-graduate agents-eval-check
 
 define AGENTS_CONFIG_CHECK_PY
 import json, os, sys
@@ -177,9 +178,18 @@ agents-explore: agents-config-check
 agents-run:
 	FACTS_DB=$(AGENTS_HOME)/facts.db agents/bin/run-task $(ARGS)
 
-## agents-smoke: OWNER-RUN stub (needs Plan 5 eval investigations)
+## agents-smoke: OWNER-RUN. Seed the known-answer eval territories against the live stack (score afterwards with run_eval.py score)
 agents-smoke:
-	@echo "$@: requires Plan 5 (eval investigations)" >&2; exit 1
+	python3 agents/eval/run_eval.py run --db $(AGENTS_HOME)/eval.db --port $(T3_PORT)
+
+## agents-eval-check: OFFLINE. Validate the eval cases + scorer and run the eval unit tests
+agents-eval-check:
+	python3 agents/eval/run_eval.py check
+	python3 -I -m unittest discover -s agents/eval/tests
+
+## agents-graduate: promote a registered scratch tool into src/analysis/ (TOOL=name); refuses unless candidate+test+guard pass, never commits
+agents-graduate:
+	python3 agents/bin/graduate $(TOOL) --db $(AGENTS_HOME)/facts.db
 
 ## agents-queue-check: OFFLINE. Validate the queue workflows + run-task without the live stack
 agents-queue-check:
