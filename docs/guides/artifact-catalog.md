@@ -108,7 +108,7 @@ Kernel documents sit alongside it under `artifacts/src/docs/`:
 | `TEF020-S004-02.00.02_en-xml` | the same µT-Kernel 2.0 Specification as DocBook XML (zip) | 38 XML files | the structured edition: one section per API call, so it converts more cleanly than the PDF |
 | `TEF020-S001-02.01.00_en` | T-Kernel 2.0 Specification, December 2014 (English) | 553 | the full-kernel specification the µT-Kernel subset is defined against |
 | `TEF020-S009-02.00.00_en` | T-Kernel 2.0 Extension (T2EX) Specification, December 2012 (English) | 276 | the extension layer for files, memory management and more; **inferred** to be relevant because the firmware has a file system and standard I/O, but not shown |
-| `TEF020-S001-02.00.00_en-man` | T-Kernel 2.0 Specification as English man pages (tar) | 280 pages | plain-text form of the same API (2.00.00, one page per call); the best lookup source for T-Kernel, since no clean markdown product is kept for it |
+| `TEF020-S001-02.00.00_en-man` | T-Kernel 2.0 Specification as English man pages (tar) | 280 pages | an older edition (2.00.00) of the full T-Kernel API, one page per call; the µT-Kernel specification already documents every call in it, so use it only to cross-check wording or edition |
 | `TEF000-219-200401` | T-License 2.2, revision of April 2020 (Japanese) | 12 | the current licence text; the 2.00.00 package carries the older 2.0 text in English |
 
 The full T-Kernel, the older 1.x UCT package and the RL78 port were looked at and dropped as not

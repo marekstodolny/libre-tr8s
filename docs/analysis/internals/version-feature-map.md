@@ -4,7 +4,7 @@ summary: "How the application code grew across the nine firmware versions: paylo
 status: draft
 sources:
   - our cross-version comparison of nine decrypted application payloads (v1.10 to v3.00)
-  - payload sizes re-measured from the update files with the update-container tool
+  - payload sizes, build dates and preset-data sizes re-measured from the update files with the update-container tool
 parent: Internals
 grand_parent: Analysis
 nav_order: 10
@@ -38,6 +38,32 @@ The payload is the application member of the update container. Sizes are in byte
 
 The "Reading" column ties each step to the release notes; that pairing is **inferred**, not
 something the files state.
+
+## Build date and preset-data version per version
+
+Two more facts are readable from the same update files without touching the encrypted payload: the
+build date stored in the clear-text header of the application member, and the size and version
+word of the preset-data member (see [The init / parameter file](../formats/init-param.md)). Both are
+**observed**.
+
+| Version | Built (header) | Preset-data size | Version word |
+|---|---|---|---|
+| 1.10 | 2018-07-30 12:53 | 1,376,256 | `0x15` |
+| 1.11 | 2018-12-18 10:41 | 1,376,256 | `0x15` |
+| 1.13 | 2019-09-11 18:20 | 1,376,256 | `0x15` |
+| 2.00 | 2020-06-22 12:04 | 1,376,256 | `0x15` |
+| 2.01 | 2020-12-22 15:29 | 1,376,256 | `0x15` |
+| 2.03 | 2021-07-12 17:18 | 1,376,256 | `0x15` |
+| 2.50 | 2022-08-24 22:50 | 1,376,256 | `0x15` |
+| 2.51 | 2022-09-12 14:42 | 1,376,256 | `0x15` |
+| 3.00 | 2023-08-29 15:44 | 1,441,792 | `0x16` |
+
+- The preset-data member stays the same size from 1.10 to 2.51, so the features added in between
+  fit inside the fixed-size block; only 3.00 grows it, by 65,536 bytes, and bumps the version word.
+- Each build date falls in the month of the public release or up to two months before it
+  (compare [Version history](../../concepts/version-history.md)). That pairing is **inferred**.
+- 2.50 and 2.51 are built about three weeks apart with the same payload size, which fits the
+  "a few bytes differ" reading above.
 
 ## How consecutive versions were compared
 
