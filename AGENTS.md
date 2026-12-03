@@ -23,8 +23,10 @@ All commands use the facts CLI with the database from the environment, never a l
     python3 -I agents/facts/facts.py --db "$FACTS_DB" <command>
 
 - Search before adding: `facts search` (count first), `facts show`, `facts subject`.
-- `facts fact add` needs `--task <id>` (your task) and either `--relates-to <fact id>` or `--new`
-  (you checked and nothing similar exists). Use `--supersedes` to replace your own earlier fact.
+- `facts fact add` needs `--task <id>` (your task), `--subject`, `--body`, `--role` (your role), and
+  either `--relates-to <fact id>` or `--new` (you checked and nothing similar exists).
+  Your real deliverable is the structured reply (the runner maps `facts[]` onto `fact add`); call
+  `fact add` yourself only to record a fact mid-investigation, with the full flag set above. Use `--supersedes` to replace your own earlier fact.
 - Never review or confirm your own facts. Confirmation is the verifier's job (`facts review`).
 - Areas that must stay internal get `--local-only` (reply field `local_only`).
 - Leads go in the queue with `facts lead add`; browse with `facts lead list`. The runner claims and
@@ -38,20 +40,22 @@ All commands use the facts CLI with the database from the environment, never a l
 - Search the registry first: `facts tool find <query>`; `facts tool candidates` lists tools worth
   promoting. Record each reuse with `facts tool use <name>`.
 - New scratch tools live in `local/agents/tools/<name>/`. Register one with `facts tool add`
-  (`--name`, `--path`, `--usage`, and a `--test` that checks it against a known output). A tool
-  with no test against known output is not registered.
+  (`--name`, `--path`, `--usage`, and `--test`, a command that checks it against a known output). `--test` is optional in
+  the CLI but pipeline policy: a tool with no test against known output is not registered.
 - Reuse the committed parsers under `src/` before writing your own.
 
 ## Reply contract
 
-Finish with one structured reply matching `agents/schemas/reply.schema.json`. Top-level keys, all
-required: `summary`, `facts`, `leads`, `dead_ends`, `tools`, `budget`, `question`, `handoff`.
+Finish with one structured reply matching `agents/schemas/reply.schema.json`. Always emit these top-level
+keys: `summary`, `facts`, `leads`, `dead_ends`, `tools`, `budget`, `question`, `handoff`.
+`question` and `handoff` may be null.
 
 - `facts[]`: `subject`, `kind`, `body`, `evidence`, `confidence`, `fw_version`, `tags`,
   `relates_to`, `local_only`.
 - `evidence`: `command`, `tool`, `input_file`, `input_checksum`, `output_digest`, `excerpt`.
 - `leads[]`: `title`, `why_interesting`, `cheapest_next_test`, `priority`, `parent_lead`,
   `cost_estimate_usd`.
+- `tools[]`: `name`, `path`, `usage`, `test_cmd`.
 - `budget`: `turns_used`, `status`.
 - `dead_ends`: what you tried that went nowhere, so nobody retries it. `question`: something only
   the owner can answer, or empty. `handoff`: what to do next, or empty.
