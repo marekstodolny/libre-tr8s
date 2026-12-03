@@ -34,6 +34,10 @@ def excluded_paths(home, config_path=None):
     out, seen = [], set()
     for e in entries:
         plain = _expand(e, home)
+        if not os.path.isabs(plain):
+            raise ValueError("excluded path is not absolute: %r" % e)
+        if "~" in plain:
+            raise ValueError("excluded path contains unexpanded '~': %r" % e)
         # The kernel sandbox matches the symlink-resolved path, so deny the
         # real target; also keep the literal path (belt and suspenders).
         for p in (os.path.realpath(plain), plain):

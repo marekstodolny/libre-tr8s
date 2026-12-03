@@ -44,6 +44,14 @@ class RenderTests(unittest.TestCase):
             self.assertIn(target, paths)
             self.assertIn(link, paths)
 
+    def test_excluded_rejects_relative_extra(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = os.path.join(d, "local.toml")
+            with open(cfg, "w") as f:
+                f.write('[sandbox]\nextra_excluded = ["secrets"]\n')
+            with self.assertRaises(ValueError):
+                rp.excluded_paths(d, cfg)
+
     def test_deny_stanza_uses_subpath_not_literal(self):
         self.assertEqual(rp.deny_stanza("/Users/x/.ssh"),
                          '(deny file-read* file-write* (subpath "/Users/x/.ssh"))')
