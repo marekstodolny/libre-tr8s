@@ -1,5 +1,5 @@
 # libre-tr8s — developer tasks
-.PHONY: docs docs-image docs-stop artifacts-check artifacts-list artifacts-add pdf2md docbook2md test-public test-byo
+.PHONY: docs docs-image docs-stop artifacts-check artifacts-list artifacts-add pdf2md docbook2md man2txt test-public test-byo
 
 DOCS_DOCKER_NAME  := tr8s-docs
 DOCS_DOCKER_PORT  := 4000
@@ -39,6 +39,10 @@ pdf2md:
 ## docbook2md: convert a manifest DocBook zip to markdown in artifacts/out/, e.g. make docbook2md ID=TEF020-S004-02.00.02_en-xml
 docbook2md:
 	@sh tools/docbook2md/docbook2md.sh $(ID)
+
+## man2txt: render a manifest man-page tar as one text file in artifacts/out/, e.g. make man2txt ID=TEF020-S001-02.00.00_en-man
+man2txt:
+	@sh tools/man2txt/man2txt.sh $(ID)
 
 ## test-public: tests that need no Roland files (what CI runs)
 test-public:

@@ -44,6 +44,7 @@ src/
 | `tools/artifacts` | shell | Checks your files against the manifest. See [Bring your own files](bring-your-own-files.md). |
 | `tools/pdf2md` | Python | Converts the manuals to searchable markdown. |
 | `tools/docbook2md` | Python, standard library only | Converts a DocBook XML specification package to markdown, one section per API call. Cleaner than converting the PDF where an XML edition exists. |
+| `tools/man2txt` | Python, standard library; needs `mandoc` or `man` | Renders a tar of gzipped man pages as one plain-text file for searching. |
 
 ## Two test tiers
 

@@ -108,7 +108,7 @@ Kernel documents sit alongside it under `artifacts/src/docs/`:
 | `TEF020-S004-02.00.02_en-xml` | the same µT-Kernel 2.0 Specification as DocBook XML (zip) | 38 XML files | the structured edition: one section per API call, so it converts more cleanly than the PDF |
 | `TEF020-S001-02.01.00_en` | T-Kernel 2.0 Specification, December 2014 (English) | 553 | the full-kernel specification the µT-Kernel subset is defined against |
 | `TEF020-S009-02.00.00_en` | T-Kernel 2.0 Extension (T2EX) Specification, December 2012 (English) | 276 | the extension layer for files, memory management and more; **inferred** to be relevant because the firmware has a file system and standard I/O, but not shown |
-| `TEF020-S001-02.00.00_en-man` | T-Kernel 2.0 Specification as English man pages (tar) | 280 pages | an older, plain-text form of the same API; kept for completeness |
+| `TEF020-S001-02.00.00_en-man` | T-Kernel 2.0 Specification as English man pages (tar) | 280 pages | plain-text form of the same API (2.00.00, one page per call); the best lookup source for T-Kernel, since no clean markdown product is kept for it |
 | `TEF000-219-200401` | T-License 2.2, revision of April 2020 (Japanese) | 12 | the current licence text; the 2.00.00 package carries the older 2.0 text in English |
 
 The full T-Kernel, the older 1.x UCT package and the RL78 port were looked at and dropped as not
@@ -136,10 +136,9 @@ Products are made from a source file, never downloaded. Each names the entry it 
 |---|---|---|---|
 | `TR-8S_eng03_W-md` | `TR-8S_eng03_W` | the owner's manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_eng03_W` |
 | `TR-8S_Reference_eng05_W-md` | `TR-8S_Reference_eng05_W` | the reference manual as markdown, with a page marker per page | `make pdf2md ID=TR-8S_Reference_eng05_W` |
-| `TEF020-S004-02.00.02_en-md` | `TEF020-S004-02.00.02_en` | the µT-Kernel specification as markdown, with a page marker per page | `make pdf2md ID=TEF020-S004-02.00.02_en` |
 | `TEF020-S004-02.00.02_en-xml-md` | `TEF020-S004-02.00.02_en-xml` | the µT-Kernel specification as markdown from the XML edition; the best copy for looking up an API call | `make docbook2md ID=TEF020-S004-02.00.02_en-xml` |
-| `TEF020-S001-02.01.00_en-md` | `TEF020-S001-02.01.00_en` | the T-Kernel specification as markdown, with a page marker per page | `make pdf2md ID=TEF020-S001-02.01.00_en` |
 | `TEF020-S009-02.00.00_en-md` | `TEF020-S009-02.00.00_en` | the T2EX specification as markdown, with a page marker per page | `make pdf2md ID=TEF020-S009-02.00.00_en` |
+| `TEF020-S001-02.00.00_en-man-txt` | `TEF020-S001-02.00.00_en-man` | the T-Kernel man pages rendered as one plain-text file (279 pages, each under a `=== name ===` line); the best copy for looking up a T-Kernel call | `make man2txt ID=TEF020-S001-02.00.00_en-man` |
 | `utk-2.00.00-source` | `utk-2.00.00-pkg` | the µT-Kernel 2.00.00 source tarball, extracted unchanged from the package | `unzip -p` on the package |
 | `utk-2.00.00-tree` | `utk-2.00.00-pkg` | the source tarball unpacked (about 730 files); the manifest identifies it by one file, `sysmain.h`, which holds the boot message | `tar -xzf` on the tarball |
 | `t-license-2.0` | `utk-2.00.00-pkg` | the official T-License 2.0 text (English PDF) shipped in the package | `unzip -p` on the package |
