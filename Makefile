@@ -1,5 +1,5 @@
 # libre-tr8s — developer tasks
-.PHONY: docs docs-image docs-stop artifacts-check artifacts-list artifacts-add pdf2md test-public test-byo
+.PHONY: docs docs-image docs-stop artifacts-check artifacts-list artifacts-add pdf2md docbook2md test-public test-byo
 
 DOCS_DOCKER_NAME  := tr8s-docs
 DOCS_DOCKER_PORT  := 4000
@@ -36,11 +36,16 @@ artifacts-add:
 pdf2md:
 	@sh tools/pdf2md/pdf2md.sh $(ID)
 
+## docbook2md: convert a manifest DocBook zip to markdown in artifacts/out/, e.g. make docbook2md ID=TEF020-S004-02.00.02_en-xml
+docbook2md:
+	@sh tools/docbook2md/docbook2md.sh $(ID)
+
 ## test-public: tests that need no Roland files (what CI runs)
 test-public:
 	sh tools/artifacts/test-artifacts.sh
 	sh tools/artifacts/check-docs.sh
 	python3 tools/docs/check-frontmatter.py
+	python3 -I -m unittest discover -s tools/docbook2md
 	@for d in src/*/*/; do \
 	  [ -f "$$d/Makefile" ] && grep -q '^test-public:' "$$d/Makefile" && { echo "== $$d"; $(MAKE) -C "$$d" test-public || exit 1; }; \
 	done; true

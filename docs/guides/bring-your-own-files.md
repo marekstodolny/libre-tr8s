@@ -74,6 +74,11 @@ make pdf2md ID=TR-8S_Reference_eng05_W
 It writes one markdown file per manual under `artifacts/out/`, with a page marker before each
 page so references can cite page numbers, and registers the result in the manifest.
 
+Where a publisher also ships a DocBook XML edition of a document, `make docbook2md ID=<id>` converts
+that instead. It keeps the document's own structure (one section per API call, real tables,
+no page-layout artefacts), so it is the better source for looking things up; the PDF version is
+still the one to cite by page.
+
 **Limits** [observed]: two-column pages are converted column by column, and the converter prints a
 warning for any page where words from the PDF text layer are missing or garbled. Tall tables with
 wrapped cells can still come out as fragmented rows. Check the PDF page whenever a specific value
