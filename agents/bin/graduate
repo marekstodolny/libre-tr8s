@@ -72,14 +72,25 @@ def main():
     stage = destdir + ".staging"
     if os.path.exists(stage):
         shutil.rmtree(stage)
-    shutil.copytree(src, stage)
 
     def cleanup():
         shutil.rmtree(stage, ignore_errors=True)
 
+    try:
+        shutil.copytree(src, stage)
+    except OSError as e:
+        cleanup()
+        die("could not stage tool %r: %s" % (args.tool, e))
+
+    staged = files_under(stage)
+    if not staged:
+        # No files means the guard would be invoked with zero paths and fall back to
+        # scanning the repo's staged files — a meaningless verdict. Refuse instead.
+        cleanup()
+        die("tool directory has no files to graduate: %s" % src)
+
     # Publishing guard on the staged files — HARD or REVIEW both block a tool.
-    guard = subprocess.run([sys.executable, GUARD, *files_under(stage)],
-                           capture_output=True, text=True)
+    guard = subprocess.run([sys.executable, GUARD, *staged], capture_output=True, text=True)
     if guard.returncode != 0:
         cleanup()
         die("publishing guard refused %r:\n%s%s" % (args.tool, guard.stdout, guard.stderr))

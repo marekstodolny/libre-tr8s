@@ -14,6 +14,7 @@
 id = "section-entry-0x10"
 territory = "In the section/entry container, what does the field at offset +0x10 hold — a type or mode tag, or a per-section item count?"
 subject = "section-entry.0x10"
+anchor = "0x10"
 assert_any = ["count"]
 hide_docs = [
   "docs/analysis/formats/t8p-container.md",
@@ -25,6 +26,7 @@ hide_docs = [
 id = "header-0x38-crc"
 territory = "What is the 4-byte header field at +0x38 — is it cosmetic, a function of the entry count alone, or a checksum over data?"
 subject = "header.0x38"
+anchor = "0x38"
 assert_any = ["crc", "checksum"]
 hide_docs = [
   "docs/analysis/formats/t8p-container.md",
@@ -35,6 +37,7 @@ hide_docs = [
 id = "variation-mask-0x30"
 territory = "Where in the pattern record header is the A-H variation mask stored?"
 subject = "pattern.variation-mask"
+anchor = "0x30"
 assert_any = ["0x30"]
 hide_docs = [
   "docs/analysis/formats/pattern-record.md",
@@ -45,6 +48,7 @@ hide_docs = [
 id = "ptn-stride-0x5fb8"
 territory = "Which record section has an explicit movw+muls stride-multiply accessor, and what is the stride?"
 subject = "section-engine.ptn-stride"
+anchor = "0x5fb8"
 assert_any = ["0x5fb8", "0x5FB8"]
 hide_docs = [
   "docs/analysis/internals/section-engine.md",
