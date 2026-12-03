@@ -5,6 +5,7 @@ AGENTS_HOME ?= $(CURDIR)/local/agents
 T3_PORT     ?= 3791
 NO_TRACK    := DO_NOT_TRACK=1 T3CODE_TELEMETRY_ENABLED=false OTEL_SDK_DISABLED=true
 T3          := $(NO_TRACK) T3CODE_HOME=$(AGENTS_HOME)/t3 T3CODE_WORKFLOWS=$(CURDIR)/agents/workflows t3
+WRAPPER     := $(CURDIR)/agents/sandbox/opencode-worker
 FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
 
 .PHONY: agents-setup agents-config-check agents-blocktest agents-status \
@@ -37,6 +38,8 @@ if not bins:
 for b in bins:
     if not (os.path.isfile(b) and os.access(b, os.X_OK)):
         errs.append("binaryPath not an executable file: %s" % b)
+    elif os.path.realpath(b) != os.path.realpath(sys.argv[2]):
+        errs.append("binaryPath is not the sandbox wrapper: %s" % b)
 for k in ("enableAgentBrowserAccess", "enablePreviewTunnel"):
     if d.get(k) is not False:
         errs.append("%s must be false" % k)
@@ -52,7 +55,7 @@ export AGENTS_CONFIG_CHECK_PY
 agents-setup:
 	mkdir -p $(AGENTS_HOME)/t3 $(CURDIR)/agents/workflows
 	@[ -f $(AGENTS_HOME)/config.toml ] || cp agents/config.example.toml $(AGENTS_HOME)/config.toml
-	python3 -I agents/render_t3_settings.py render --wrapper $(CURDIR)/agents/sandbox/opencode-worker -o $(AGENTS_HOME)/t3/settings.json
+	python3 -I agents/render_t3_settings.py render --wrapper $(WRAPPER) -o $(AGENTS_HOME)/t3/settings.json
 	$(FACTS) lint >/dev/null
 	sh agents/sandbox/blocktest.sh
 	@for c in t3 opencode python3; do command -v $$c >/dev/null 2>&1 || { echo "missing prerequisite: $$c" >&2; exit 1; }; done
@@ -60,7 +63,7 @@ agents-setup:
 
 ## agents-config-check: verify rendered T3 settings (binaryPath executable, browser/tunnel off, workflows on)
 agents-config-check:
-	@python3 -I -c "$$AGENTS_CONFIG_CHECK_PY" $(AGENTS_HOME)/t3/settings.json
+	@python3 -I -c "$$AGENTS_CONFIG_CHECK_PY" $(AGENTS_HOME)/t3/settings.json $(WRAPPER)
 
 ## agents-blocktest: prove the sandbox wrapper blocks credential access
 agents-blocktest:

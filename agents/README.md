@@ -12,7 +12,7 @@ invokes them.**
 | Target | What it does |
 |---|---|
 | `agents-setup` | Create state dirs, copy `config.example.toml` if absent, render T3 `settings.json`, init `facts.db`, run the block test, check `t3`/`opencode`/`python3` |
-| `agents-config-check` | Validate rendered settings: parses, `binaryPath` executable, browser access and preview tunnel off, workflows on |
+| `agents-config-check` | Validate rendered settings: parses, `binaryPath` is the sandbox wrapper (realpath match) and executable, browser access and preview tunnel off, workflows on |
 | `agents-blocktest` | Run the sandbox block test |
 | `agents-status` | Loopback probe of `T3_PORT`; prints `down` when nothing runs |
 | `facts-search` / `facts-leads` / `facts-digest` | Facts store passthroughs, flags via `ARGS=...` (`facts-leads` runs `lead list`) |
@@ -22,7 +22,7 @@ invokes them.**
 | Target | What it does |
 |---|---|
 | `agents-up` | `t3 serve` on loopback `T3_PORT`, no browser; refuses if the port is busy |
-| `agents-down` / `agents-kill` | Stop / force-stop the daemon |
+| `agents-down` / `agents-kill` | Stop / force-stop the daemon. `agents-kill` is blunt: it force-stops whatever listens on `T3_PORT`, not only a verified T3 process |
 | `agents-ui` | Open the served T3 UI |
 | `agents-explore` / `agents-run` / `agents-smoke` | Stubs: exit 1 until Plans 3 and 4 land |
 
