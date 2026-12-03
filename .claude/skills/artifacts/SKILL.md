@@ -24,7 +24,10 @@ and `artifacts/README.md` are committed. Nothing Roland-made ever enters git
 `path` is relative to `artifacts/`. `info` = where to obtain it (`src`) or how it was made (`out`).
 `info` names a project tool or docs page — **never** keys, IVs, or other protection-circumvention
 parameters (`PUBLISHING-POLICY.md`).
-`from` = the `src` id an `out` was derived from. Don't hand-edit rows with an editor that turns
+`from` = the `src` id an `out` was derived from. An `out` row may carry an optional eighth field,
+the **recipe** (`pdf2md [name]`, `docbook2md [name]`, `man2txt [name]`, `unzip-member <path-in-zip>`,
+`untar-gz <out-id> <dir>`), which `make products` runs; add it with `--recipe`. A new product
+needs a recipe unless it has no public method. Don't hand-edit rows with an editor that turns
 tabs into spaces; prefer `make artifacts-add`.
 
 ## Commands
@@ -32,6 +35,7 @@ tabs into spaces; prefer `make artifacts-add`.
 ```sh
 make artifacts-check    # verify; exit 1 on failure
 make artifacts-list     # entries + present/missing
+make products           # build every product whose sources are present; prints NOT BUILT / FAILED sections
 make artifacts-add ARGS="src src/NAME --id ID --essential --info 'where to get it'"
 make artifacts-add ARGS="out out/ID/NAME --id ID-dec --from ID --info 'how it was made'"
 ```

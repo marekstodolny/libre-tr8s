@@ -25,6 +25,7 @@ Different versions of a file go under versioned paths (`src/fw140/…`).
 
 ```sh
 make artifacts-check                      # verify; non-zero exit on failure
+make products                             # build derived products from the sources you have; reports what is missing
 make artifacts-list                       # what is present / missing
 make artifacts-add ARGS="src src/NAME --id ID --essential --info 'where to get it'"
 make artifacts-add ARGS="out out/ID/NAME --id ID-dec --from ID --info 'how it was made'"
@@ -35,6 +36,10 @@ make artifacts-add ARGS="out out/ID/NAME --id ID-dec --from ID --info 'how it wa
 ```sh
 make pdf2md ID=TR-8S_Reference_eng05_W    # -> out/<ID>/<name>.md, registered as <ID>-md
 ```
+
+Add `NAME=<readable-name>` to any of the converters (`pdf2md`, `docbook2md`, `man2txt`) to name the
+product folder, file and id after what it is (e.g. `NAME=utk-spec` gives `out/utk-spec/utk-spec.md`,
+id `utk-spec-md`); the manifest `info` keeps the original file and its `src` id.
 
 Converts a PDF `src` entry with `pymupdf4llm` (venv auto-created in `tools/pdf2md/.venv`), one
 `<!-- page N -->` marker per page so docs can cite pages. Output stays gitignored (Roland's text);

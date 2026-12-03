@@ -1,7 +1,8 @@
 #!/bin/sh
 # artifacts.sh — check/list/add BYO artifacts recorded in artifacts/MANIFEST.
 # Manifest: tab-separated, '#' comments, fields:
-#   kind  id  path  sha256  essential|-  from|-  info      (all non-empty; '-' = none)
+#   kind  id  path  sha256  essential|-  from|-  info [recipe]   ('-' = none; recipe is optional,
+#   out rows only: how 'make products' rebuilds it, see tools/artifacts/products.sh)
 # path is relative to artifacts/. Override the dir with ARTIFACTS_DIR (used by tests).
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ARTIFACTS_DIR=${ARTIFACTS_DIR:-$ROOT/artifacts}
@@ -27,14 +28,14 @@ has_path() { P="$1" awk -F'\t' '$3==ENVIRON["P"] {f=1} END{exit !f}' "$MANIFEST"
 cmd_check() {
   if [ ! -f "$MANIFEST" ]; then echo "note: no manifest at $MANIFEST"; return 0; fi
   fails=0; n=0; et=0; em=0; ot=0; om=0
-  while IFS=$TAB read -r kind id path sha essential from info || [ -n "$kind" ]; do
+  while IFS=$TAB read -r kind id path sha essential from info recipe || [ -n "$kind" ]; do
     n=$((n+1))
     case "$kind" in ''|'#'*) continue;; esac
-    case "$info" in *"$TAB"*) info=;; esac
+    case "$recipe" in *"$TAB"*) info=;; esac
     case "$sha" in *[!0-9a-f]*) sha=;; esac
     if [ -z "$info" ] || [ "${#sha}" != 64 ] || { [ "$kind" != src ] && [ "$kind" != out ]; } \
        || { [ "$essential" != essential ] && [ "$essential" != - ]; }; then
-      echo "FAIL line $n: malformed row (need 7 non-empty tab-separated fields; use '-' for none)"
+      echo "FAIL line $n: malformed row (need 7 non-empty tab-separated fields, plus an optional recipe; use '-' for none)"
       fails=$((fails+1)); continue
     fi
     file="$ARTIFACTS_DIR/$path"
@@ -82,7 +83,7 @@ cmd_check() {
 
 cmd_list() {
   [ -f "$MANIFEST" ] || { echo "note: no manifest at $MANIFEST"; return 0; }
-  while IFS=$TAB read -r kind id path sha essential from info || [ -n "$kind" ]; do
+  while IFS=$TAB read -r kind id path sha essential from info recipe || [ -n "$kind" ]; do
     case "$kind" in ''|'#'*) continue;; esac
     if [ -f "$ARTIFACTS_DIR/$path" ]; then st=present; else st=missing; fi
     [ "$essential" = essential ] && flag=" (essential)" || flag=
@@ -90,17 +91,18 @@ cmd_list() {
   done < "$MANIFEST"
 }
 
-# add <src|out> <path> [--id ID] [--essential] [--from ID] [--info TEXT]
+# add <src|out> <path> [--id ID] [--essential] [--from ID] [--info TEXT] [--recipe TEXT]
 cmd_add() {
-  kind=$1; path=$2; [ $# -ge 2 ] || die "usage: add <src|out> <path> [--id ID] [--essential] [--from ID] [--info TEXT]"
+  kind=$1; path=$2; [ $# -ge 2 ] || die "usage: add <src|out> <path> [--id ID] [--essential] [--from ID] [--info TEXT] [--recipe TEXT]"
   shift 2
-  id=; essential=-; from=-; info=
+  id=; essential=-; from=-; info=; recipe=
   while [ $# -gt 0 ]; do
     case "$1" in
       --id) [ $# -ge 2 ] || die "--id needs a value"; id=$2; shift 2;;
       --essential) essential=essential; shift;;
       --from) [ $# -ge 2 ] || die "--from needs a value"; from=$2; shift 2;;
       --info) [ $# -ge 2 ] || die "--info needs a value"; info=$2; shift 2;;
+      --recipe) [ $# -ge 2 ] || die "--recipe needs a value"; recipe=$2; shift 2;;
       *) die "unknown option: $1";;
     esac
   done
@@ -109,7 +111,7 @@ cmd_add() {
   [ -f "$ARTIFACTS_DIR/$path" ] || die "file not found: $ARTIFACTS_DIR/$path"
   if [ -z "$id" ]; then id=$(basename "$path"); id=${id%.*}; fi
   [ -n "$id" ] || die "empty id; pass --id"
-  for v in "$id" "$path" "$from" "$info"; do
+  for v in "$id" "$path" "$from" "$info" "$recipe"; do
     case "$v" in *"$TAB"*|*"$NL"*|*"$CR"*) die "tab/newline characters are not allowed in fields";; esac
   done
   [ ! -f "$MANIFEST" ] || ! awk -F'\t' -v i="$id" '$1!~/^#/ && $2==i {f=1} END{exit !f}' "$MANIFEST" \
@@ -118,6 +120,7 @@ cmd_add() {
   if [ "$kind" = src ]; then
     [ -n "$info" ] || die "src needs --info (where to obtain it)"
     [ "$from" = - ] || die "--from only applies to out"
+    [ -z "$recipe" ] || die "--recipe only applies to out"
   else
     [ "$essential" = - ] || die "--essential only applies to src"
     [ "$from" != - ] || die "out needs --from <src id>"
@@ -132,7 +135,8 @@ cmd_add() {
       '# All fields non-empty; use - for none. path is relative to artifacts/.' > "$MANIFEST"
   fi
   [ -z "$(tail -c1 "$MANIFEST")" ] || printf '\n' >> "$MANIFEST"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$id" "$path" "$sum" "$essential" "$from" "$info" >> "$MANIFEST"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' "$kind" "$id" "$path" "$sum" "$essential" "$from" "$info" >> "$MANIFEST"
+  if [ -n "$recipe" ]; then printf '\t%s\n' "$recipe" >> "$MANIFEST"; else printf '\n' >> "$MANIFEST"; fi
   echo "added $kind $id ($sum)"
 }
 

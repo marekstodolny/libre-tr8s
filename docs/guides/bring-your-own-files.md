@@ -56,11 +56,36 @@ make artifacts-check    # verify; prints a summary of essential and optional fil
 make artifacts-list     # what is present and what is missing
 make artifacts-add ARGS="src src/NAME --id ID --essential --info 'where to get it'"
 make artifacts-add ARGS="out out/ID/NAME --id ID-product --from ID --info 'how it was made'"
+make products           # build every derived product you have the sources for; list what is missing
 ```
 
 `artifacts-check` ends with lines like `essential: all 1 present` and
 `optional: all 18 present`, so a glance tells you whether your set is complete. Keep the `info`
 text to a source URL or a tool name. Never put keys or circumvention details in it.
+
+## Build the derived products
+
+You do not need every file. Collect what you can, then run:
+
+```sh
+make products           # FORCE=1 rebuilds products that already exist
+```
+
+Each `out` row in the manifest can carry a **recipe** (an optional eighth field) saying how the
+product is made: a converter (`pdf2md`, `docbook2md`, `man2txt`), one member of a zip, or an unpack
+of another product. `make products` runs every recipe whose source is present, in manifest order,
+and ends with a plain report so you, or your agent, know exactly what is missing:
+
+- `built` / `already present` counts;
+- **NOT BUILT**: each product whose source is absent, with the source's id, expected path and where
+  to get it, and a product that needs another product that could not be built;
+- **Not buildable here**: products with no public recipe (the application image, which you make
+  privately);
+- **FAILED**: a recipe that ran and broke (a missing tool such as `mandoc`, a corrupt file). This is
+  the only case that exits non-zero; missing sources are normal for a partial set.
+
+Run it again after you add a source. With the same sources and tools you end up with the same
+products as everyone else; a checksum that differs from the manifest is a warning, not an error.
 
 ## Manuals as markdown
 
@@ -73,6 +98,10 @@ make pdf2md ID=TR-8S_Reference_eng05_W
 
 It writes one markdown file per manual under `artifacts/out/`, with a page marker before each
 page so references can cite page numbers, and registers the result in the manifest.
+
+The converters take an optional `NAME=<readable-name>` (for example `NAME=utk-spec`) that names the
+product folder, file and id after what it is; the manifest keeps the original file's name and `src`
+id in the entry's `info`.
 
 Where a publisher also ships a DocBook XML edition of a document, `make docbook2md ID=<id>` converts
 that instead. It keeps the document's own structure (one section per API call, real tables,

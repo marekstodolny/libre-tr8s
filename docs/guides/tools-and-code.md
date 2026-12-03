@@ -41,7 +41,7 @@ src/
 | `src/formats/init-param` | Python | Inspects, decodes and verifies the plaintext factory preset container: checks the three redundant copies, the trailer and every section checksum. Read-only; verified against all nine versions. See the [init / parameter file](../analysis/formats/init-param.md). |
 | `src/formats/sysex` | Python | A small generic codec for Roland-style SysEx: checksum, 7-bit packing, framing. The caller supplies the header, because the TR-8S model id is an [open question](../analysis/open-questions.md). |
 | `src/emulator/unicorn-py` | Python | The function-level emulator. See [Running the emulator](emulator.md). |
-| `tools/artifacts` | shell | Checks your files against the manifest. See [Bring your own files](bring-your-own-files.md). |
+| `tools/artifacts` | shell | Checks your files against the manifest and builds the derived products you have sources for (`make products`), reporting what is missing. See [Bring your own files](bring-your-own-files.md). |
 | `tools/pdf2md` | Python | Converts the manuals to searchable markdown. |
 | `tools/docbook2md` | Python, standard library only | Converts a DocBook XML specification package to markdown, one section per API call. Cleaner than converting the PDF where an XML edition exists. |
 | `tools/man2txt` | Python, standard library; needs `mandoc` or `man` | Renders a tar of gzipped man pages as one plain-text file for searching. |

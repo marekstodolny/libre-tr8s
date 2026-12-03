@@ -120,6 +120,9 @@ allowed to become a hypothesis. Guessing at a frozen unit wastes the most time o
 
 ## Contributing
 
+New here? Follow [`QUICKSTART.md`](QUICKSTART.md): get the files, verify them, build the products,
+then pick something to work on.
+
 Findings belong in the knowledge base with the evidence that supports them, tagged as
 *observed*, *inferred*, or *unknown* — not as unsourced claims. Open questions are tracked, not
 quietly dropped. Bring your own firmware; never commit one.
