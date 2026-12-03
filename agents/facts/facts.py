@@ -202,6 +202,64 @@ def facts_for_subject(conn, subject):
                         " ORDER BY f.created_at, f.id" % _STATUS_SQL, (subject,)).fetchall()
 
 
+LEAD_CLOSE_STATUSES = ("done", "dead", "promoted", "ready")
+
+
+def add_lead(conn, title, why_interesting=None, cheapest_next_test=None, priority=3,
+             parent_lead=None, source_fact=None, hops=0, status="proposed"):
+    """Insert a lead; returns its id. A child lead (parent set, hops<=2, priority>=3) is
+    auto-promoted to 'ready'; a direct caller may pass status='ready' explicitly."""
+    if parent_lead is not None and hops <= 2 and priority >= 3:
+        status = "ready"
+    cur = conn.execute(
+        "INSERT INTO leads (title, why_interesting, cheapest_next_test, parent_lead,"
+        " source_fact, status, priority, hops, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        (title, why_interesting, cheapest_next_test, parent_lead, source_fact, status,
+         priority, hops, now_iso()),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def claim_leads(conn, limit, spend_today=0.0, daily_cap=None, task_id=None):
+    """Atomically claim up to `limit` ready leads (priority desc, oldest first).
+
+    One UPDATE ... WHERE id IN (SELECT ...) RETURNING statement: SQLite's write lock makes
+    it indivisible, so concurrent callers never claim the same lead.
+    """
+    if daily_cap is not None and spend_today >= daily_cap:
+        return []
+    rows = conn.execute(
+        "UPDATE leads SET status='claimed', claimed_by_task=? WHERE id IN ("
+        " SELECT id FROM leads WHERE status='ready'"
+        " ORDER BY priority DESC, created_at ASC, id ASC LIMIT ?) RETURNING *",
+        (task_id, limit),
+    ).fetchall()
+    conn.commit()
+    return sorted(rows, key=lambda r: (-(r["priority"] or 0), r["created_at"], r["id"]))
+
+
+def close_lead(conn, lead_id, status):
+    if status not in LEAD_CLOSE_STATUSES:
+        raise ValueError("invalid status %r (allowed: %s)" % (status, ", ".join(LEAD_CLOSE_STATUSES)))
+    conn.execute("UPDATE leads SET status=? WHERE id=?", (status, lead_id))
+    conn.commit()
+
+
+def spend_today(conn):
+    """Sum of tasks.cost for tasks created today (UTC); NULL cost counts as 0."""
+    today = now_iso()[:10]
+    row = conn.execute("SELECT COALESCE(SUM(COALESCE(cost, 0)), 0) FROM tasks"
+                       " WHERE substr(created_at, 1, 10)=?", (today,)).fetchone()
+    return float(row[0])
+
+
+def open_leads(conn, limit=10, status="proposed"):
+    return conn.execute("SELECT * FROM leads WHERE status=?"
+                        " ORDER BY priority DESC, created_at ASC, id ASC LIMIT ?",
+                        (status, limit)).fetchall()
+
+
 def _line(r):
     return "#%d [%s/%s] %s: %s" % (r["id"], r["kind"], r["status"], r["subject"],
                                    " ".join((r["snippet"] if "snippet" in r.keys()
@@ -273,6 +331,30 @@ def build_parser():
     su = sub.add_parser("subject", help="all facts for a subject, chronological")
     su.add_argument("key")
     su.add_argument("--json", action="store_true")
+    le = sub.add_parser("lead", help="leads queue")
+    lsub = le.add_subparsers(dest="sub", required=True)
+    la = lsub.add_parser("add", help="add a lead; prints its id")
+    la.add_argument("--title", required=True)
+    la.add_argument("--why")
+    la.add_argument("--test", help="cheapest next test")
+    la.add_argument("--priority", type=int, default=3)
+    la.add_argument("--parent", type=int)
+    la.add_argument("--source-fact", type=int)
+    la.add_argument("--hops", type=int, default=0)
+    la.add_argument("--status", default="proposed")
+    lc = lsub.add_parser("claim", help="atomically claim ready leads")
+    lc.add_argument("--limit", type=int, required=True)
+    lc.add_argument("--daily-cap", type=float, help="claim nothing if spend today >= cap")
+    lc.add_argument("--spend-today", type=float, help="override spend (default: from tasks)")
+    lc.add_argument("--task")
+    lc.add_argument("--json", action="store_true")
+    lx = lsub.add_parser("close", help="set a lead's status (done|dead|promoted|ready)")
+    lx.add_argument("id", type=int)
+    lx.add_argument("--status", required=True)
+    ll = lsub.add_parser("list", help="list leads by status")
+    ll.add_argument("--status", default="proposed")
+    ll.add_argument("--limit", type=int, default=10)
+    ll.add_argument("--json", action="store_true")
     return p
 
 
@@ -347,6 +429,29 @@ def main(argv):
             print("%d facts for %s" % (len(rows), args.key))
             for r in rows:
                 print(_line(r))
+        return 0
+    if args.cmd == "lead":
+        if args.sub == "add":
+            print(add_lead(conn, args.title, args.why, args.test, args.priority, args.parent,
+                           args.source_fact, args.hops, args.status))
+            return 0
+        if args.sub == "claim":
+            spent = args.spend_today if args.spend_today is not None else spend_today(conn)
+            rows = claim_leads(conn, args.limit, spent, args.daily_cap, args.task)
+        elif args.sub == "close":
+            try:
+                close_lead(conn, args.id, args.status)
+            except ValueError as e:
+                print("error: %s" % e, file=sys.stderr)
+                return 1
+            return 0
+        else:
+            rows = open_leads(conn, args.limit, args.status)
+        if args.json:
+            print(json.dumps([dict(r) for r in rows]))
+        else:
+            for r in rows:
+                print("#%d [p%s/%s] %s" % (r["id"], r["priority"], r["status"], r["title"]))
         return 0
     return 2
 
