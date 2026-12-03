@@ -51,7 +51,10 @@ class IngestTest(unittest.TestCase):
 
     def test_ingest_maps_all_sections(self):
         out = facts.ingest_reply(self.conn, self.tid, full_reply(), author_role="explorer",
-                                 cost=2.0)
+                                 cost=2.0, tokens_in=7, tokens_out=9)
+        row = self.conn.execute("SELECT tokens_in, tokens_out FROM tasks WHERE id=?",
+                                (self.tid,)).fetchone()
+        self.assertEqual((row[0], row[1]), (7, 9))
         self.assertEqual(out, {"facts": 1, "leads": 1, "tools": 1, "dead_ends": 1,
                                "handoff": 0, "question": 0})
         self.assertEqual(self.conn.execute(
@@ -119,6 +122,30 @@ class IngestTest(unittest.TestCase):
             for t in ("facts", "leads", "tools"):
                 self.assertEqual(self.count(t), 0)
 
+    def test_mid_insert_failure_rolls_back_everything(self):
+        r = full_reply()
+        r["leads"].append({"title": {"not": "bindable"}})   # passes validation, fails at insert
+        with self.assertRaises(Exception):
+            facts.ingest_reply(self.conn, self.tid, r, author_role="explorer", cost=1.0)
+        for t in ("facts", "leads", "tools"):
+            self.assertEqual(self.count(t), 0)
+        self.assertIsNone(self.conn.execute("SELECT cost FROM tasks").fetchone()[0])
+
+    def test_tags_must_be_list(self):
+        r = full_reply()
+        r["facts"][0]["tags"] = "abc"
+        with self.assertRaises(ValueError):
+            facts.ingest_reply(self.conn, self.tid, r, author_role="explorer")
+        self.assertEqual(self.count("facts"), 0)
+
+    def test_cli_unbindable_value_exit_1(self):
+        r = full_reply()
+        r["leads"].append({"title": {"x": 1}})
+        rc, _ = self.run_cli(["ingest", "--task", self.tid, "--reply", "-", "--role", "x"],
+                             stdin=json.dumps(r))
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.count("facts"), 0)
+
     def test_unknown_task_raises(self):
         with self.assertRaises(ValueError):
             facts.ingest_reply(self.conn, "T-9999", full_reply(), author_role="explorer")
@@ -148,6 +175,8 @@ class IngestTest(unittest.TestCase):
                                 "explorer", "--tokens-in", "5"], stdin=json.dumps(full_reply()))
         self.assertEqual(rc, 0)
         self.assertIn("facts", out)
+        self.assertEqual(self.conn.execute("SELECT tokens_in FROM tasks WHERE id=?",
+                                           (self.tid,)).fetchone()[0], 5)
         self.assertEqual(self.count("facts"), 4)
 
     def test_cli_ingest_bad_reply_exit_1(self):

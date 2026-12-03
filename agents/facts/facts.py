@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """facts: a small SQLite-backed store of research facts, tasks, leads and tools (stdlib only)."""
 import argparse
+import contextlib
 import datetime
 import hashlib
 import json
@@ -49,7 +50,7 @@ def add_task(conn, title, why, kind="explore", role=None, provider=None, model=N
 
 
 def update_task(conn, task_id, *, tokens_in=None, tokens_out=None, cost=None, status=None,
-                t3_thread_id=None):
+                t3_thread_id=None, _commit=True):
     """Set only the passed (non-None) fields on a task; ValueError on unknown id."""
     if conn.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone() is None:
         raise ValueError("unknown task %r" % (task_id,))
@@ -59,7 +60,8 @@ def update_task(conn, task_id, *, tokens_in=None, tokens_out=None, cost=None, st
     if fields:
         conn.execute("UPDATE tasks SET %s WHERE id=?" % ", ".join(c + "=?" for c, _ in fields),
                      [v for _, v in fields] + [task_id])
-    conn.commit()
+    if _commit:
+        conn.commit()
 
 
 FACT_KINDS = ("finding", "symbol", "hypothesis", "refutation", "dead-end", "note",
@@ -68,7 +70,7 @@ FACT_KINDS = ("finding", "symbol", "hypothesis", "refutation", "dead-end", "note
 
 def add_fact(conn, subject, body, task_id, author_role, author_provider=None, author_model=None,
              kind="finding", evidence=None, confidence="medium", fw_version=None,
-             local_only=False, tags=None, relates_to=None, supersedes=None):
+             local_only=False, tags=None, relates_to=None, supersedes=None, _commit=True):
     """Insert a fact linked to an existing task; returns the new fact id."""
     if kind not in FACT_KINDS:
         raise ValueError("invalid kind %r (allowed: %s)" % (kind, ", ".join(FACT_KINDS)))
@@ -81,7 +83,8 @@ def add_fact(conn, subject, body, task_id, author_role, author_provider=None, au
         (subject, kind, body, evidence, confidence, fw_version, 1 if local_only else 0, tags,
          task_id, author_role, author_provider, author_model, now_iso(), relates_to, supersedes),
     )
-    conn.commit()
+    if _commit:
+        conn.commit()
     return cur.lastrowid
 
 
@@ -222,7 +225,7 @@ LEAD_CLOSE_STATUSES = ("done", "dead", "promoted", "ready")
 
 def add_lead(conn, title, why_interesting=None, cheapest_next_test=None, priority=3,
              parent_lead=None, source_fact=None, hops=0, status="proposed",
-             within_hops=2, min_priority=3):
+             within_hops=2, min_priority=3, _commit=True):
     """Insert a lead; returns its id. A child lead (parent set, hops<=within_hops,
     priority>=min_priority) is auto-promoted to 'ready'. The thresholds are caller-supplied
     (default 2/3, matching roles.toml [auto_ready]); a direct caller may also pass
@@ -236,7 +239,8 @@ def add_lead(conn, title, why_interesting=None, cheapest_next_test=None, priorit
         (title, why_interesting, cheapest_next_test, parent_lead, source_fact, status,
          priority, hops, now_iso()),
     )
-    conn.commit()
+    if _commit:
+        conn.commit()
     return cur.lastrowid
 
 
@@ -281,12 +285,14 @@ def open_leads(conn, limit=10, status="proposed"):
                         (status, limit)).fetchall()
 
 
-def add_tool(conn, name, path, usage, test_cmd, author_task, sha256=None, status="scratch"):
+def add_tool(conn, name, path, usage, test_cmd, author_task, sha256=None, status="scratch",
+             _commit=True):
     """Register or update a tool by name (uses is preserved on update)."""
     if sha256 is None and path and os.path.isfile(path):
         with open(path, "rb") as f:
             sha256 = hashlib.sha256(f.read()).hexdigest()
-    with conn:
+    ctx = conn if _commit else contextlib.nullcontext()
+    with ctx:
         conn.execute(
             "INSERT INTO tools (name, path, usage, test_cmd, sha256, author_task, uses, status)"
             " VALUES (?,?,?,?,?,?,0,?)"
@@ -445,6 +451,8 @@ def _validate_reply(reply):
                 if k not in item:
                     raise ValueError("%s[%d] missing required key %r" % (sect, i, k))
     for i, item in enumerate(reply["facts"]):
+        if item.get("tags") is not None and not isinstance(item["tags"], list):
+            raise ValueError("facts[%d] 'tags' must be a list" % i)
         if item["kind"] not in FACT_KINDS:
             raise ValueError("facts[%d] invalid kind %r (allowed: %s)"
                              % (i, item["kind"], ", ".join(FACT_KINDS)))
@@ -464,30 +472,39 @@ def ingest_reply(conn, task_id, reply, *, author_role, author_provider=None, aut
     def ev(item):
         return json.dumps(item["evidence"]) if item.get("evidence") else None
 
-    with conn:
+    # Adders self-commit by default; _commit=False defers so the whole reply is one transaction.
+    try:
         for it in reply["facts"]:
             add_fact(conn, it["subject"], it["body"], task_id, author_role, kind=it["kind"],
                      evidence=ev(it), confidence=it.get("confidence") or "medium",
                      fw_version=it.get("fw_version"), local_only=bool(it.get("local_only")),
                      tags=",".join(it.get("tags") or []) or None,
-                     relates_to=it.get("relates_to"), **who)
+                     relates_to=it.get("relates_to"), _commit=False, **who)
         for it in reply["dead_ends"]:
             add_fact(conn, it["subject"], it["body"], task_id, author_role, kind="dead-end",
-                     evidence=ev(it), **who)
+                     evidence=ev(it), _commit=False, **who)
         handoff, question = reply.get("handoff"), reply.get("question")
         if handoff:
-            add_fact(conn, "handoff", handoff, task_id, author_role, kind="handoff", **who)
+            add_fact(conn, "handoff", handoff, task_id, author_role, kind="handoff",
+                     _commit=False, **who)
         if question:
-            add_fact(conn, "question", question, task_id, author_role, kind="question", **who)
+            add_fact(conn, "question", question, task_id, author_role, kind="question",
+                     _commit=False, **who)
         for it in reply["leads"]:
             prio = it.get("priority")
             add_lead(conn, it["title"], it.get("why_interesting"), it.get("cheapest_next_test"),
                      3 if prio is None else prio, it.get("parent_lead"), hops=1,
-                     within_hops=within_hops, min_priority=min_priority)
+                     within_hops=within_hops, min_priority=min_priority, _commit=False)
         for it in reply["tools"]:
-            add_tool(conn, it["name"], it["path"], it["usage"], it["test_cmd"], task_id)
+            add_tool(conn, it["name"], it["path"], it["usage"], it["test_cmd"], task_id,
+                     _commit=False)
         if cost is not None or tokens_in is not None or tokens_out is not None:
-            update_task(conn, task_id, cost=cost, tokens_in=tokens_in, tokens_out=tokens_out)
+            update_task(conn, task_id, cost=cost, tokens_in=tokens_in, tokens_out=tokens_out,
+                        _commit=False)
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
     return {"facts": len(reply["facts"]), "leads": len(reply["leads"]),
             "tools": len(reply["tools"]), "dead_ends": len(reply["dead_ends"]),
             "handoff": 1 if handoff else 0, "question": 1 if question else 0}
@@ -779,7 +796,7 @@ def main(argv):
                                within_hops=args.within_hops, min_priority=args.min_priority,
                                cost=args.cost, tokens_in=args.tokens_in,
                                tokens_out=args.tokens_out)
-        except (ValueError, OSError) as e:  # json.JSONDecodeError is a ValueError
+        except (ValueError, OSError, TypeError, sqlite3.Error) as e:  # JSONDecodeError is a ValueError
             print("error: %s" % e, file=sys.stderr)
             return 1
         if args.json:
