@@ -65,7 +65,8 @@ a separate **BMC DSP** co-processor that does the actual per-sample sound synthe
 voice microcode is **not** part of the ARM image we can see.
 
 > There is also a third, smaller **panel sub-CPU** (STM32-class) that handles front-panel I/O;
-> its firmware rides inside the same update file and is flashed over an internal UART. It does
+> its firmware rides inside the same update file and is flashed over an internal UART (see
+> [the sub-CPU page](docs/analysis/internals/sub-cpu.md)). It does
 > not change the modification ceiling described below — the hard wall is the ARM↔DSP boundary.
 
 That means owner modifications can reach **everything the ARM controls** — the sequencer, the
@@ -100,6 +101,7 @@ or in an ignored path.
 | RTOS / memory layout, TCM module, task list | mapped |
 | Function-level emulator (offline testing) | round-trips real data through the firmware's own code |
 | Byte-exact repack of a user-supplied update | proven (no-change rebuild is identical) |
+| A data-only change on a real unit | worked: four bytes of data opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) |
 | Running your own code on the unit | **in progress** — the current focus |
 
 **Current goal:** a safe, reversible, emulator-gated way to run a small piece of our own code

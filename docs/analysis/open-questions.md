@@ -99,6 +99,23 @@ These are genuinely unresolved and were not forced to a conclusion.
   whether a second (table-driven) parser consumes the 4-byte form.
   See [sysex.md](internals/sysex.md).
 
+- **Why the firmware says µT-Kernel 2.00.01 when the published source says 2.00.00.** The
+  application image prints `micro T-Kernel Version 2.00.01` at start-up. The only public µT-Kernel
+  2.0 package we hold (2.00.00, from the TRON Forum) prints the same sentence with `2.00.00`; its
+  version text is one string in the kernel's `sysmain.h`. No public µT-Kernel 2.00.01 package was
+  found. A regular (non-micro) T-Kernel 2.00.01 is reported to exist, but its start-up text says
+  "T-Kernel", not "micro T-Kernel", so it does not by itself explain the string.
+  Candidates, none tested: (1) a µT-Kernel patch release that was never published; (2) the vendor's
+  own modified 2.00.00 with the patch number bumped; (3) a 2.00.01 that exists only inside a vendor
+  board-support package. A fourth reading, that the string was edited without any code change,
+  cannot be excluded either.
+  *What would settle it:* compare the firmware's kernel with the published 2.00.00 source at the
+  structure level (the system-call table, the init sequence, the task and timer control blocks)
+  and see whether anything differs beyond the string; check whether a 2.00.01 source package is
+  held by another distributor.
+  See [rtos.md](../concepts/rtos.md), [tcm-module.md](internals/tcm-module.md); the published source
+  is a BYO product (`utk-2.00.00-tree`, see the [artifact catalog](../guides/artifact-catalog.md)).
+
 - **Where the DSP program payload lives.** The DSP voice microcode is not in the ARM update
   image; symbol-pool addresses point past the payload or into a separate address space. Whether
   the bytes live wholly in an external flash window or are compressed inside the ARM app is
@@ -106,9 +123,12 @@ These are genuinely unresolved and were not forced to a conclusion.
   *What would settle it:* a hardware flash dump.
   See [architecture.md](../concepts/architecture.md), [scope-and-ceiling.md](../concepts/scope-and-ceiling.md).
 
-- **Boot-time integrity check.** Modified images have not booted cleanly, and no self-check has
-  been located (static searches found none). It is open whether the device enforces an
-  image-level check or, e.g., validates a dump descriptor at boot.
+- **Boot-time integrity check.** Most modified images have not booted cleanly, and no self-check
+  has been located (static searches found none). One has: a change of four data bytes in a table
+  read only when a page is entered booted and ran on a unit (see
+  [debug-menu.md](internals/debug-menu.md)), so the device does not reject every modified image.
+  The failures involved tables consumed at boot or injected code. It is open whether the device
+  enforces some image-level check, or, e.g., validates a dump descriptor at boot.
   *What would settle it:* locating the check (or proving its absence) — likely needs a runtime
   trace on hardware, since "no evidence of a check" is not "no check".
   See [boot.md](../concepts/boot.md), [safety-model.md](../concepts/safety-model.md).
