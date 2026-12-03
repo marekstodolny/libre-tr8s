@@ -16,16 +16,13 @@ def _esc(value):
     return json.dumps(str(value))[1:-1]
 
 
-def render(template_text, *, wrapper_path, workflows_dir, agents_home):
+def render(template_text, *, wrapper_path):
     wrapper_path = str(wrapper_path)
     if not os.path.isabs(wrapper_path):
         raise ValueError(f"wrapper path must be absolute: {wrapper_path!r}")
     if not os.path.isfile(wrapper_path) or not os.access(wrapper_path, os.X_OK):
         raise ValueError(f"wrapper is not an executable file: {wrapper_path!r}")
-    text = (template_text
-            .replace("@WRAPPER@", _esc(wrapper_path))
-            .replace("@WORKFLOWS@", _esc(workflows_dir))
-            .replace("@AGENTS_HOME@", _esc(agents_home)))
+    text = template_text.replace("@WRAPPER@", _esc(wrapper_path))
     json.loads(text)  # must parse
     return text
 
@@ -41,14 +38,11 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("render")
     p.add_argument("--wrapper", required=True)
-    p.add_argument("--workflows", required=True)
-    p.add_argument("--agents-home", required=True)
     p.add_argument("--template", default=str(DEFAULT_TEMPLATE))
     p.add_argument("-o", "--output")
     a = ap.parse_args(argv)
     try:
-        text = render(Path(a.template).read_text(), wrapper_path=a.wrapper,
-                      workflows_dir=a.workflows, agents_home=a.agents_home)
+        text = render(Path(a.template).read_text(), wrapper_path=a.wrapper)
         json.loads(text)
     except (ValueError, OSError) as e:
         print(f"render_t3_settings: {e}", file=sys.stderr)

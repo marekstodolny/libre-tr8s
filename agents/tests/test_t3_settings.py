@@ -18,7 +18,7 @@ class T3SettingsTest(unittest.TestCase):
         self.wrapper = os.path.realpath(os.path.join(self.tmp.name, "opencode-worker"))
         Path(self.wrapper).write_text("#!/bin/sh\n")
         os.chmod(self.wrapper, 0o755)
-        self.kw = dict(wrapper_path=self.wrapper, workflows_dir="/w", agents_home="/h")
+        self.kw = dict(wrapper_path=self.wrapper)
 
     def d(self):
         return json.loads(r.render(TEMPLATE, **self.kw))
@@ -57,8 +57,7 @@ class T3SettingsTest(unittest.TestCase):
 
     def test_main_writes_valid_json(self):
         out = os.path.join(self.tmp.name, "s.json")
-        rc = r.main(["render", "--wrapper", self.wrapper, "--workflows", "/w",
-                     "--agents-home", "/h", "-o", out])
+        rc = r.main(["render", "--wrapper", self.wrapper, "-o", out])
         self.assertEqual(rc, 0)
         json.loads(Path(out).read_text())
 
