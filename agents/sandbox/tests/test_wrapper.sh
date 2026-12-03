@@ -42,16 +42,21 @@ check DEEPSEEK_API_KEY "DEEPSEEK_API_KEY=sk-synthetic-test" "$(grep '^DEEPSEEK_A
 [ -f "$AH/worker.sb" ] || { echo "FAIL: worker.sb missing"; fail=1; }
 check worker.sb-first-line "(version 1)" "$(head -n 1 "$AH/worker.sb" 2>/dev/null)"
 
-# key-missing paths: absent file and empty-key file launch nothing
+# key-missing paths: nothing launched, no profile rendered (fresh AGENTS_HOME)
 : > "$tmp/empty.toml"
 printf 'api_key = ""\n' > "$tmp/emptykey.toml"
-for cfg in "$tmp/absent.toml" "$tmp/empty.toml" "$tmp/emptykey.toml"; do
+printf 'api_key = "   "\n' > "$tmp/blankkey.toml"
+n=0
+for cfg in "$tmp/absent.toml" "$tmp/empty.toml" "$tmp/emptykey.toml" "$tmp/blankkey.toml"; do
+  n=$((n+1))
+  AH2="$tmp/agents-missing-$n"
   rm -f "$cap"
-  AGENTS_HOME="$AH" DEEPSEEK_CONFIG="$cfg" OPENCODE_WORKER_EXEC="$tmp/stub" \
+  AGENTS_HOME="$AH2" DEEPSEEK_CONFIG="$cfg" OPENCODE_WORKER_EXEC="$tmp/stub" \
     sh "$wrapper" --foo 2>"$tmp/err"
   rc=$?
   [ "$rc" -ne 0 ] || { echo "FAIL: exit 0 for $cfg"; fail=1; }
   [ ! -e "$cap" ] || { echo "FAIL: launched despite missing key ($cfg)"; fail=1; }
+  [ ! -e "$AH2/worker.sb" ] || { echo "FAIL: profile rendered despite missing key ($cfg)"; fail=1; }
   grep -q "no DeepSeek API key in $cfg" "$tmp/err" || { echo "FAIL: message for $cfg"; fail=1; }
 done
 
