@@ -1,0 +1,5 @@
+# agents/sandbox/config.defaults.toml — base personal-config dirs denied to workers.
+# Machine-specific extras (e.g. the T3 secrets dir) go in the gitignored
+# local/agents/config.toml under [sandbox] extra_excluded = ["..."].
+[sandbox]
+base_excluded = ["~/.claude", "~/.claude.json", "~/.ssh", "~/.config/gh", "~/.gemini"]
