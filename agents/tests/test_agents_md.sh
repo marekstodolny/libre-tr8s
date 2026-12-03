@@ -31,19 +31,55 @@ for sub in "task add" "fact add" "lead add" "lead claim" "lead close" "lead list
   grep -q -e "$sub" AGENTS.md || fail "AGENTS.md does not mention '$sub'"
 done
 
+# Sub-verbs: every `facts <verb> <subverb>` must be a real sub-verb.
+for pair in $(grep -o -E 'facts (lead|tool|task|fact) [a-z]+' AGENTS.md agents/roles/*.md | sed -E 's/^[^:]*://; s/^facts //; s/ /:/' | sort -u); do
+  v=${pair%%:*}; sv=${pair#*:}
+  case "$v:$sv" in
+    lead:add|lead:claim|lead:close|lead:list|tool:add|tool:find|tool:use|tool:candidates|task:add|fact:add) ;;
+    *) fail "unknown sub-verb: facts $v $sv";;
+  esac
+  python3 -I agents/facts/facts.py --db x "$v" "$sv" -h >/dev/null 2>&1 || fail "CLI rejects: facts $v $sv"
+done
+
 # test_agents_md_references_db_via_env
 grep -q '"\$FACTS_DB"' AGENTS.md || fail "AGENTS.md must use \"\$FACTS_DB\""
 grep -n -e 'facts\.db' -e 'local/agents/facts' AGENTS.md agents/roles/*.md && fail "literal facts.db path"
 grep -n -E -e '--db +[^"$ ]' AGENTS.md agents/roles/*.md && fail "--db with a literal path"
 
-# AGENTS.md teaches the reply contract.
-for k in summary facts leads dead_ends tools budget question handoff \
-  subject kind body evidence confidence fw_version tags relates_to local_only \
-  command tool input_file input_checksum output_digest excerpt \
-  why_interesting cheapest_next_test priority parent_lead cost_estimate_usd turns_used status \
-  reply.schema.json; do
-  grep -q -e "$k" AGENTS.md || fail "AGENTS.md missing reply term: $k"
+# AGENTS.md teaches the reply contract: top-level keys derived from the schema.
+KEYS=$(python3 -I -c '
+import json,sys
+d=json.load(open("agents/schemas/reply.schema.json"))
+print(" ".join(sorted(set(d["required"])|{"question","handoff"}|set(d["properties"]))))')
+[ -n "$KEYS" ] || fail "could not derive schema keys"
+CONTRACT=$(sed -n '/^## Reply contract/,/^## Boundaries/p' AGENTS.md)
+for k in $KEYS; do
+  echo "$CONTRACT" | grep -q -e "\`$k\`" || fail "reply contract section missing schema key: $k"
 done
+grep -q 'reply.schema.json' AGENTS.md || fail "AGENTS.md must cite reply.schema.json"
+grep -q 'source of truth' AGENTS.md || fail "AGENTS.md must call the schema the source of truth"
+# Item fields too (from the schema's item definitions where present).
+python3 -I - "$CONTRACT" <<'PY' || fail "item field drift between schema and AGENTS.md"
+import json,sys,re
+d=json.load(open("agents/schemas/reply.schema.json"))
+c=sys.argv[1]
+def items(s):
+    if "items" in s: s=s["items"]
+    if "$ref" in s: s=d
+    return s
+names=set()
+def walk(n):
+    if isinstance(n,dict):
+        for k,v in n.get("properties",{}).items():
+            names.add(k); walk(v)
+        for k in ("items",): 
+            if k in n: walk(n[k])
+        for k in ("$defs","definitions"):
+            for v in n.get(k,{}).values(): walk(v)
+walk(d)
+miss=[n for n in sorted(names) if "`%s`"%n not in c]
+if miss: print("missing:",miss); sys.exit(1)
+PY
 
 # test_briefs_exist: each brief names its deliverables and defers to AGENTS.md.
 for f in agents/roles/*.md; do
