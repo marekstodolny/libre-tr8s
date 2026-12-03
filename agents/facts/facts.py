@@ -6,6 +6,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import sys
 
@@ -458,6 +459,32 @@ def _validate_reply(reply):
                              % (i, item["kind"], ", ".join(FACT_KINDS)))
 
 
+def parse_reply_text(text):
+    """Parse a worker reply that is a JSON object, tolerating the common ways a
+    model wraps it: a ```json ... ``` (or bare ```) fence, or leading/trailing
+    prose around the object. Tries, in order, the text as-is, the first fenced
+    block, then the first {...} span. The ingest schema check downstream rejects
+    a wrong extraction, so leniency here cannot smuggle in malformed rows.
+    Raises ValueError if nothing parses to an object."""
+    s = (text or "").strip()
+    candidates = [s]
+    m = re.search(r"```[^\n`]*\n(.*?)```", s, re.DOTALL)
+    if m:
+        candidates.append(m.group(1).strip())
+    i, j = s.find("{"), s.rfind("}")
+    if 0 <= i < j:
+        candidates.append(s[i:j + 1])
+    for c in candidates:
+        try:
+            obj = json.loads(c)
+        except ValueError:
+            continue
+        if isinstance(obj, dict):
+            return obj
+    raise ValueError(
+        "reply is not a JSON object (tried raw, code-fence and brace extraction)")
+
+
 def ingest_reply(conn, task_id, reply, *, author_role, author_provider=None, author_model=None,
                  within_hops=2, min_priority=3, cost=None, tokens_in=None, tokens_out=None):
     """Map a worker's structured reply into fact/lead/tool/dead-end rows under task_id.
@@ -787,10 +814,11 @@ def main(argv):
     if args.cmd == "ingest":
         try:
             if args.reply == "-":
-                reply = json.load(sys.stdin)
+                raw = sys.stdin.read()
             else:
                 with open(args.reply) as f:
-                    reply = json.load(f)
+                    raw = f.read()
+            reply = parse_reply_text(raw)
             out = ingest_reply(conn, args.task, reply, author_role=args.role,
                                author_provider=args.provider, author_model=args.model,
                                within_hops=args.within_hops, min_priority=args.min_priority,

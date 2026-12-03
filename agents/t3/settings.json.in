@@ -1,6 +1,8 @@
 {
   "providerInstances": {
     "opencode": {
+      "driver": "opencode",
+      "enabled": true,
       "config": {
         "binaryPath": "@WRAPPER@",
         "environment": {
