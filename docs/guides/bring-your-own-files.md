@@ -93,7 +93,7 @@ The two official PDF manuals are listed as optional `src` entries. A converter t
 into markdown so people and language models can search and cite it:
 
 ```sh
-make pdf2md ID=TR-8S_Reference_eng05_W
+make pdf2md ID=TR-8S_Reference_eng05_W NAME=tr8s-reference-manual
 ```
 
 It writes one markdown file per manual under `artifacts/out/`, with a page marker before each
