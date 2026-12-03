@@ -187,6 +187,25 @@ class IngestTest(unittest.TestCase):
                              stdin="not json")
         self.assertEqual(rc, 1)
 
+    def test_cli_ingest_tolerates_markdown_fence_and_prose(self):
+        # Models routinely wrap the reply in a ```json fence or add prose around it;
+        # ingest must recover the object (the schema check still guards correctness).
+        body = json.dumps(full_reply())
+        for stdin in ("```json\n%s\n```" % body,
+                      "Here is my reply:\n```\n%s\n```\nDone." % body,
+                      "Final answer: %s" % body):
+            with self.subTest(stdin=stdin[:20]):
+                rc, out = self.run_cli(
+                    ["ingest", "--task", self.tid, "--reply", "-", "--role",
+                     "explorer", "--json"], stdin=stdin)
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(json.loads(out)["facts"], 1)
+
+    def test_parse_reply_text_rejects_non_object(self):
+        for bad in ("not json", "", "```json\nnot json\n```", "[1,2,3]"):
+            with self.assertRaises(ValueError):
+                facts.parse_reply_text(bad)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,40 +1,49 @@
 #!/bin/sh
-# Offline test of agents/agents.mk. Never starts T3 or contacts any provider.
+# Offline test of agents/agents.mk. Never starts the T3 server or contacts any
+# provider. agents-setup registers a T3 project in a THROWAWAY T3_HOME (no shared
+# state, no network); every scenario overrides both AGENTS_HOME (repo-local state)
+# and T3_HOME (the external home T3 reads userdata/settings.json + workflows from).
 set -eu
 cd "$(dirname "$0")/../.."
-T=$(mktemp -d)
-trap 'rm -rf "$T"' EXIT INT TERM
+T=$(mktemp -d)   # AGENTS_HOME for the good scenario
+TT=$(mktemp -d)  # T3_HOME for the good scenario
+trap 'rm -rf "$T" "$TT"' EXIT INT TERM
 fail() { echo "FAIL: $*" >&2; exit 1; }
+cc() { make agents-config-check AGENTS_HOME="$1" T3_HOME="$2" >/dev/null 2>&1; }
 
-make agents-setup AGENTS_HOME="$T" >"$T/setup.log" 2>&1 || { cat "$T/setup.log"; fail "agents-setup"; }
-[ -f "$T/t3/settings.json" ] || fail "settings.json not rendered"
-python3 -I -c 'import json,sys; json.load(open(sys.argv[1]))' "$T/t3/settings.json" || fail "settings.json invalid"
+make agents-setup AGENTS_HOME="$T" T3_HOME="$TT" >"$T/setup.log" 2>&1 || { cat "$T/setup.log"; fail "agents-setup"; }
+S="$TT/userdata/settings.json"
+[ -f "$S" ] || fail "settings.json not rendered at userdata/"
+python3 -I -c 'import json,sys; json.load(open(sys.argv[1]))' "$S" || fail "settings.json invalid"
 grep -q "BLOCKTEST: PASS" "$T/setup.log" || fail "blocktest did not pass in setup"
 [ -f "$T/facts.db" ] || fail "facts.db not created"
+[ -L "$TT/workflows/queue.ts" ] || fail "queue.ts not symlinked into T3 workflows dir"
+[ -s "$TT/project-id" ] || fail "project-id not written"
+# Settings merge must set the opencode instance live (driver + enabled), not just config.
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1]))["providerInstances"]["opencode"]; assert d.get("driver")=="opencode" and d.get("enabled") is True, d' "$S" || fail "opencode instance not enabled in merged settings"
 
-make agents-config-check AGENTS_HOME="$T" >/dev/null 2>&1 || fail "config-check on rendered file"
-
+cc "$T" "$TT" || fail "config-check on rendered file"
 [ -f "$T/opencode/opencode.json" ] || fail "opencode.json not rendered"
-# Gate must not reject a REA command whose path contains a long hex run.
+
+# Worker gate (opencode.json): a good config passes; each mutation must flip it to FAIL.
+# Settings stay the valid $TT ones so only the worker-check is exercised.
 W=$(mktemp -d)
-mkdir -p "$W/t3" "$W/opencode"
-cp "$T/t3/settings.json" "$W/t3/settings.json"
+mkdir -p "$W/opencode"
 cat >"$W/config.toml" <<'TOML'
 [rea]
 command = ["node", "/cache/_npx/0123456789abcdef0123456789abcdef0123456789abcdef/rea.js", "mcp"]
 TOML
 python3 -I agents/render_opencode_config.py render --config "$W/config.toml" -o "$W/opencode/opencode.json" || fail "worker render"
-make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1 || fail "worker gate rejected hex path in REA command"
-# Gate branches: each mutation of the good config must flip the gate to FAIL.
+cc "$W" "$TT" || fail "worker gate rejected hex path in REA command"
+cp "$W/opencode/opencode.json" "$W/good.json"
 mut() { # name python-statement-on-d
   cp "$W/good.json" "$W/opencode/opencode.json"
   python3 -I -c '
 import json,sys
 p=sys.argv[1]; d=json.load(open(p)); exec(sys.argv[2]); json.dump(d,open(p,"w"))' "$W/opencode/opencode.json" "$2"
-  if make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1; then fail "worker gate accepted: $1"; fi
+  if cc "$W" "$TT"; then fail "worker gate accepted: $1"; fi
 }
-cp "$W/opencode/opencode.json" "$W/good.json"
-make agents-config-check AGENTS_HOME="$W" >/dev/null 2>&1 || fail "positive control: good worker config rejected"
+cc "$W" "$TT" || fail "positive control: good worker config rejected"
 mut apiKey 'd["provider"]={"deepseek":{"options":{"apiKey":"x"}}}'
 mut api_key 'd["x"]={"api_key":"x"}'
 mut sk-token 'd["mcp"]["servers"]["rea"]["environment"]={"K":"sk-abcdefghijklmnop"}'
@@ -49,10 +58,12 @@ mut tilde-instr 'd["instructions"]=["~/x"]'
 mut dotdot-instr 'd["instructions"]=["../x"]'
 rm -rf "$W"
 
-# The guard must bite: point binaryPath at a non-executable file.
+# The guard must bite on a bad binaryPath in settings. Craft a bad settings file at a
+# throwaway T3_HOME's userdata/, keep AGENTS_HOME=$T (valid opencode.json) so only the
+# settings-check fails.
 M=$(mktemp -d)
-trap 'rm -rf "$T" "$M"' EXIT INT TERM
-mkdir -p "$M/t3"
+trap 'rm -rf "$T" "$TT" "$M"' EXIT INT TERM
+mkdir -p "$M/ne/userdata" "$M/wr/userdata"
 : >"$M/notexec"; chmod 644 "$M/notexec"
 python3 -I -c '
 import json,sys
@@ -65,19 +76,18 @@ def sub(o):
     elif isinstance(o,list):
         for v in o: sub(v)
 sub(d)
-json.dump(d,open(sys.argv[2],"w"))' "$T/t3/settings.json" "$M/t3/settings.json" "$M/notexec"
-if make agents-config-check AGENTS_HOME="$M" >/dev/null 2>&1; then fail "config-check accepted non-executable binaryPath"; fi
+json.dump(d,open(sys.argv[2],"w"))' "$S" "$M/ne/userdata/settings.json" "$M/notexec"
+if cc "$T" "$M/ne"; then fail "config-check accepted non-executable binaryPath"; fi
 
 # Executable but wrong binaryPath (not the sandbox wrapper) must be rejected too.
-mkdir -p "$M/w/t3"
 python3 -I -c '
 import json,sys
 d=json.load(open(sys.argv[1]))
 d["providerInstances"]["opencode"]["config"]["binaryPath"]="/bin/sh"
-json.dump(d,open(sys.argv[2],"w"))' "$T/t3/settings.json" "$M/w/t3/settings.json"
-if make agents-config-check AGENTS_HOME="$M/w" >/dev/null 2>&1; then fail "config-check accepted executable non-wrapper binaryPath"; fi
+json.dump(d,open(sys.argv[2],"w"))' "$S" "$M/wr/userdata/settings.json"
+if cc "$T" "$M/wr"; then fail "config-check accepted executable non-wrapper binaryPath"; fi
 
-out=$(make agents-status AGENTS_HOME="$T" T3_PORT=1 2>&1) || fail "agents-status exit"
+out=$(make agents-status AGENTS_HOME="$T" T3_HOME="$TT" T3_PORT=1 2>&1) || fail "agents-status exit"
 echo "$out" | grep -q "down" || fail "agents-status did not say down: $out"
 
 make facts-leads AGENTS_HOME="$T" ARGS="--status proposed" >/dev/null 2>&1 || fail "facts-leads"

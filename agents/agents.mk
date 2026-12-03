@@ -2,6 +2,9 @@
 # Included from the root Makefile. Runtime state lives under $(AGENTS_HOME) (gitignored).
 # Offline targets never start T3 or contact a provider; owner-run targets launch/spend.
 AGENTS_HOME ?= $(CURDIR)/local/agents
+# T3CODE_HOME must live OUTSIDE the repo: T3 disables "threads without a project"
+# (which the queue needs) when its home is inside a git working tree. Overridable.
+T3_HOME     ?= $(HOME)/.local/state/libre-tr8s-agents/t3
 T3_PORT     ?= 3791
 NO_TRACK    := DO_NOT_TRACK=1 T3CODE_TELEMETRY_ENABLED=false OTEL_SDK_DISABLED=true
 # Daily DeepSeek spend cap (from roles.toml) and dispatch batch size, handed to the
@@ -9,7 +12,11 @@ NO_TRACK    := DO_NOT_TRACK=1 T3CODE_TELEMETRY_ENABLED=false OTEL_SDK_DISABLED=t
 # these; the cap reaches `facts lead claim --daily-cap`. Both owner-overridable.
 AGENTS_DAILY_CAP ?= $(shell python3 -I -c 'import tomllib; print(tomllib.load(open("agents/roles.toml","rb"))["defaults"]["daily_spend_cap_usd"])' 2>/dev/null || echo 10)
 DISPATCH_BATCH   ?= 3
-T3          := $(NO_TRACK) T3CODE_HOME=$(AGENTS_HOME)/t3 T3CODE_WORKFLOWS=$(CURDIR)/agents/workflows FACTS_DB=$(AGENTS_HOME)/facts.db AGENTS_DAILY_CAP=$(AGENTS_DAILY_CAP) DISPATCH_BATCH=$(DISPATCH_BATCH) t3
+# T3CODE_WORKFLOWS is ignored by the server — workflows load from $(T3_HOME)/workflows
+# (agents-setup symlinks queue.ts there). T3_PROJECT (the repo's T3 project id, written
+# by agents-setup to $(T3_HOME)/project-id) is read by the queue so the explorer's agent
+# step has a project to cut its worktree from.
+T3          := $(NO_TRACK) T3CODE_HOME=$(T3_HOME) FACTS_DB=$(AGENTS_HOME)/facts.db AGENTS_DAILY_CAP=$(AGENTS_DAILY_CAP) DISPATCH_BATCH=$(DISPATCH_BATCH) T3_PROJECT=$$(cat $(T3_HOME)/project-id 2>/dev/null) t3
 WORKER_MODEL ?= deepseek/deepseek-flash
 WRAPPER     := $(CURDIR)/agents/sandbox/opencode-worker
 FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
@@ -113,21 +120,23 @@ print("worker-config-check OK:", p)
 endef
 export AGENTS_WORKER_CHECK_PY
 
-## agents-setup: create local/agents state, render T3 + worker OpenCode settings, init facts DB, run block test (offline)
+## agents-setup: create state (repo-local + external T3 home), render T3 + worker OpenCode settings, register the T3 project, init facts DB, run block test (offline)
 agents-setup:
-	mkdir -p $(AGENTS_HOME)/t3 $(CURDIR)/agents/workflows
+	@for c in t3 opencode python3; do command -v $$c >/dev/null 2>&1 || { echo "missing prerequisite: $$c" >&2; exit 1; }; done
+	mkdir -p $(AGENTS_HOME) $(T3_HOME)/userdata $(T3_HOME)/workflows
 	@[ -f $(AGENTS_HOME)/config.toml ] || cp agents/config.example.toml $(AGENTS_HOME)/config.toml
-	python3 -I agents/render_t3_settings.py render --wrapper $(WRAPPER) -o $(AGENTS_HOME)/t3/settings.json
+	python3 -I agents/render_t3_settings.py render --wrapper $(WRAPPER) --merge -o $(T3_HOME)/userdata/settings.json
+	ln -sf $(CURDIR)/agents/workflows/queue.ts $(T3_HOME)/workflows/queue.ts
+	python3 -I agents/bin/ensure-t3-project --home $(T3_HOME) --repo $(CURDIR) --out $(T3_HOME)/project-id
 	mkdir -p $(AGENTS_HOME)/opencode
 	python3 -I agents/render_opencode_config.py render --config $(AGENTS_HOME)/config.toml --model $(WORKER_MODEL) -o $(AGENTS_HOME)/opencode/opencode.json
 	$(FACTS) lint >/dev/null
 	sh agents/sandbox/blocktest.sh
-	@for c in t3 opencode python3; do command -v $$c >/dev/null 2>&1 || { echo "missing prerequisite: $$c" >&2; exit 1; }; done
-	@echo "agents-setup OK ($(AGENTS_HOME))"
+	@echo "agents-setup OK (AGENTS_HOME=$(AGENTS_HOME) T3_HOME=$(T3_HOME))"
 
 ## agents-config-check: verify rendered T3 settings (binaryPath executable, browser/tunnel off, workflows on)
 agents-config-check:
-	@python3 -I -c "$$AGENTS_CONFIG_CHECK_PY" $(AGENTS_HOME)/t3/settings.json $(WRAPPER)
+	@python3 -I -c "$$AGENTS_CONFIG_CHECK_PY" $(T3_HOME)/userdata/settings.json $(WRAPPER)
 	@python3 -I -c "$$AGENTS_WORKER_CHECK_PY" $(AGENTS_HOME)/opencode/opencode.json
 
 ## agents-blocktest: prove the sandbox wrapper blocks credential access
@@ -153,17 +162,17 @@ facts-digest:
 ## agents-up: OWNER-RUN. Start the T3 daemon on loopback T3_PORT (refuses if port busy)
 agents-up: agents-config-check
 	@if nc -z 127.0.0.1 $(T3_PORT) >/dev/null 2>&1; then echo "agents-up: port $(T3_PORT) already in use; refusing to start" >&2; exit 1; fi
-	@mkdir -p $(AGENTS_HOME)/t3
+	@mkdir -p $(T3_HOME)
 	@echo "starting T3 on 127.0.0.1:$(T3_PORT) (Ctrl-C or 'make agents-down' to stop)"
-	@echo $$$$ > $(AGENTS_HOME)/t3/t3.pid; exec env $(T3) serve --host 127.0.0.1 --port $(T3_PORT) --no-browser
+	@echo $$$$ > $(T3_HOME)/t3.pid; exec env $(T3) serve --host 127.0.0.1 --port $(T3_PORT) --no-browser $(CURDIR)
 
 ## agents-down: OWNER-RUN. Stop the T3 daemon (SIGTERM)
 agents-down:
-	@if [ -f $(AGENTS_HOME)/t3/t3.pid ]; then kill `cat $(AGENTS_HOME)/t3/t3.pid` 2>/dev/null && echo stopped || echo "not running"; rm -f $(AGENTS_HOME)/t3/t3.pid; else echo "no pidfile; nothing to stop"; fi
+	@if [ -f $(T3_HOME)/t3.pid ]; then kill `cat $(T3_HOME)/t3.pid` 2>/dev/null && echo stopped || echo "not running"; rm -f $(T3_HOME)/t3.pid; else echo "no pidfile; nothing to stop"; fi
 
 ## agents-kill: OWNER-RUN. Force-stop the T3 daemon (SIGKILL pidfile, then whatever listens on T3_PORT)
 agents-kill:
-	@[ -f $(AGENTS_HOME)/t3/t3.pid ] && kill -9 `cat $(AGENTS_HOME)/t3/t3.pid` 2>/dev/null; rm -f $(AGENTS_HOME)/t3/t3.pid; \
+	@[ -f $(T3_HOME)/t3.pid ] && kill -9 `cat $(T3_HOME)/t3.pid` 2>/dev/null; rm -f $(T3_HOME)/t3.pid; \
 	p=`lsof -ti tcp:$(T3_PORT) -sTCP:LISTEN 2>/dev/null`; [ -z "$$p" ] || kill -9 $$p; echo "kill done"
 
 ## agents-ui: OWNER-RUN. Open the served T3 UI in a browser
@@ -171,8 +180,9 @@ agents-ui:
 	open http://127.0.0.1:$(T3_PORT)/
 
 ## agents-explore: OWNER-RUN. Trigger the dispatch workflow now (claims ready leads; the 5-min tick also runs it)
+# dispatch's payload is a Tick ({scheduledAt}); a manual start must supply one.
 agents-explore: agents-config-check
-	$(T3) workflow start dispatch --key explore-$(shell date +%s)
+	$(T3) workflow start dispatch --key explore-$$(date +%s) --input '{"scheduledAt":"'$$(date -u +%Y-%m-%dT%H:%M:%S.000Z)'"}'
 
 ## agents-run: queue a one-off explorer task as a ready lead (ARGS="--title ... [--why ...] [--test ...] [--priority N]")
 agents-run:

@@ -28,6 +28,13 @@ const { workflow, step, agent, ask, start, every, Tick } = T3;
 const FACTS_DB = process.env.FACTS_DB || "";
 const BATCH = process.env.DISPATCH_BATCH || "3";
 const DAILY_CAP = process.env.AGENTS_DAILY_CAP || "10";
+// T3 project id the explorer's worktree is cut from (a GUID). Set by the `T3` make
+// macro from the id `agents-setup` captured when it registered this repo as a project.
+// The agent step starts a fresh thread in this project (`workspace` then shapes the
+// worktree); without it T3 fails the step: "An agent step needs a `project` to start
+// in, or a `thread` to continue." It is NOT the run's `start()` subject (that links an
+// issue/PR/thread/url) — the project lives on the agent() call itself.
+const PROJECT = process.env.T3_PROJECT || "";
 
 // facts(...) -> argv for `python3 -I agents/facts/facts.py --db <FACTS_DB> ...`.
 const facts = (...args: string[]): string[] => [
@@ -63,7 +70,7 @@ const Lead = Schema.Struct({
   parent_lead: Schema.NullOr(Schema.Number),
   source_fact: Schema.NullOr(Schema.Number),
   status: Schema.String,
-  claimed_by_task: Schema.NullOr(Schema.Union(Schema.String, Schema.Number)),
+  claimed_by_task: Schema.NullOr(Schema.String),
   priority: Schema.Number,
   hops: Schema.Number,
   created_at: Schema.String,
@@ -88,14 +95,32 @@ const buildBrief = (lead: any, taskId: string): string =>
     .filter(Boolean)
     .join("\n");
 
-// reply.question is a nullable string; return it when present so we can ask a human.
-const questionOf = (replyJson: string): string | null => {
-  try {
-    const q = JSON.parse(replyJson)?.question;
-    return typeof q === "string" && q.length > 0 ? q : null;
-  } catch {
-    return null;
+// Parse the worker reply, tolerating a ```json fence or surrounding prose (the
+// same leniency `facts ingest` applies — a model routinely wraps its JSON). Tries
+// the text as-is, the first fenced block, then the first {...} span.
+const parseReply = (text: string): any => {
+  const s = (text || "").trim();
+  const cands = [s];
+  const fence = s.match(/```[^\n`]*\n([\s\S]*?)```/);
+  if (fence) cands.push(fence[1].trim());
+  const i = s.indexOf("{");
+  const j = s.lastIndexOf("}");
+  if (i >= 0 && j > i) cands.push(s.slice(i, j + 1));
+  for (const c of cands) {
+    try {
+      const o = JSON.parse(c);
+      if (o && typeof o === "object") return o;
+    } catch {
+      // try the next candidate
+    }
   }
+  return null;
+};
+
+// reply.question is a nullable string; return it when present so we can ask a human.
+const questionOf = (replyText: string): string | null => {
+  const q = parseReply(replyText)?.question;
+  return typeof q === "string" && q.length > 0 ? q : null;
 };
 
 const ingestArgs = (taskId: string): string[] =>
@@ -150,6 +175,7 @@ export const exploreLead = workflow(
     const taskId = taskIdOf(taskOut);
 
     const out = yield* agent("explore", {
+      project: PROJECT,
       brief: buildBrief(lead, taskId),
       model: { instanceId: "opencode", model: "deepseek/deepseek-flash" },
       workspace: { type: "worktree", baseRef: "main" },

@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Idempotently register this repo as a T3 project and record its id.
+
+The dispatch queue's agent step must start its worktree in a T3 *project* (T3
+fails the step otherwise: "An agent step needs a `project` to start in"). The
+queue workflow reads the project id from the `T3_PROJECT` env var, which the
+`T3` make macro fills from the file this script writes.
+
+T3 exposes no `project list`, so existence is checked by reading its own
+projection DB (userdata/statev2.sqlite) read-only. If the repo is not yet a
+project, `t3 project add` registers it and its printed id is parsed. Safe to
+re-run: an already-registered repo just re-writes the same id.
+
+Offline-safe: run with the T3 server down (setup time). Stdlib only.
+"""
+import argparse
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+
+ADDED_RE = re.compile(r"Added project ([0-9a-fA-F-]{36})")
+GUID_RE = re.compile(r"^[0-9a-fA-F-]{36}$")
+
+
+def existing_project_id(home, repo):
+    db = os.path.join(home, "userdata", "statev2.sqlite")
+    if not os.path.exists(db):
+        return None
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return None
+    try:
+        cur = con.execute(
+            "SELECT project_id FROM projection_projects "
+            "WHERE workspace_root = ? AND deleted_at IS NULL "
+            "ORDER BY created_at LIMIT 1",
+            (repo,),
+        )
+        row = cur.fetchone()
+        return row[0] if row else None
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
+
+
+def add_project(home, repo, title):
+    env = dict(os.environ)
+    env.setdefault("DO_NOT_TRACK", "1")
+    env.setdefault("T3CODE_TELEMETRY_ENABLED", "false")
+    env.setdefault("OTEL_SDK_DISABLED", "true")
+    proc = subprocess.run(
+        ["t3", "project", "add", repo, "--base-dir", home, "--title", title],
+        capture_output=True, text=True, env=env,
+    )
+    out = (proc.stdout or "") + (proc.stderr or "")
+    m = ADDED_RE.search(out)
+    if m:
+        return m.group(1)
+    # `project add` may have succeeded without a parseable line; re-check the DB.
+    return existing_project_id(home, repo)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="ensure-t3-project")
+    ap.add_argument("--home", required=True, help="T3CODE_HOME (outside the repo)")
+    ap.add_argument("--repo", required=True, help="repo root = project workspace")
+    ap.add_argument("--title", default="libre-tr8s")
+    ap.add_argument("--out", required=True, help="file to write the project id to")
+    a = ap.parse_args(argv)
+
+    repo = os.path.realpath(a.repo)
+    pid = existing_project_id(a.home, repo) or add_project(a.home, repo, a.title)
+    if not pid or not GUID_RE.match(pid):
+        print("ensure-t3-project: could not obtain a project id "
+              f"for {repo!r} under {a.home!r}", file=sys.stderr)
+        return 1
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    with open(a.out, "w") as f:
+        f.write(pid + "\n")
+    print(f"project {pid} -> {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -41,6 +41,25 @@ class T3SettingsTest(unittest.TestCase):
         env = self.d()["providerInstances"]["opencode"]["config"]["environment"]
         self.assertEqual(env["FACTS_AUTHOR_PROVIDER"], "opencode")
 
+    def test_opencode_instance_is_enabled(self):
+        # T3 only activates the instance when driver+enabled are set, not config alone.
+        oc = self.d()["providerInstances"]["opencode"]
+        self.assertEqual(oc["driver"], "opencode")
+        self.assertIs(oc["enabled"], True)
+
+    def test_deep_merge_preserves_foreign_keys(self):
+        base = {"ui": 1, "providerInstances": {"antigravity": {"enabled": True},
+                                               "opencode": {"enabled": False, "old": 1}}}
+        overlay = {"providerInstances": {"opencode": {"enabled": True, "driver": "opencode"}},
+                   "workflowsEnabled": True}
+        out = r.deep_merge(base, overlay)
+        self.assertEqual(out["ui"], 1)                                   # foreign top key kept
+        self.assertTrue(out["providerInstances"]["antigravity"]["enabled"])  # sibling kept
+        self.assertEqual(out["providerInstances"]["opencode"]["old"], 1)     # foreign sub-key kept
+        self.assertTrue(out["providerInstances"]["opencode"]["enabled"])     # overlay wins
+        self.assertEqual(out["providerInstances"]["opencode"]["driver"], "opencode")
+        self.assertTrue(out["workflowsEnabled"])
+
     def test_render_rejects_relative_wrapper(self):
         with self.assertRaises(ValueError):
             r.render(TEMPLATE, **{**self.kw, "wrapper_path": "rel/opencode-worker"})
