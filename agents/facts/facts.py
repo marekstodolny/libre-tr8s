@@ -48,6 +48,20 @@ def add_task(conn, title, why, kind="explore", role=None, provider=None, model=N
     return tid
 
 
+def update_task(conn, task_id, *, tokens_in=None, tokens_out=None, cost=None, status=None,
+                t3_thread_id=None):
+    """Set only the passed (non-None) fields on a task; ValueError on unknown id."""
+    if conn.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone() is None:
+        raise ValueError("unknown task %r" % (task_id,))
+    fields = [("tokens_in", tokens_in), ("tokens_out", tokens_out), ("cost", cost),
+              ("status", status), ("t3_thread_id", t3_thread_id)]
+    fields = [(c, v) for c, v in fields if v is not None]
+    if fields:
+        conn.execute("UPDATE tasks SET %s WHERE id=?" % ", ".join(c + "=?" for c, _ in fields),
+                     [v for _, v in fields] + [task_id])
+    conn.commit()
+
+
 FACT_KINDS = ("finding", "symbol", "hypothesis", "refutation", "dead-end", "note",
               "question", "answer", "summary", "handoff")
 
@@ -428,6 +442,13 @@ def build_parser():
     ta.add_argument("--territory")
     ta.add_argument("--budget")
     ta.add_argument("--by", dest="created_by")
+    tu = tsub.add_parser("update", help="record cost/tokens/status/thread on a task")
+    tu.add_argument("task_id")
+    tu.add_argument("--tokens-in", type=int)
+    tu.add_argument("--tokens-out", type=int)
+    tu.add_argument("--cost", type=float)
+    tu.add_argument("--status")
+    tu.add_argument("--thread", dest="t3_thread_id")
 
     fact = sub.add_parser("fact", help="fact operations")
     fsub = fact.add_subparsers(dest="sub", required=True)
@@ -538,6 +559,15 @@ def main(argv):
         print(add_task(conn, args.title, args.why, kind=args.kind, role=args.role,
                        provider=args.provider, model=args.model, territory=args.territory,
                        budget=args.budget, created_by=args.created_by))
+        return 0
+    if args.cmd == "task" and args.sub == "update":
+        try:
+            update_task(conn, args.task_id, tokens_in=args.tokens_in,
+                        tokens_out=args.tokens_out, cost=args.cost, status=args.status,
+                        t3_thread_id=args.t3_thread_id)
+        except ValueError as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 1
         return 0
     if args.cmd == "fact" and args.sub == "add":
         if not args.new and args.relates_to is None:
