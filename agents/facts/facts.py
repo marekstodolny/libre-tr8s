@@ -8,7 +8,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_PATH = os.path.join(HERE, "schema.sql")
-DEFAULT_DB = os.path.join(HERE, "facts.db")
 
 
 def now_iso():
@@ -32,11 +31,11 @@ def init_db(conn):
 
 def add_task(conn, title, why, kind="explore", role=None, provider=None, model=None,
              territory=None, budget=None, created_by=None):
-    row = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()
-    n = row[0] + 1
-    while conn.execute("SELECT 1 FROM tasks WHERE id=?", ("T-%04d" % n,)).fetchone():
-        n += 1
-    tid = "T-%04d" % n
+    # BEGIN IMMEDIATE takes the write lock before reading, so id compute+insert is atomic.
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    row = conn.execute("SELECT MAX(CAST(SUBSTR(id, 3) AS INTEGER)) FROM tasks").fetchone()
+    tid = "T-%04d" % ((row[0] or 0) + 1)
     conn.execute(
         "INSERT INTO tasks (id, kind, title, why, territory, role, provider, model, budget,"
         " created_by, created_at, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -49,7 +48,7 @@ def add_task(conn, title, why, kind="explore", role=None, provider=None, model=N
 
 def build_parser():
     p = argparse.ArgumentParser(prog="facts", description="Facts store CLI.")
-    p.add_argument("--db", default=os.environ.get("FACTS_DB", DEFAULT_DB), help="SQLite database path")
+    p.add_argument("--db", required=True, help="SQLite database path (always explicit)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     task = sub.add_parser("task", help="task operations")

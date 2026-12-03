@@ -8,5 +8,5 @@ python3 -I facts.py --db facts.db task add --title "..." --why "..." [--kind exp
 make test
 ```
 
-`--db` defaults to `$FACTS_DB` or `facts.db` next to the module. Later subcommands (facts, leads,
+`--db` is required (no implicit default); `.gitignore` here blocks `*.db`, `*.db-wal`, `*.db-shm`. Later subcommands (facts, leads,
 tools, reviews) extend `build_parser()` / `main()`.

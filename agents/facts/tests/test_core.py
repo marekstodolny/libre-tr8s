@@ -29,6 +29,16 @@ class TestInitAndTasks(unittest.TestCase):
         self.assertEqual(facts.add_task(c, "t1", "why"), "T-0001")
         self.assertEqual(facts.add_task(c, "t2", "why"), "T-0002")
 
+    def test_task_ids_distinct_same_connection(self):
+        c = facts.connect(self.db)
+        facts.init_db(c)
+        ids = [facts.add_task(c, "t", "w") for _ in range(3)]
+        self.assertEqual(ids, ["T-0001", "T-0002", "T-0003"])
+
+    def test_db_flag_required(self):
+        with self.assertRaises(SystemExit):
+            facts.main(["task", "add", "--title", "a", "--why", "b"])
+
     def test_wal_enabled(self):
         c = facts.connect(self.db)
         self.assertEqual(c.execute("pragma journal_mode").fetchone()[0].lower(), "wal")
