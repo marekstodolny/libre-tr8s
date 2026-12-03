@@ -39,6 +39,21 @@ class LeadsTest(unittest.TestCase):
         self.assertEqual(self.status(facts.add_lead(self.conn, "d", hops=1, priority=4)),
                          "proposed")
 
+    def test_claim_nonpositive_limit_claims_nothing(self):
+        ids = [self.ready("l%d" % i) for i in range(3)]
+        self.assertEqual(facts.claim_leads(self.conn, -1), [])
+        self.assertEqual(facts.claim_leads(self.conn, 0), [])
+        for i in ids:
+            self.assertEqual(self.status(i), "ready")
+
+    def test_auto_ready_only_promotes_proposed(self):
+        root = facts.add_lead(self.conn, "root")
+        dead = facts.add_lead(self.conn, "d", parent_lead=root, hops=1, priority=4,
+                              status="dead")
+        self.assertEqual(self.status(dead), "dead")
+        prop = facts.add_lead(self.conn, "p", parent_lead=root, hops=1, priority=4)
+        self.assertEqual(self.status(prop), "ready")
+
     def test_claim_marks_and_no_double_claim(self):
         ids = [self.ready("l%d" % i) for i in range(3)]
         t = facts.add_task(self.conn, "t", "w")
