@@ -27,10 +27,18 @@ def _expand(entry, home):
     return os.path.normpath(entry)
 
 
-def excluded_paths(home, config_path=None):
+def excluded_paths(home, config_path=None, repo_root=None):
     entries = list(_load(DEFAULTS).get("base_excluded", []))
     if config_path and os.path.exists(config_path):
         entries += list(_load(config_path).get("extra_excluded", []))
+    # The repo's own secrets dir is ALWAYS denied, computed from the repo root so
+    # the committed defaults stay machine-agnostic. local/crypto/ holds the boot-ROM
+    # key and the decrypt/encrypt tooling (see CLAUDE.local.md); a worker — which has
+    # network access under allow-default — must never read it. The worker still needs
+    # artifacts/ (the firmware) and local/agents/ (the shared facts db), so this denies
+    # local/crypto specifically, not all of local/.
+    if repo_root:
+        entries.append(os.path.join(repo_root, "local", "crypto"))
     out, seen = [], set()
     for e in entries:
         plain = _expand(e, home)
@@ -68,12 +76,14 @@ def main(argv=None):
     r = sub.add_parser("render")
     r.add_argument("--home", required=True)
     r.add_argument("--config")
+    r.add_argument("--repo-root",
+                   help="repo root; its local/crypto is always denied")
     r.add_argument("--template", default=DEFAULT_TEMPLATE)
     r.add_argument("-o", "--output")
     a = ap.parse_args(argv)
     with open(a.template) as f:
         tmpl = f.read()
-    text = render(tmpl, excluded_paths(a.home, a.config))
+    text = render(tmpl, excluded_paths(a.home, a.config, a.repo_root))
     if a.output:
         with open(a.output, "w") as f:
             f.write(text)
