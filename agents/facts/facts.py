@@ -297,6 +297,112 @@ def graduate_candidates(conn, min_uses=2):
                         " ORDER BY uses DESC, name", (min_uses,)).fetchall()
 
 
+CONFIDENCES = ("low", "medium", "high")
+DIGEST_MAX = 25
+TRIAGE_MAX = 8
+
+
+def _one_line(text, n=80):
+    t = " ".join((text or "").split())
+    return t if len(t) <= n else t[:n - 3] + "..."
+
+
+def lint_facts(conn, task_id=None):
+    """DB-internal consistency checks; returns a list of problem strings ([] when clean)."""
+    sql, params = "SELECT * FROM facts", []
+    if task_id is not None:
+        sql += " WHERE task_id=?"
+        params.append(task_id)
+    problems = []
+    for r in conn.execute(sql + " ORDER BY id", params).fetchall():
+        tag = "#%d (%s)" % (r["id"], r["subject"])
+        ev = r["evidence"]
+        if r["kind"] in ("finding", "symbol") and not (ev or "").strip():
+            problems.append("%s: %s has empty evidence" % (tag, r["kind"]))
+        if ev:
+            try:
+                parsed = json.loads(ev)
+            except ValueError:
+                problems.append("%s: evidence is not valid JSON" % tag)
+            else:
+                if not isinstance(parsed, dict) or "command" not in parsed:
+                    problems.append("%s: evidence lacks 'command' key" % tag)
+        if r["kind"] not in FACT_KINDS:
+            problems.append("%s: kind %r out of range" % (tag, r["kind"]))
+        if r["confidence"] is not None and r["confidence"] not in CONFIDENCES:
+            problems.append("%s: confidence %r out of range" % (tag, r["confidence"]))
+        for col in ("relates_to", "supersedes"):
+            ref = r[col]
+            if ref is not None and conn.execute("SELECT 1 FROM facts WHERE id=?",
+                                                (ref,)).fetchone() is None:
+                problems.append("%s: %s points to missing fact #%s" % (tag, col, ref))
+        # runner extends: file-bounds check
+    return problems
+
+
+def digest(conn, task_id):
+    """Capped one-screen summary of a task's facts, newest first."""
+    rows = conn.execute("SELECT * FROM facts WHERE task_id=? ORDER BY id DESC",
+                        (task_id,)).fetchall()
+    lines = ["Digest for %s: %d facts" % (task_id, len(rows))]
+    for r in rows[:DIGEST_MAX]:
+        lines.append("%s \u00b7 %s \u00b7 %s \u00b7 %s" % (
+            r["subject"], r["kind"], fact_status(conn, r["id"]), _one_line(r["body"])))
+    if len(rows) > DIGEST_MAX:
+        lines.append("... %d more (facts search --task %s --all)" % (len(rows) - DIGEST_MAX,
+                                                                   task_id))
+    return "\n".join(lines)
+
+
+def triage(conn, lead_limit=10):
+    """Four short sections: open questions, proposed leads, facts needing checks, spend today."""
+    lines = ["== Open questions =="]
+    qs = conn.execute(
+        "SELECT * FROM facts q WHERE q.kind='question' AND NOT EXISTS ("
+        " SELECT 1 FROM facts a WHERE a.kind='answer' AND a.relates_to=q.id)"
+        " ORDER BY q.id DESC").fetchall()
+    lines += ["#%d %s: %s" % (r["id"], r["subject"], _one_line(r["body"])) for r in qs[:TRIAGE_MAX]]
+    if len(qs) > TRIAGE_MAX:
+        lines.append("... %d more" % (len(qs) - TRIAGE_MAX))
+    if not qs:
+        lines.append("(none)")
+    lines.append("== Proposed leads ==")
+    leads = open_leads(conn, lead_limit)
+    lines += ["#%d [p%s] %s" % (r["id"], r["priority"], r["title"]) for r in leads] or ["(none)"]
+    lines.append("== Facts needing checks ==")
+    cand = conn.execute(
+        "SELECT f.*, (SELECT COUNT(*) FROM facts d WHERE d.relates_to=f.id AND d.id<>f.id)"
+        " AS indeg FROM facts f WHERE f.kind IN ('finding','symbol')"
+        " ORDER BY indeg DESC, f.id DESC").fetchall()
+    cand = [r for r in cand if fact_status(conn, r["id"]) == "unreviewed"]
+    lines += ["#%d [%s] %s (in-degree %d)" % (r["id"], r["kind"], r["subject"], r["indeg"])
+              for r in cand[:TRIAGE_MAX]]
+    if len(cand) > TRIAGE_MAX:
+        lines.append("... %d more" % (len(cand) - TRIAGE_MAX))
+    if not cand:
+        lines.append("(none)")
+    lines.append("== Spend today ==")
+    lines.append("%.2f" % spend_today(conn))
+    return "\n".join(lines)
+
+
+def export_clean(conn, task_id=None):
+    """Confirmed, non-local_only facts; ONLY subject, body, fw_version, review_note."""
+    sql, params = "SELECT * FROM facts WHERE local_only=0", []
+    if task_id is not None:
+        sql += " AND task_id=?"
+        params.append(task_id)
+    out = []
+    for r in conn.execute(sql + " ORDER BY id", params).fetchall():
+        if r["local_only"] or fact_status(conn, r["id"]) != "confirmed":
+            continue
+        rv = conn.execute("SELECT note FROM reviews WHERE fact_id=? AND verdict='confirmed'"
+                          " ORDER BY at DESC, id DESC LIMIT 1", (r["id"],)).fetchone()
+        out.append({"subject": r["subject"], "body": r["body"], "fw_version": r["fw_version"],
+                    "review_note": rv["note"] if rv else None})
+    return out
+
+
 def _line(r):
     return "#%d [%s/%s] %s: %s" % (r["id"], r["kind"], r["status"], r["subject"],
                                    " ".join((r["snippet"] if "snippet" in r.keys()
@@ -410,6 +516,15 @@ def build_parser():
     oc = osub.add_parser("candidates", help="scratch tools worth graduating")
     oc.add_argument("--min-uses", type=int, default=2)
     oc.add_argument("--json", action="store_true")
+    li = sub.add_parser("lint", help="DB-internal consistency checks; exit 1 if any")
+    li.add_argument("--task")
+    di = sub.add_parser("digest", help="one-screen summary of a task's facts")
+    di.add_argument("--task", required=True)
+    sub.add_parser("triage", help="open questions, leads, unchecked facts, spend")
+    ex = sub.add_parser("export", help="export confirmed facts")
+    ex.add_argument("--clean", action="store_true", help="required: confirmed, non-local-only")
+    ex.add_argument("--task")
+    ex.add_argument("--json", action="store_true")
     return p
 
 
@@ -528,6 +643,30 @@ def main(argv):
             for r in rows:
                 print("%s [%s/uses=%s] %s: %s" % (r["name"], r["status"], r["uses"],
                                                   r["path"], r["usage"]))
+        return 0
+    if args.cmd == "lint":
+        problems = lint_facts(conn, args.task)
+        for m in problems:
+            print(m)
+        return 1 if problems else 0
+    if args.cmd == "digest":
+        print(digest(conn, args.task))
+        return 0
+    if args.cmd == "triage":
+        print(triage(conn))
+        return 0
+    if args.cmd == "export":
+        if not args.clean:
+            print("error: export requires --clean", file=sys.stderr)
+            return 1
+        rows = export_clean(conn, args.task)
+        if args.json:
+            print(json.dumps(rows))
+        else:
+            for r in rows:
+                print("%s [fw %s]: %s%s" % (r["subject"], r["fw_version"] or "-", r["body"],
+                                           " (review: %s)" % r["review_note"]
+                                           if r["review_note"] else ""))
         return 0
     return 2
 
