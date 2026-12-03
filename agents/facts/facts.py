@@ -46,6 +46,49 @@ def add_task(conn, title, why, kind="explore", role=None, provider=None, model=N
     return tid
 
 
+FACT_KINDS = ("finding", "symbol", "hypothesis", "refutation", "dead-end", "note",
+              "question", "answer", "summary", "handoff")
+
+
+def add_fact(conn, subject, body, task_id, author_role, author_provider=None, author_model=None,
+             kind="finding", evidence=None, confidence="medium", fw_version=None,
+             local_only=False, tags=None, relates_to=None, supersedes=None):
+    """Insert a fact linked to an existing task; returns the new fact id."""
+    if kind not in FACT_KINDS:
+        raise ValueError("invalid kind %r (allowed: %s)" % (kind, ", ".join(FACT_KINDS)))
+    if conn.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone() is None:
+        raise ValueError("unknown task %r" % (task_id,))
+    cur = conn.execute(
+        "INSERT INTO facts (subject, kind, body, evidence, confidence, fw_version, local_only,"
+        " tags, task_id, author_role, author_provider, author_model, created_at, relates_to,"
+        " supersedes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (subject, kind, body, evidence, confidence, fw_version, 1 if local_only else 0, tags,
+         task_id, author_role, author_provider, author_model, now_iso(), relates_to, supersedes),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def _like_escape(s):
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def similar_facts(conn, subject, body, limit=3):
+    """Facts whose subject or body contains the given subject/body (substring), newest first."""
+    pats = [p for p in (subject, body) if p]
+    if not pats:
+        return []
+    clauses, params = [], []
+    for p in pats:
+        like = "%" + _like_escape(p) + "%"
+        clauses.append("subject LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\'")
+        params += [like, like]
+    params.append(limit)
+    return conn.execute(
+        "SELECT * FROM facts WHERE " + " OR ".join("(%s)" % c for c in clauses) +
+        " ORDER BY id DESC LIMIT ?", params).fetchall()
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="facts", description="Facts store CLI.")
     p.add_argument("--db", required=True, help="SQLite database path (always explicit)")
@@ -63,6 +106,25 @@ def build_parser():
     ta.add_argument("--territory")
     ta.add_argument("--budget")
     ta.add_argument("--by", dest="created_by")
+
+    fact = sub.add_parser("fact", help="fact operations")
+    fsub = fact.add_subparsers(dest="sub", required=True)
+    fa = fsub.add_parser("add", help="add a fact; prints its id")
+    fa.add_argument("--task", required=True)
+    fa.add_argument("--subject", required=True)
+    fa.add_argument("--body", required=True)
+    fa.add_argument("--role", required=True, help="author role")
+    fa.add_argument("--provider")
+    fa.add_argument("--model")
+    fa.add_argument("--kind", default="finding")
+    fa.add_argument("--evidence", help="JSON string, stored verbatim")
+    fa.add_argument("--confidence", default="medium")
+    fa.add_argument("--fw")
+    fa.add_argument("--tags")
+    fa.add_argument("--local-only", action="store_true")
+    fa.add_argument("--relates-to", type=int)
+    fa.add_argument("--supersedes", type=int)
+    fa.add_argument("--new", action="store_true", help="skip the similar-facts check")
     return p
 
 
@@ -74,6 +136,25 @@ def main(argv):
         print(add_task(conn, args.title, args.why, kind=args.kind, role=args.role,
                        provider=args.provider, model=args.model, territory=args.territory,
                        budget=args.budget, created_by=args.created_by))
+        return 0
+    if args.cmd == "fact" and args.sub == "add":
+        if not args.new and args.relates_to is None:
+            rows = similar_facts(conn, args.subject, args.body)
+            if rows:
+                print("similar facts exist; pass --relates-to <id> or --new:", file=sys.stderr)
+                for r in rows:
+                    print("  #%d [%s] %s: %s" % (r["id"], r["kind"], r["subject"], r["body"]))
+                return 1
+        try:
+            fid = add_fact(conn, args.subject, args.body, args.task, args.role,
+                           author_provider=args.provider, author_model=args.model,
+                           kind=args.kind, evidence=args.evidence, confidence=args.confidence,
+                           fw_version=args.fw, local_only=args.local_only, tags=args.tags,
+                           relates_to=args.relates_to, supersedes=args.supersedes)
+        except ValueError as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 1
+        print(fid)
         return 0
     return 2
 
