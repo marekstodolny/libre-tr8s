@@ -66,6 +66,20 @@ class OpencodeConfigTest(unittest.TestCase):
         self.assertEqual(main(["render", "--config", p, "--model", "deepseek/deepseek-flash", "-o", out]), 0)
         self.assertIn("rea", json.loads(Path(out).read_text())["mcp"]["servers"])
 
+    def test_load_rea_empty_command_raises(self):
+        with self.assertRaises(ValueError):
+            load_rea(self.cfg("[rea]\ncommand = []\n"))
+
+    def test_rendered_uses_only_environment_and_disabled_keys(self):
+        p = self.cfg('[rea]\ncommand = ["r"]\n')
+        out = str(Path(self.tmp.name) / "o.json")
+        main(["render", "--config", p, "-o", out])
+        s = json.loads(Path(out).read_text())["mcp"]["servers"]["rea"]
+        self.assertNotIn("env", s)
+        self.assertNotIn("enabled", s)
+        self.assertIn("environment", s)
+        self.assertIn("disabled", s)
+
     def test_main_fails_on_missing_rea(self):
         self.assertEqual(main(["render", "--config", self.cfg("[pipeline]\n")]), 1)
 

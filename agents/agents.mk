@@ -96,8 +96,10 @@ def walk(o):
         for v in o:
             walk(v)
     elif isinstance(o, str):
-        if o.startswith("sk-") or keyshape.fullmatch(o):
-            errs.append("string value looks like an embedded secret")
+        if re.search(r"\bsk-[A-Za-z0-9_-]{16,}", o):
+            errs.append("string value contains an sk- token")
+        elif keyshape.fullmatch(o):
+            errs.append("string value looks like an embedded secret (any path-free 32+ char token, incl. a long hyphenated flag or package name, trips this by design)")
 walk(d)
 if errs:
     sys.exit("worker-config-check FAILED:\n  " + "\n  ".join(errs))
