@@ -6,8 +6,8 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 if ! command -v sandbox-exec >/dev/null 2>&1; then
-    echo "BLOCKTEST: SKIP (sandbox-exec unavailable)"
-    exit 0
+    echo "BLOCKTEST: SKIP (NOT PROVEN — sandbox-exec unavailable)"
+    exit 2
 fi
 
 # sandbox-exec matches resolved paths: /var/... must be given as /private/var/...
