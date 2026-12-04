@@ -143,7 +143,16 @@ These are genuinely unresolved and were not forced to a conclusion.
   (see the boot-time integrity item below) treats a region mapped at `0x10000000` as a store up to
   **64 MiB**, scanning it in 1 MiB steps — concrete evidence for an external window of that size and
   a plausible home for the wave/DSP payload (inferred).
-  *What would settle it:* a hardware flash dump.
+  A later pass tested a sibling product's published DSP layout against our image and found it does
+  **not** transfer: the sibling-family program aperture `0x41480000` is absent from our image, and
+  the sibling's VLIW instruction markers do not appear in either update member (`App1_Main` or the
+  plaintext init-param), by a direct byte search. What our image *does* carry is the DSP **driver**
+  side — a module with a six-cores-plus-master name table and a 55-record `{length, destination}`
+  program-load array (near `0x6017c39c`) — so the ARM app knows how to *upload* programs it does not
+  itself contain. This reinforces external storage (observed; the marker search is a naive one and
+  does not by itself prove the bytes are absent in some other encoding).
+  *What would settle it:* decode the 55-record load array to see where it sources its programs
+  (an external window versus a factory partition), then a hardware flash dump of that region.
   See [architecture.md](../concepts/architecture.md), [scope-and-ceiling.md](../concepts/scope-and-ceiling.md).
 
 - **Boot-time integrity check — image-level value located; who enforces it is still open.**
