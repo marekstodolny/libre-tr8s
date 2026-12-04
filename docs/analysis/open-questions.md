@@ -155,16 +155,21 @@ These are genuinely unresolved and were not forced to a conclusion.
   (an external window versus a factory partition), then a hardware flash dump of that region.
   See [architecture.md](../concepts/architecture.md), [scope-and-ceiling.md](../concepts/scope-and-ceiling.md).
 
-  **Update (four-image cross-product).** Evidence has since appeared on the *other* side. The reset
-  path on both the TR-8S and TR-6S images stages a ~1.2 MiB blob from inside the image (near
-  `0x60116400`) into SDRAM at `0x60C00000`, and the two products' blobs are near-identical (only a
-  few hundred bytes differ). A string `"DSP%c VerifyProg()"` names a verify path over the
-  `0x10000000` region (DSP program memory). So part of the DSP program may ship *inside* the image
-  after all — contradicting the "not in this image" reading above. The MC-101/MC-707 images do **not**
-  stage this way (a DMA engine, with separate `C1A`/`C1C` container members), so the arrangement is
-  product-dependent. The question is now **genuinely unresolved**, with evidence on both sides; the
-  decisive next step is still to decode that 55-record load array and see whether it sources the
-  staged in-image blob or the external window.
+  **Update (four-image cross-product, re-derived and blind-verified).** The picture is now sharper.
+  On both the TR-8S and TR-6S images the reset path stages a ~1.2 MiB blob from *inside* the image
+  (source `0x60116400`) into SDRAM at `0x60C00000` — and the **only** writer of that region is this
+  single boot copy; there is no path from the external window into it. [observed; blind-verified]
+  The staged blob disassembles as a **coherent ARM Thumb-2 module** — the DSP-*platform* driver (it
+  carries an embedded C++ source path, `…/dsp_platform/…/dsp_tr8s_IfxFdrv.cpp`), with the **DSP
+  microcode carried inside it as data payloads** (the load array whose destinations sit within the
+  staged region). So the DSP program does, in part, ship *inside* the image — as data within an ARM
+  module — which **refines** the "not in this image" reading above rather than simply confirming it.
+  Separately, an **external `0x10000000` region** (first 1 MiB, CRC-checked at boot) holds *different*
+  bytes and is the more likely home of the DSP's runtime program memory. The MC-101/MC-707 images
+  stage differently (a DMA engine; separate `C1A`/`C1C` container members), so the arrangement is
+  product-dependent. What remains genuinely open — and needs one live dump to settle — is which bytes
+  are the DSP's *operational* program: the in-image payloads, the external `0x10000000` region, or
+  both in sequence.
 
 - **Boot-time integrity check — image-level value located; who enforces it is still open.**
   The image-level integrity value is now identified: a **CRC-32 of the whole decrypted application
