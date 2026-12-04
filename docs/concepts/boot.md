@@ -1,6 +1,6 @@
 ---
 title: How the image boots
-summary: Start-up scatter-loads code and zero-inits BSS from one descriptor table; there is no hidden firmware above the image's end.
+summary: Start-up copies code and zero-inits BSS at power-on via the reset stub's own boot-copy list; a linked compiler scatter table is present but never executed, and there is no hidden firmware above the image's end.
 status: draft
 sources: [tr8s-team-update/tasks/done/T02-where-ram-banks-come-from.md, tr8s-team-update/docs/image-map.md, tr8s-team-update/docs/rules.md, tr8s/analysis/code_layer.md, tr8s/analysis/boot_hang.md]
 parent: Concepts
@@ -9,32 +9,38 @@ nav_order: 3
 
 # How the image boots
 
-Start-up on the ARM application processor is an ordinary C-runtime bringup driven by a
-single table. Nothing exotic happens, and — importantly — **there is no hidden firmware
-above the end of the image**. This note states the correct model and corrects an earlier
-wrong premise.
+Start-up on the ARM application processor is an ordinary C-runtime bringup, driven by the
+reset stub's own inline boot-copy list. Nothing exotic happens, and — importantly — **there
+is no hidden firmware above the end of the image**. This note states the correct model and
+corrects two earlier wrong premises: the hidden-firmware assumption, and an attribution of
+the boot copy to the compiler's scatter table (which is linked in but never runs).
 
-## The scatter-load table
+## The boot copy
 
-Just before the kernel starts, a small bootstrap loop walks a table of `{source,
-destination, size, handler}` descriptors. For each entry it dispatches to one of a few
-handlers:
+At power-on the reset stub runs its own inline list of memory transfers — it is **not**
+driven by the compiler's scatter table. Each entry is a destination, a length and (for a
+copy) a source, handed to a small hardware copy engine. Two kinds of transfer appear:
 
-- **plain copy** — move a range of bytes verbatim from its stored location to its run-time
-  location;
-- **zero-fill** — set a range to zero (this is how BSS is initialised);
-- **decompress** — expand a compressed byte stream into a wider output (used for the main
-  in-SDRAM region, recognisable by its input/output stride mismatch).
+- **plain copy** — move a range of bytes verbatim from its stored location in the image to
+  its run-time location;
+- **zero-fill** — set a range to zero (this is how BSS is initialised).
 
-From this one table you can read off the entire early layout: what code gets relocated,
-what data is copied, and what starts out zeroed.
+From this list you can read off the entire early layout: what code gets relocated, what data
+is copied, and what starts out zeroed.
 
-## What the table does here
+A standard compiler scatter-load table (`{source, destination, size, handler}` records, with
+copy and zero-fill handlers) is **also** linked into the image, but the loop that would walk
+it has no caller, so it never executes — the stub's hand-written list overrides it. The
+table's records describe almost the same layout, which makes it a useful cross-check on the
+map, but it is not the live path. (Both facts were re-derived from our image by two
+independent disassemblers; a run-time-computed jump into the dead loop cannot be ruled out by
+static analysis alone.)
 
-- It copies three contiguous ranges from the tail of the image down to tightly-coupled
+## What the boot copy does here
+
+- It copies the fast-memory module from the tail of the image down to tightly-coupled
   memory at `0x01000000` — the kernel/runtime module (see [memory map](memory-map.md)).
-- It copies a small initialised-data region to SRAM at `0x20000000` and touches a few
-  device/debug register windows.
+- It copies a small initialised-data region to SRAM at `0x20000000`.
 - It **zero-fills a large SDRAM span** above the image. That span contains the data banks
   (patterns, kits, tones, PCM samples) and the section tables. They come up **empty** and
   are filled later at runtime from stored records — not unpacked from the image.
@@ -53,7 +59,7 @@ dead end. The evidence:
 1. The image file ends exactly at its stated size; there are no bytes at or above that
    offset to read. A range above the end is not "unreadable firmware", it is memory that
    does not exist in the image.
-2. The scatter-load table explicitly **zero-fills** the span that contains the data banks
+2. The boot copy explicitly **zero-fills** the span that contains the data banks
    and section tables. They are BSS, initialised to zero at boot.
 3. The banks sit directly inside that zeroed span and are populated at runtime from the
    device's stored data, not from any in-image source.
@@ -65,9 +71,9 @@ find its copy descriptor before concluding it is unavailable.
 
 ## What we observed vs. what we infer
 
-- **Observed.** The scatter-load table and its copy/zero/decompress handlers; the
-  relocation to fast memory; the large zero-fill covering the banks; the banks being empty
-  at boot.
+- **Observed.** The reset stub's inline boot-copy list and its copy and zero-fill handlers
+  (and the linked but unexecuted compiler scatter table); the relocation to fast memory; the
+  large zero-fill covering the banks; the banks being empty at boot.
 - **Inferred.** That the address space above the image is working memory rather than
   firmware (from the file ending at its size and the zero-fill covering that span).
 
