@@ -11,6 +11,9 @@ NO_TRACK    := DO_NOT_TRACK=1 T3CODE_TELEMETRY_ENABLED=false OTEL_SDK_DISABLED=t
 # queue workflows as env. facts.py stays policy-free: it reads neither roles.toml nor
 # these; the cap reaches `facts lead claim --daily-cap`. Both owner-overridable.
 AGENTS_DAILY_CAP ?= $(shell python3 -I -c 'import tomllib; print(tomllib.load(open("agents/roles.toml","rb"))["defaults"]["daily_spend_cap_usd"])' 2>/dev/null || echo 10)
+# Hard pre-flight floor (USD): dispatch claims nothing while the live DeepSeek balance is
+# below this. Checked by agents/bin/check-balance; the queue reads AGENTS_MIN_BALANCE.
+AGENTS_MIN_BALANCE ?= $(shell python3 -I -c 'import tomllib; print(tomllib.load(open("agents/roles.toml","rb"))["defaults"]["min_balance_usd"])' 2>/dev/null || echo 1.0)
 DISPATCH_BATCH   ?= 3
 # Default message count for `agents-thread` (show a thread's latest N messages).
 MESSAGES         ?= 5
@@ -18,7 +21,7 @@ MESSAGES         ?= 5
 # (agents-setup symlinks queue.ts there). T3_PROJECT (the repo's T3 project id, written
 # by agents-setup to $(T3_HOME)/project-id) is read by the queue so the explorer's agent
 # step has a project to cut its worktree from.
-T3          := $(NO_TRACK) T3CODE_HOME=$(T3_HOME) FACTS_DB=$(AGENTS_HOME)/facts.db AGENTS_DAILY_CAP=$(AGENTS_DAILY_CAP) DISPATCH_BATCH=$(DISPATCH_BATCH) T3_PROJECT=$$(cat $(T3_HOME)/project-id 2>/dev/null) t3
+T3          := $(NO_TRACK) T3CODE_HOME=$(T3_HOME) FACTS_DB=$(AGENTS_HOME)/facts.db AGENTS_DAILY_CAP=$(AGENTS_DAILY_CAP) AGENTS_MIN_BALANCE=$(AGENTS_MIN_BALANCE) DISPATCH_BATCH=$(DISPATCH_BATCH) T3_PROJECT=$$(cat $(T3_HOME)/project-id 2>/dev/null) t3
 WORKER_MODEL ?= deepseek/deepseek-flash
 WRAPPER     := $(CURDIR)/agents/sandbox/opencode-worker
 FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db

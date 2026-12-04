@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""check-balance -- read the DeepSeek account balance and gate the pipeline on it.
+
+The dispatch workflow runs this before claiming new leads: if the account is below a
+floor, it claims nothing, so an unattended run cannot drain a nearly-empty balance (the
+owner tops up on demand). Standalone, stdlib-only, no firmware knowledge -- infrastructure.
+
+The API key is read from the top-level `api_key` of the DeepSeek config (default
+~/.deepseek/config.toml, override with --config or $DEEPSEEK_CONFIG), the same source the
+sandbox worker uses. The key is sent only to api.deepseek.com and is never printed.
+
+Exit codes: 0 = balance >= floor (ok to spend); 3 = below floor (hold); 1 = could not
+determine (missing key, network/parse error) -- the caller treats this as "do not spend".
+On 0 and 3 the USD balance is printed to stdout; on 1 nothing is printed.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.request
+
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_LOW = 3
+
+BALANCE_URL = "https://api.deepseek.com/user/balance"
+DEFAULT_CONFIG = "~/.deepseek/config.toml"
+DEFAULT_MIN = 1.0
+
+# Top-level `api_key = "..."` appearing before the first [table] header.
+_KEY_RE = re.compile(r"""^\s*api_key\s*=\s*["']?([^"'#\s]+)""")
+
+
+def extract_api_key(text):
+    """Return the top-level api_key value, or '' if none before the first [table]."""
+    for line in text.splitlines():
+        if re.match(r"^\s*\[", line):
+            break
+        m = _KEY_RE.match(line)
+        if m:
+            return m.group(1).strip()
+    return ""
+
+
+def parse_balance_usd(obj):
+    """USD total_balance from a /user/balance payload, as a float.
+
+    is_available False (a dry or expired account) reads as 0.0 so the gate holds even if a
+    stale total_balance is still reported. A missing USD entry reads as 0.0.
+    """
+    if obj.get("is_available") is False:
+        return 0.0
+    infos = obj.get("balance_infos") or []
+    usd = next((b for b in infos if b.get("currency") == "USD"), None)
+    if usd is None:
+        return 0.0
+    try:
+        return float(usd.get("total_balance"))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def decide(balance, floor):
+    """EXIT_OK when balance meets the floor, else EXIT_LOW."""
+    return EXIT_OK if balance >= floor else EXIT_LOW
+
+
+def fetch_balance(api_key, timeout=20):
+    req = urllib.request.Request(
+        BALANCE_URL, headers={"Authorization": "Bearer " + api_key,
+                              "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def read_config_text(path):
+    try:
+        with open(os.path.expanduser(path), "r") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Gate the pipeline on DeepSeek balance.")
+    ap.add_argument("--min", type=float,
+                    default=float(os.environ.get("AGENTS_MIN_BALANCE", DEFAULT_MIN)),
+                    help="floor in USD; exit 3 if the balance is below it")
+    ap.add_argument("--config", default=os.environ.get("DEEPSEEK_CONFIG", DEFAULT_CONFIG),
+                    help="DeepSeek config holding the top-level api_key")
+    ap.add_argument("--quiet", action="store_true", help="do not print the balance")
+    args = ap.parse_args(argv)
+
+    key = extract_api_key(read_config_text(args.config))
+    if not key:
+        print("check-balance: no DeepSeek api_key in %s" % args.config, file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        balance = parse_balance_usd(fetch_balance(key))
+    except Exception as e:  # network, HTTP, JSON -- all "cannot determine"
+        print("check-balance: could not read balance: %s" % e, file=sys.stderr)
+        return EXIT_ERROR
+
+    if not args.quiet:
+        print("%.2f" % balance)
+    code = decide(balance, args.min)
+    if code == EXIT_LOW:
+        print("check-balance: balance %.2f below floor %.2f -- holding"
+              % (balance, args.min), file=sys.stderr)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
