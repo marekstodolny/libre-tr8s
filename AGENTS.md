@@ -73,12 +73,14 @@ When you pin what an address is, record it so the next worker does not re-derive
 
 ## Tool etiquette
 
-- Search the registry first: `facts tool find <query>`; `facts tool candidates` lists tools worth
-  promoting. Record each reuse with `facts tool use <name>`.
+- **Reuse before you build.** Check, in order: the committed generic toolbox in `src/analysis/`
+  (`thumb-disasm`, `disasm-xref`, `word-table` — see `src/analysis/README.md`) and the committed
+  parsers under `src/`; then the scratch registry — `facts tool find <query>` and
+  `facts tool candidates`. Record each reuse with `facts tool use <name>`. A near-duplicate of a
+  tool that already exists wastes budget: extend or reuse the one that is there.
 - New scratch tools live in `local/agents/tools/<name>/`. Register one with `facts tool add`
   (`--name`, `--path`, `--usage`, and `--test`, a command that checks it against a known output). `--test` is optional in
   the CLI but pipeline policy: a tool with no test against known output is not registered.
-- Reuse the committed parsers under `src/` before writing your own.
 
 ## Reply contract
 

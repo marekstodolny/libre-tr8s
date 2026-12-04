@@ -124,6 +124,11 @@ const buildBrief = (lead: any, taskId: string): string =>
     lead.why_interesting ? `Why it is interesting: ${lead.why_interesting}` : "",
     lead.cheapest_next_test ? `Cheapest next test: ${lead.cheapest_next_test}` : "",
     "",
+    "Before deriving an address, resolve it first: `facts symbol resolve` and `facts search`",
+    "-- another task may already have pinned it. Before building a tool, reuse the committed",
+    "toolbox in src/analysis/ (thumb-disasm, disasm-xref, word-table) or `facts tool find`;",
+    "do not rebuild a tool that already exists.",
+    "",
     "Follow AGENTS.md and your role brief. Record every finding, dead end, lead and tool",
     `with the facts CLI under this task id (facts ... --task ${taskId}). When done, print`,
     "your final reply as a single JSON object matching agents/schemas/reply.schema.json.",
@@ -178,10 +183,24 @@ const ingestArgs = (taskId: string): string[] =>
 // step metadata records the same `threadId`). Earlier code passed `out.thread` — the object —
 // straight to the CLI, which stringified it to "[object Object]" in the facts store; normalize
 // to the id string here, tolerating a plain string or an object carrying `id`.
-const threadIdOf = (out: any): string =>
-  typeof out?.thread === "string"
-    ? out.thread
-    : (out?.threadId ?? out?.thread?.id ?? "");
+const threadIdOf = (out: any): string => {
+  const t = out?.thread;
+  if (typeof t === "string" && t) return t;
+  // T3 has moved the id between fields across versions; take the first string one we find.
+  for (const cand of [out?.threadId, t?.threadId, t?.id, out?.thread_id]) {
+    if (typeof cand === "string" && cand) return cand;
+  }
+  // Last resort: the id is shaped `workflow:<hex>` (as `thread list` prints it). Pull the
+  // first such string from anywhere in the return, so a renamed field still records an id
+  // instead of the empty string or a stringified "[object Object]".
+  try {
+    const m = JSON.stringify(out).match(/workflow:[0-9a-f]{16,}/);
+    if (m) return m[0];
+  } catch {
+    // out not serialisable -- fall through to empty
+  }
+  return "";
+};
 
 export const exploreLead = workflow(
   "explore-lead",
