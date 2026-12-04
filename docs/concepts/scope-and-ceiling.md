@@ -44,11 +44,14 @@ path.
 
 Two consequences follow:
 
-1. The DSP's voice microcode is **not part of the ARM update image**. Its program payloads
-   appear to live in a flash region beyond the update payload (or in a separate address
-   space), so no update file supplies them. Reading them would require a hardware flash
-   dump, and even then, replacing them is a different and much harder proposition than
-   editing the ARM firmware.
+1. The DSP's voice microcode is **not something you can read or alter out of the ARM
+   update image**. Part of the picture has since sharpened: an ARM-side DSP-*driver*
+   module, staged to SDRAM at boot, does carry DSP program **data payloads** inside the
+   update image (a separate external region holds other bytes), so some DSP program data
+   ships in the file after all. But those payloads are opaque to the ARM tooling — data,
+   not ARM code — and replacing them is a different and much harder proposition than
+   editing the ARM firmware. Settling which bytes the DSP actually *runs* still needs a
+   live hardware read.
 2. You therefore **cannot replace the drum-synthesis algorithm** by modifying the update
    image. You can change how it is driven, not what it fundamentally is.
 
@@ -71,13 +74,15 @@ It does not move the ceiling.
   no ARM-side sample loop or per-sample gain exists in the playback path; parameter code on
   the ARM reads INST/KIT parameters for storage and display rather than applying them
   per-sample.
-- **Inferred.** That the DSP program payloads live outside the update file (from the
-  symbol-pool addresses pointing past the payload and into a separate space); that the
-  sub-CPU is a panel controller and not sound-relevant.
+- **Inferred.** That the DSP program is split — some program **data payloads** ride inside
+  the update file (carried by the ARM DSP-driver module staged at boot) while a separate
+  external region holds other bytes; that the sub-CPU is a panel controller and not
+  sound-relevant.
 
 ## Open unknowns
 
 - The exact DSP voice-descriptor layout and the full mailbox register map are only
   partially recovered.
-- Whether any DSP program bytes are compressed inside the ARM app (rather than wholly
-  external) is unresolved; current evidence favours external storage.
+- Which bytes are the DSP's *operational* program is still open: an ARM-side DSP-driver
+  module in the update carries program data payloads, and a separate external region holds
+  different bytes. A live hardware read would settle which the DSP actually runs.

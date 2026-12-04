@@ -48,9 +48,10 @@ service completion interrupts. The DSP then does the synthesis on its own.
   which voice plays with which parameters*. Fully visible in the update image.
 - **Sub-CPU** — panel input scanning and housekeeping. Visible as a blob inside the
   update, but peripheral to sound.
-- **BMC DSP** — the drum-synthesis engine itself. **Not** present in the ARM update
-  image; its voice microcode is uploaded from a separate region (see below) and runs
-  off-image.
+- **BMC DSP** — the drum-synthesis engine itself. It runs off the ARM core, but it is
+  **not** wholly absent from the update image: an ARM-side DSP-driver module staged at
+  boot carries DSP program **data payloads** in-image, alongside a separate external
+  region. Which bytes are the DSP's operational program is an open question (see below).
 
 ## Why this matters
 
@@ -68,9 +69,10 @@ voice is triggered, but you cannot replace the sound-generation algorithm itself
   addresses that pool by pointer, and the associated payload addresses point into a
   flash window *past* the end of the update payload or into a separate address space.
 - **Inferred.** The sub-CPU is a panel/UI controller (from its peripheral set and its
-  stability across sound-engine releases). The DSP program payloads most likely live
-  outside the update file entirely; reading them would require a hardware flash dump,
-  not just an update image.
+  stability across sound-engine releases). On where the DSP program lives the picture has
+  since sharpened (see the open unknown below): a substantial ARM-side DSP-*driver* module is
+  staged in SDRAM at boot and carries program **data payloads** inside the update image, while
+  a separate external region holds different bytes.
 
 ## Board hardware (unverified owner observation)
 
@@ -96,6 +98,10 @@ is the practical route for owners. No flash dump exists in this project today.
 
 - The exact serial framing on the ARM↔DSP mailbox and the DSP voice-descriptor memory
   layout are only partially recovered.
-- Whether any DSP program bytes are compressed *inside* the ARM app, versus living
-  wholly in an external flash window, is not settled. Current evidence favours
-  external storage.
+- Whether the DSP program lives *inside* the ARM app or in external flash is now
+  partly answered, and the answer is "some of each". The reset path stages a ~1.2 MiB
+  ARM module to SDRAM that disassembles as a coherent image — a **DSP-platform driver**
+  (it carries a C++ source path naming it) — with DSP program **data payloads** embedded
+  in it. Separately, an external flash window (CRC-checked at boot) holds *different*
+  bytes. Which of these is the DSP's *operational* program still needs a live hardware
+  read to settle. See the [open questions](../analysis/open-questions.md).
