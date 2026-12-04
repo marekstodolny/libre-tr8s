@@ -685,9 +685,13 @@ def _validate_reply(reply):
     for k in REPLY_REQUIRED:
         if k not in reply:
             raise ValueError("reply missing required key %r" % k)
+    # Required keys per section mirror reply.schema.json. A tool needs only name+path there;
+    # usage/test_cmd are optional (an incidental tool -- rizin, objdump -- carries no registered
+    # test). Over-requiring them here rejected the whole reply and lost every fact and lead with
+    # it, so keep this list in step with the schema.
     for sect, req in (("facts", ("subject", "kind", "body")), ("leads", ("title",)),
                       ("dead_ends", ("subject", "body")),
-                      ("tools", ("name", "path", "usage", "test_cmd"))):
+                      ("tools", ("name", "path"))):
         if not isinstance(reply[sect], list):
             raise ValueError("reply %r must be a list" % sect)
         for i, item in enumerate(reply[sect]):
@@ -776,7 +780,7 @@ def ingest_reply(conn, task_id, reply, *, author_role, author_provider=None, aut
                      3 if prio is None else prio, it.get("parent_lead"), hops=1,
                      within_hops=within_hops, min_priority=min_priority, _commit=False)
         for it in reply["tools"]:
-            add_tool(conn, it["name"], it["path"], it["usage"], it["test_cmd"], task_id,
+            add_tool(conn, it["name"], it["path"], it.get("usage"), it.get("test_cmd"), task_id,
                      _commit=False)
         if cost is not None or tokens_in is not None or tokens_out is not None:
             update_task(conn, task_id, cost=cost, tokens_in=tokens_in, tokens_out=tokens_out,

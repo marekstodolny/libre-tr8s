@@ -109,8 +109,28 @@ class IngestTest(unittest.TestCase):
             facts.ingest_reply(self.conn, self.tid, {"summary": "s"}, author_role="explorer")
         self.assertEqual(self.count("facts"), 0)
 
+    def test_tool_without_usage_or_test_cmd_ingests(self):
+        # reply.schema.json requires only name+path on a tool; usage/test_cmd are optional
+        # (an incidental tool like rizin/objdump has no registered test). A tool that omits
+        # them must ingest, landing null columns -- not reject the whole reply and lose every
+        # fact and lead with it.
+        r = full_reply()
+        r["tools"] = [{"name": "rizin", "path": "/usr/bin/rizin"}]
+        out = facts.ingest_reply(self.conn, self.tid, r, author_role="explorer")
+        self.assertEqual(out["tools"], 1)
+        self.assertEqual(out["facts"], 1)  # the finding survived; not dropped with the reply
+        self.assertEqual(self.count("facts"), 2)  # 1 finding + 1 dead-end share the facts table
+        row = self.conn.execute(
+            "SELECT usage, test_cmd FROM tools WHERE name='rizin'").fetchone()
+        self.assertEqual((row[0], row[1]), (None, None))
+
+    def test_tool_fixture_matches_schema_required_keys(self):
+        with open(SCHEMA) as f:
+            treq = json.load(f)["properties"]["tools"]["items"]["required"]
+        self.assertEqual(set(treq), {"name", "path"})
+
     def test_late_bad_item_writes_nothing(self):
-        for mutate in (lambda r: r["tools"][0].pop("test_cmd"),
+        for mutate in (lambda r: r["tools"][0].pop("name"),
                        lambda r: r["leads"][0].pop("title"),
                        lambda r: r["facts"].append({"subject": "s", "kind": "bogus",
                                                     "body": "b"}),
