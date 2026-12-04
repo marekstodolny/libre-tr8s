@@ -22,7 +22,7 @@ VERBS=$(grep -o -E 'facts\.py --db "\$FACTS_DB" [a-z]+|`facts [a-z]+' AGENTS.md 
 [ -n "$VERBS" ] || fail "no facts verbs found in AGENTS.md"
 for v in $VERBS; do
   echo "$HELP" | grep -q -w -e "$v" || fail "unknown facts verb: $v"
-  case "$v" in task|fact|review|search|show|subject|lead|tool|lint|digest|triage|export) ;; *) fail "verb not allowed: $v";; esac
+  case "$v" in task|fact|review|search|show|subject|lead|tool|symbol|lint|digest|triage|export) ;; *) fail "verb not allowed: $v";; esac
 done
 for bad in 'facts add' 'facts leads' ; do
   grep -n -e "$bad" AGENTS.md agents/roles/*.md && fail "invented verb: $bad"
@@ -32,10 +32,10 @@ for sub in "task add" "fact add" "lead add" "lead claim" "lead close" "lead list
 done
 
 # Sub-verbs: every `facts <verb> <subverb>` must be a real sub-verb.
-for pair in $(grep -o -E 'facts (lead|tool|task|fact) [a-z]+' AGENTS.md agents/roles/*.md | sed -E 's/^[^:]*://; s/^facts //; s/ /:/' | sort -u); do
+for pair in $(grep -o -E 'facts (lead|tool|task|fact|symbol) [a-z]+' AGENTS.md agents/roles/*.md | sed -E 's/^[^:]*://; s/^facts //; s/ /:/' | sort -u); do
   v=${pair%%:*}; sv=${pair#*:}
   case "$v:$sv" in
-    lead:add|lead:claim|lead:close|lead:list|tool:add|tool:find|tool:use|tool:candidates|task:add|fact:add) ;;
+    lead:add|lead:claim|lead:close|lead:list|tool:add|tool:find|tool:use|tool:candidates|task:add|fact:add|symbol:observe|symbol:resolve|symbol:list) ;;
     *) fail "unknown sub-verb: facts $v $sv";;
   esac
   python3 -I agents/facts/facts.py --db x "$v" "$sv" -h >/dev/null 2>&1 || fail "CLI rejects: facts $v $sv"

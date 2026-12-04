@@ -54,6 +54,23 @@ All commands use the facts CLI with the database from the environment, never a l
   and `facts export` are for the owner and verifier.
 - Task rows (`facts task add`) are created by the runner; do not create them yourself.
 
+## Symbols (address → meaning)
+
+When you pin what an address is, record it so the next worker does not re-derive it:
+
+    python3 -I agents/facts/facts.py --db "$FACTS_DB" symbol observe \
+      --fw "<fw>" --addr 0x60000000 --name reset_entry --kind func \
+      --purpose "first executed code; sets up the core then branches to the reset handler" \
+      --role <your role>
+
+- The store is append-only and non-unique: your claim is one observation, never an overwrite. If
+  you disagree with an existing name, observe your own — disagreement is kept on purpose, and the
+  current answer is the consensus of all observations.
+- Before re-deriving an address, resolve it: `facts symbol resolve` gives the consensus name per
+  address (and flags a contested one); `facts symbol list` shows the raw claims.
+- `--kind` is one of func, mmio, data, veneer, string, const, other. Give the exact address and name
+  it from the register/map, not the rough area (see Disassembly discipline).
+
 ## Tool etiquette
 
 - Search the registry first: `facts tool find <query>`; `facts tool candidates` lists tools worth
