@@ -10,11 +10,30 @@ this file says how. Your budget comes from `agents/roles.toml` for your role.
 - Investigate inside your budget. Prefer the cheapest test that can falsify a hypothesis.
 - Evidence must **re-run**. Every claim carries: the command, the tool, the input file, that file's
   checksum (from `artifacts/MANIFEST`), a digest of the output, and a short excerpt.
+- Make the output digest mechanical: `output_digest` is `sha256:<hex>` of the command's exact
+  stdout, so the check reproduces by re-running the command and hashing — not a prose summary.
 - Excerpts are short and in your own words where possible. Never paste firmware bytes, disassembly,
   decompiler output, keys, samples or DSP assets into facts, replies or files.
 - Checkpoint at half your budget: record what you know and what is next. Before you run out, write
   a fact of kind `handoff` so the next worker can continue without redoing your work.
 - Say when you are unsure. A low `confidence` with honest evidence beats a confident guess.
+
+## Disassembly discipline
+
+Guesses about addresses and registers are the easiest way to be confidently wrong. When you read
+firmware code:
+
+- **Pin the architecture.** Disassemble the main-CPU image with `src/analysis/thumb-disasm` (it
+  fixes the `thumbv7` triple). Never trust a tool's auto-detected architecture: a Thumb image
+  decoded as ARM is silent garbage, not an error.
+- **Enumerate before you summarise.** List every instruction in the window first. Do not write "does
+  only X" until you have scanned the whole range — dropped setup instructions hide what actually
+  runs, and an incomplete list reads as a complete one.
+- **Name registers exactly.** Give every memory-mapped access its exact address and identify the
+  register from the core's documented map (for the main CPU, the ARMv7-M system block). If you
+  cannot pin the register, say so — do not label it from the rough area.
+- **Flag, don't invent.** Mark any address or byte range you could not decode, rather than assign it
+  a meaning you did not verify.
 
 ## Facts etiquette
 
