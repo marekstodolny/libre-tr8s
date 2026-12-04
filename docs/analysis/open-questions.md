@@ -155,6 +155,17 @@ These are genuinely unresolved and were not forced to a conclusion.
   (an external window versus a factory partition), then a hardware flash dump of that region.
   See [architecture.md](../concepts/architecture.md), [scope-and-ceiling.md](../concepts/scope-and-ceiling.md).
 
+  **Update (four-image cross-product).** Evidence has since appeared on the *other* side. The reset
+  path on both the TR-8S and TR-6S images stages a ~1.2 MiB blob from inside the image (near
+  `0x60116400`) into SDRAM at `0x60C00000`, and the two products' blobs are near-identical (only a
+  few hundred bytes differ). A string `"DSP%c VerifyProg()"` names a verify path over the
+  `0x10000000` region (DSP program memory). So part of the DSP program may ship *inside* the image
+  after all — contradicting the "not in this image" reading above. The MC-101/MC-707 images do **not**
+  stage this way (a DMA engine, with separate `C1A`/`C1C` container members), so the arrangement is
+  product-dependent. The question is now **genuinely unresolved**, with evidence on both sides; the
+  decisive next step is still to decode that 55-record load array and see whether it sources the
+  staged in-image blob or the external window.
+
 - **Boot-time integrity check — image-level value located; who enforces it is still open.**
   The image-level integrity value is now identified: a **CRC-32 of the whole decrypted application
   image**, carried in the clear `App1_Main` header at `+0x50` (verified — it equals the zlib CRC-32
