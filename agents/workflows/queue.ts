@@ -138,6 +138,15 @@ const ingestArgs = (taskId: string): string[] =>
     "-",
   );
 
+// agent() returns the spawned thread as an object; its string id is `threadId` (the live run's
+// step metadata records the same `threadId`). Earlier code passed `out.thread` — the object —
+// straight to the CLI, which stringified it to "[object Object]" in the facts store; normalize
+// to the id string here, tolerating a plain string or an object carrying `id`.
+const threadIdOf = (out: any): string =>
+  typeof out?.thread === "string"
+    ? out.thread
+    : (out?.threadId ?? out?.thread?.id ?? "");
+
 export const exploreLead = workflow(
   "explore-lead",
   {
@@ -185,7 +194,7 @@ export const exploreLead = workflow(
     yield* step(
       "set-thread",
       { returns: Schema.String },
-      exec("python3", facts("task", "update", taskId, "--thread", out.thread)),
+      exec("python3", facts("task", "update", taskId, "--thread", threadIdOf(out))),
     );
 
     // Validates the whole reply and maps it; a malformed reply fails here (nothing lands).
