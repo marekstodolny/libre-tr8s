@@ -1,5 +1,6 @@
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -42,6 +43,26 @@ class DisassembleTest(unittest.TestCase):
             self.assertEqual(td.main([self.img, "1000"]), 3)
         finally:
             td.find_disassembler = orig
+
+    def test_find_skips_objdump_without_arm(self):
+        # A bare GNU objdump that exists but lacks ARM target support must NOT be chosen: the
+        # skip guard and disassemble() both call find_disassembler, so returning an incapable
+        # tool makes the guard run a test that then fails in disassemble() (rc != 0). On a
+        # stock x86-only objdump (no "LLVM" in --version, no "arm" in --info) it returns None.
+        orig_which, orig_run = td.shutil.which, td.subprocess.run
+
+        def fake_which(name):
+            return "/usr/bin/objdump" if name == "objdump" else None
+
+        def fake_run(argv, *a, **k):
+            return subprocess.CompletedProcess(
+                argv, 0, stdout="GNU objdump (GNU Binutils)\ni386\n", stderr="")
+
+        td.shutil.which, td.subprocess.run = fake_which, fake_run
+        try:
+            self.assertIsNone(td.find_disassembler())
+        finally:
+            td.shutil.which, td.subprocess.run = orig_which, orig_run
 
     @unittest.skipIf(td.find_disassembler() is None, "no disassembler installed")
     def test_known_thumb_decodes_and_is_stable(self):
