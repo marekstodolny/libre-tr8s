@@ -18,6 +18,7 @@ Roland's chip family that we corroborate from and rank.
 ## Concepts
 - [Architecture](concepts/architecture.md)
 - [Memory map](concepts/memory-map.md)
+- [Boot and bring-up](concepts/bring-up.md) — power-on-to-runtime overview; start here
 - [RTOS](concepts/rtos.md)
 - [Boot](concepts/boot.md)
 - [Scope &amp; ceiling](concepts/scope-and-ceiling.md)

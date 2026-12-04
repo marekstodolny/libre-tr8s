@@ -4,7 +4,7 @@ summary: The firmware runs on µT-Kernel 2.00.01; a summary of its tasks, their 
 status: draft
 sources: [tr8s-team-update/tasks/done/T16-rtos-tasks.md, tr8s-team-update/tasks/done/T07-map-the-tcm-module.md, tr8s-team-update/tasks/done/T13-sample-playback-path.md]
 parent: Concepts
-nav_order: 4
+nav_order: 5
 ---
 
 # RTOS and tasks

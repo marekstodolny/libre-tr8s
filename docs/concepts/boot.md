@@ -4,7 +4,7 @@ summary: Start-up copies code and zero-inits BSS at power-on via the reset stub'
 status: draft
 sources: [tr8s-team-update/tasks/done/T02-where-ram-banks-come-from.md, tr8s-team-update/docs/image-map.md, tr8s-team-update/docs/rules.md, tr8s/analysis/code_layer.md, tr8s/analysis/boot_hang.md]
 parent: Concepts
-nav_order: 3
+nav_order: 4
 ---
 
 # How the image boots

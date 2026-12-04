@@ -4,7 +4,7 @@ summary: Three working rules that keep modification from bricking a unit — emu
 status: draft
 sources: [tr8s-team-update/docs/rules.md, tr8s-team-update/tasks/done/T18-emulator-harness.md, tr8s/analysis/code_layer.md, tr8s/analysis/boot_hang.md]
 parent: Concepts
-nav_order: 6
+nav_order: 7
 ---
 
 # Safety model
