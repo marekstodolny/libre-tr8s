@@ -56,7 +56,7 @@ class IngestTest(unittest.TestCase):
                                 (self.tid,)).fetchone()
         self.assertEqual((row[0], row[1]), (7, 9))
         self.assertEqual(out, {"facts": 1, "leads": 1, "tools": 1, "dead_ends": 1,
-                               "handoff": 0, "question": 0})
+                               "handoff": 0, "question": 0, "linked": 0})
         self.assertEqual(self.conn.execute(
             "SELECT kind FROM facts WHERE subject='fmt:y'").fetchone()["kind"], "dead-end")
         self.assertEqual(self.conn.execute(
