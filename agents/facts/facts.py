@@ -387,6 +387,8 @@ def lint_facts(conn, task_id=None):
         ev = r["evidence"]
         if r["kind"] in ("finding", "symbol") and not (ev or "").strip():
             problems.append("%s: %s has empty evidence" % (tag, r["kind"]))
+            if r["confidence"] == "high":
+                problems.append("%s: high confidence with no evidence -- add a basis or cap lower" % tag)
         if ev:
             try:
                 parsed = json.loads(ev)
@@ -405,6 +407,26 @@ def lint_facts(conn, task_id=None):
                                                 (ref,)).fetchone() is None:
                 problems.append("%s: %s points to missing fact #%s" % (tag, col, ref))
         # runner extends: file-bounds check
+
+    # Symbol observations have no mandatory evidence, so an address->meaning claim can land
+    # with no basis at all. Flag the ones a consumer cannot check: neither evidence nor a
+    # reasoning note. (resolve_symbol surfaces the same thinness to the next worker.)
+    sql2, p2 = "SELECT * FROM symbol_observations", []
+    if task_id is not None:
+        sql2 += " WHERE task_id=?"
+        p2.append(task_id)
+    for o in conn.execute(sql2 + " ORDER BY id", p2).fetchall():
+        addr = o["address"]
+        addr_s = ("0x%08x" % addr) if isinstance(addr, int) else repr(addr)
+        otag = "sym#%d (%s %s)" % (o["id"], addr_s, o["name"])
+        if not isinstance(addr, int):
+            problems.append("%s: observation has no address" % otag)
+        has_ev = bool((o["evidence"] or "").strip())
+        has_note = bool((o["note"] or "").strip())
+        if not has_ev and not has_note:
+            problems.append("%s: no evidence and no reasoning note -- record how it was concluded" % otag)
+        elif not has_ev and o["confidence"] == "high":
+            problems.append("%s: high confidence but reasoning only, no re-runnable evidence -- cap lower" % otag)
     return problems
 
 
@@ -507,9 +529,14 @@ def resolve_symbol(conn, fw_version, address):
         return None
     by = {}
     for r in rows:
-        g = by.setdefault(r["name"], {"count": 0, "conf": -1, "at": "", "kind": None})
+        g = by.setdefault(r["name"], {"count": 0, "conf": -1, "at": "", "kind": None, "ev": False})
         g["count"] += 1
         g["conf"] = max(g["conf"], _CONF_RANK.get(r["confidence"], 0))
+        # Does any observation of this name carry a re-runnable basis (evidence or a
+        # reasoning note)? A name agreed by many claims but backed by none is a shared
+        # guess, not a derivation -- the consumer is told so it can re-derive.
+        if (r["evidence"] or "").strip() or (r["note"] or "").strip():
+            g["ev"] = True
         if (r["created_at"] or "") >= g["at"]:
             g["at"], g["kind"] = r["created_at"] or "", r["kind"]
     ranked = sorted(by.items(), key=lambda kv: (kv[1]["count"], kv[1]["conf"], kv[1]["at"]),
@@ -517,6 +544,7 @@ def resolve_symbol(conn, fw_version, address):
     name, g = ranked[0]
     return {"fw_version": fw_version, "address": address, "name": name, "kind": g["kind"],
             "count": g["count"], "total": len(rows), "contested": len(by) > 1,
+            "evidenced": g["ev"],
             "candidates": [{"name": n, "count": v["count"]} for n, v in ranked]}
 
 
@@ -1197,8 +1225,11 @@ def main(argv):
             else:
                 for r in res:
                     mark = (" CONTESTED %s" % json.dumps(r["candidates"])) if r["contested"] else ""
-                    print("0x%08x %s [%s] %d/%d%s" % (r["address"], r["name"], r["kind"],
-                                                      r["count"], r["total"], mark))
+                    # A consensus with no evidence or reasoning behind it is a guess to
+                    # re-derive, not a fact to build on.
+                    thin = "" if r.get("evidenced", True) else " [no-evidence: re-derive before relying]"
+                    print("0x%08x %s [%s] %d/%d%s%s" % (r["address"], r["name"], r["kind"],
+                                                        r["count"], r["total"], mark, thin))
             return 0
         rows = list_observations(conn, args.fw, addr)
         if args.json:
