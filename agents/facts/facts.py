@@ -160,6 +160,22 @@ def fact_status(conn, fact_id):
     return row["verdict"] if row else "unreviewed"
 
 
+def correction_for(conn, fact_id):
+    """A short note when a fact has been overridden or reviewed, else None. The store is
+    append-only: a stale body stays on the row, so a reader must see the correction with it.
+    Superseded -> names the superseding fact; otherwise the latest review verdict + note."""
+    sup = conn.execute("SELECT id FROM facts WHERE supersedes=? AND id<>? ORDER BY id DESC"
+                       " LIMIT 1", (fact_id, fact_id)).fetchone()
+    if sup:
+        return "superseded by #%d" % sup["id"]
+    rv = conn.execute("SELECT verdict, note FROM reviews WHERE fact_id=? ORDER BY at DESC, id DESC"
+                      " LIMIT 1", (fact_id,)).fetchone()
+    if rv:
+        return "review %s%s" % (rv["verdict"],
+                                ": " + _one_line(rv["note"], 100) if rv["note"] else "")
+    return None
+
+
 def fts_query(text):
     """Arbitrary user text -> safe FTS5 MATCH string: each whitespace token is a quoted phrase."""
     return " ".join('"%s"' % t.replace('"', '""') for t in text.split())
@@ -375,8 +391,10 @@ def digest(conn, task_id):
                         (task_id,)).fetchall()
     lines = ["Digest for %s: %d facts" % (task_id, len(rows))]
     for r in rows[:DIGEST_MAX]:
-        lines.append("%s \u00b7 %s \u00b7 %s \u00b7 %s" % (
-            r["subject"], r["kind"], fact_status(conn, r["id"]), _one_line(r["body"])))
+        corr = correction_for(conn, r["id"])
+        lines.append("%s \u00b7 %s \u00b7 %s \u00b7 %s%s" % (
+            r["subject"], r["kind"], fact_status(conn, r["id"]), _one_line(r["body"]),
+            "  \u2190 %s" % corr if corr else ""))
     if len(rows) > DIGEST_MAX:
         lines.append("... %d more (facts search --task %s --all)" % (len(rows) - DIGEST_MAX,
                                                                    task_id))
@@ -678,10 +696,11 @@ def ingest_reply(conn, task_id, reply, *, author_role, author_provider=None, aut
             "handoff": 1 if handoff else 0, "question": 1 if question else 0}
 
 
-def _line(r):
-    return "#%d [%s/%s] %s: %s" % (r["id"], r["kind"], r["status"], r["subject"],
+def _line(r, note=None):
+    base = "#%d [%s/%s] %s: %s" % (r["id"], r["kind"], r["status"], r["subject"],
                                    " ".join((r["snippet"] if "snippet" in r.keys()
                                              else r["body"] or "").split()))
+    return base + ("  ← %s" % note if note else "")
 
 
 def build_parser():
@@ -895,7 +914,7 @@ def main(argv):
         print("%d matches \u00b7 showing %d best \u00b7 more: --limit N | --all | "
               "facts show ID | --subject S" % (total, len(rows)))
         for r in rows:
-            print(_line(r))
+            print(_line(r, correction_for(conn, r["id"])))
         return 0
     if args.cmd == "show":
         try:
@@ -903,11 +922,14 @@ def main(argv):
         except ValueError as e:
             print("error: %s" % e, file=sys.stderr)
             return 1
+        corr = correction_for(conn, args.id)
         if args.json:
-            print(json.dumps(dict(r)))
+            print(json.dumps({**dict(r), "correction": corr}))
         else:
             for k in r.keys():
                 print("%s: %s" % (k, r[k]))
+            if corr:
+                print("correction: %s" % corr)
         return 0
     if args.cmd == "subject":
         rows = facts_for_subject(conn, args.key)
@@ -916,7 +938,7 @@ def main(argv):
         else:
             print("%d facts for %s" % (len(rows), args.key))
             for r in rows:
-                print(_line(r))
+                print(_line(r, correction_for(conn, r["id"])))
         return 0
     if args.cmd == "lead":
         if args.sub == "add":
