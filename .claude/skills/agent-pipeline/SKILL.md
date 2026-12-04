@@ -25,6 +25,10 @@ do the open-ended work; you spend scarce quota on judgement only. The design is
 4. Seed new investigations: `make agents-run ARGS="--title '<territory question>' --why '<why>'"`,
    or `$FACTS lead add --title … --test '<cheapest next test>' --priority N --status ready`. A good
    brief is a territory and the cheapest next test — never the answer.
+5. **Promote reused tools (each session).** `make agents-graduate-candidates` lists every reused
+   scratch tool and its status (`promotable` / `no-test` / `source-missing` / `graduated`). This is
+   the back-merge step of the tool lifecycle: review each `promotable` one and graduate the worth-it
+   ones (see below). Skip it and workers keep rebuilding the same tool in fresh worktrees.
 
 ## Writing investigations and tasks
 
@@ -65,15 +69,32 @@ the answer as an `answer` fact so the record is durable.
 
 ## Graduating a tool into the repo (spec §10)
 
-When `$FACTS tool candidates` lists a tool (used by ≥ 2 tasks, has a registered test):
+This is the one-way valve of the tool lifecycle: workers reuse first and build only the gap (see
+`AGENTS.md` “Tool etiquette”); you back-merge the scratch tools that earned it. Promotion is
+**manual, every session** — a human-reviewed gate, because `src/analysis/` is the public, committed
+shelf.
 
-1. Review its diff and test output yourself (Sonnet is fine). No proprietary binary excerpts, no
-   `FUN_`/`DAT_` dumps, no addresses tables — tools only, conclusions in your own words.
-2. `make agents-graduate TOOL=<name>` — it re-checks the candidate, runs the publishing guard on the
-   staged files, runs the tool's test, and copies it to `src/analysis/<name>/`. It **refuses** (and
-   stages nothing) on a non-candidate, a failing test, a guard finding, or an existing destination.
+`make agents-graduate-candidates` is the dashboard. For each tool it shows `promotable` (≥ 2 uses,
+test present, not yet in `src/`), `no-test` (reused but no known-output test — not graduatable until
+the next worker adds one), `source-missing` (its worktree was pruned; re-register from a live copy or
+drop it), or `graduated`.
+
+For each `promotable` tool worth keeping:
+
+1. Review its source and test yourself (Sonnet is fine). No firmware excerpts, no `FUN_`/`DAT_`
+   dumps, no address tables — tools only, conclusions in your own words.
+2. `make agents-graduate TOOL=<name>` — it re-checks the candidate, copies the tool to
+   `src/analysis/<name>/` (excluding `__pycache__`), runs the publishing guard on the staged files,
+   and runs the recorded test **against the graduated copy** (the tool's registered path rewritten to
+   the staged one — so a tool that only resolves its siblings from the scratch layout fails here,
+   before the move). It **refuses** (and stages nothing) on a non-candidate, missing source, a guard
+   finding, a failing test, or an existing destination. The source directory comes from the
+   registered path, so a tool whose folder name differs from its tool name graduates too.
 3. Review the result and **commit it yourself** — the helper never commits. The pre-commit guard is
    the real gate.
+
+A tool that fails the graduated-copy test usually hardcodes `..` from its scratch depth: fix it to
+walk up to the repo root (by the `Makefile` marker) in `local/`, re-test, then graduate.
 
 ## Updating the docs
 
