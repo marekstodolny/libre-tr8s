@@ -5,7 +5,7 @@ status: draft
 sources:
   - project working notes (BYOF)
 parent: Concepts
-nav_order: 8
+nav_order: 9
 ---
 
 # Firmware update container and encryption

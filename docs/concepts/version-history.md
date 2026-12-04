@@ -6,7 +6,7 @@ sources:
   - our cross-version structural analysis of nine decrypted application payloads (v1.10 → v3.00)
   - factual changes cross-checked (and restated in our own words) against the manufacturer's published update histories
 parent: Concepts
-nav_order: 7
+nav_order: 8
 ---
 
 # Version history

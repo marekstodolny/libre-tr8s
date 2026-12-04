@@ -4,7 +4,7 @@ summary: An honest account of what owner modification can reach on the TR-8S (th
 status: draft
 sources: [tr8s-team-update/HANDOFF.md, tr8s-team-update/tasks/done/T13-sample-playback-path.md, tr8s-team-update/tasks/done/T12-parameter-consumption.md, tr8s-team-update/tasks/done/T16-rtos-tasks.md, tr8s/analysis/subcpu.md, tr8s/analysis/dsp_programs.md]
 parent: Concepts
-nav_order: 5
+nav_order: 6
 ---
 
 # Scope and ceiling
