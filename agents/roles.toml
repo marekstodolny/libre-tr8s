@@ -13,8 +13,11 @@ min_balance_usd = 1.0
 
 # A lead is auto-ready for a worker when it is within `within_hops` of a
 # confirmed fact and its priority is at least `min_priority`.
+# DISABLED (within_hops = 0): the manager gates every promotion so each batch is
+# validated before the next starts. Set within_hops back to 2 to restore the
+# auto-cascade of follow-up leads.
 [auto_ready]
-within_hops = 2
+within_hops = 0
 min_priority = 3
 
 [roles.explorer]
