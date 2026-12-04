@@ -7,7 +7,9 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import sqlite3
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -430,6 +432,145 @@ def export_clean(conn, task_id=None):
     return out
 
 
+# ---- evidence verification (manager-side; re-runs a fact's own evidence) ----
+# argv[0] basenames we are willing to re-execute: deterministic analysis tools only.
+# Anything else is reported and SKIPPED, never run. A reproduction runs on the host with
+# shell=False, so the command must also be free of shell metacharacters (checked apart).
+SAFE_DIRECT = frozenset((
+    "sha256sum", "shasum", "md5sum",
+    "llvm-objdump", "objdump", "arm-none-eabi-objdump",
+))
+SAFE_PY = frozenset(("python", "python3", "python3.11", "python3.12", "python3.13"))
+# A python reproduction may run only one of our own scripts, under these repo subtrees.
+PY_SCRIPT_ROOTS = ("src", os.path.join("local", "agents", "tools"))
+_SHELL_META = re.compile(r"[;&|`$><\\\n()]")
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _digest_sha_hex(digest):
+    """The 64-hex sha256 a digest string pins, or None if it is not a sha256 form.
+    Accepts 'sha256:<hex>', 'sha256 <hex>', 'sha-256 <hex>', or a bare 64-hex token;
+    rejects free-form text so we only auto-compare true stdout/file hashes."""
+    if not digest:
+        return None
+    m = re.fullmatch(r"(?:sha-?256[:\s]+)?([0-9a-fA-F]{64})", digest.strip())
+    return m.group(1).lower() if m else None
+
+
+def _resolve_input(path, repo_root, artifacts_dir):
+    if not path:
+        return None
+    cands = [path, os.path.join(repo_root, path)]
+    if artifacts_dir:
+        cands.append(os.path.join(artifacts_dir, path))
+    return next((c for c in cands if os.path.isfile(c)), None)
+
+
+def _command_reproducible(command, repo_root):
+    """(argv, None) if the command may be re-run as-is, else (None, reason)."""
+    if _SHELL_META.search(command):
+        return None, "command uses shell features; check by hand"
+    try:
+        argv = shlex.split(command)
+    except ValueError as e:
+        return None, "command does not parse: %s" % e
+    if not argv:
+        return None, "empty command"
+    base = os.path.basename(argv[0])
+    if base in SAFE_DIRECT:
+        return argv, None
+    if base in SAFE_PY:
+        script = next((a for a in argv[1:] if not a.startswith("-")), None)
+        if script is None:
+            return None, "python command names no script"
+        real = os.path.realpath(script if os.path.isabs(script)
+                                else os.path.join(repo_root, script))
+        roots = [os.path.realpath(os.path.join(repo_root, r)) for r in PY_SCRIPT_ROOTS]
+        if not any(real == r or real.startswith(r + os.sep) for r in roots):
+            return None, "python script is not one of our repo tools: %s" % script
+        if not os.path.isfile(real):
+            return None, "python script not found: %s" % script
+        return argv, None
+    return None, "tool %r is not in the reproduce allowlist" % base
+
+
+def verify_evidence(conn, fact_id, repo_root, artifacts_dir=None, run=False, timeout=120):
+    """Reproduce a fact's evidence; return a report dict (never raises on bad evidence).
+
+    input  : sha256(input_file) vs input_checksum -- always, cheap, safe.
+    output : re-run command (only with run=True, only an allowlisted command) and compare
+             sha256(stdout) vs output_digest -- only when output_digest is a sha256 form.
+    verdict: FAIL on any mismatch; PASS when input OK and output MATCH; PARTIAL when only
+             one side could be checked; SKIP when nothing was checkable."""
+    row = show_fact(conn, fact_id)  # raises ValueError on unknown id
+    rep = {"fact": fact_id, "subject": row["subject"], "input": "n/a", "output": "n/a",
+           "verdict": "SKIP", "detail": []}
+    try:
+        ev = json.loads(row["evidence"]) if row["evidence"] else {}
+    except (ValueError, TypeError):
+        ev = {}
+        rep["detail"].append("evidence is not valid JSON")
+    if not isinstance(ev, dict):
+        ev = {}
+    fail = False
+    exp = _digest_sha_hex(ev.get("input_checksum"))
+    if ev.get("input_file") and exp:
+        path = _resolve_input(ev["input_file"], repo_root, artifacts_dir)
+        if path is None:
+            rep["input"] = "MISSING"
+            rep["detail"].append("input_file not found: %s" % ev["input_file"])
+        elif _sha256_file(path) == exp:
+            rep["input"] = "OK"
+        else:
+            rep["input"] = "MISMATCH"
+            rep["detail"].append("input sha256 expected %s got %s" % (exp, _sha256_file(path)))
+            fail = True
+    elif ev.get("input_file") and ev.get("input_checksum"):
+        rep["input"] = "SKIP"
+        rep["detail"].append("input_checksum is not a sha256 (%r)" % ev["input_checksum"])
+    cmd, out_exp = ev.get("command"), _digest_sha_hex(ev.get("output_digest"))
+    if cmd and out_exp:
+        argv, reason = _command_reproducible(cmd, repo_root)
+        if argv is None:
+            rep["output"] = "SKIP"
+            rep["detail"].append("output not reproduced: %s" % reason)
+        elif not run:
+            rep["output"] = "NOT-RUN"
+            rep["detail"].append("re-run held; pass --run to execute the allowlisted command")
+        else:
+            try:
+                proc = subprocess.run(argv, cwd=repo_root, capture_output=True, timeout=timeout)
+            except (OSError, subprocess.SubprocessError) as e:
+                rep["output"] = "ERROR"
+                rep["detail"].append("re-run failed: %s" % e)
+            else:
+                got = hashlib.sha256(proc.stdout).hexdigest()
+                if got == out_exp:
+                    rep["output"] = "MATCH"
+                else:
+                    rep["output"] = "MISMATCH"
+                    rep["detail"].append("stdout sha256 expected %s got %s (rc=%d)"
+                                         % (out_exp, got, proc.returncode))
+                    fail = True
+    elif cmd and ev.get("output_digest"):
+        rep["output"] = "SKIP"
+        rep["detail"].append("output_digest is free-form, not a sha256 of stdout")
+    if fail:
+        rep["verdict"] = "FAIL"
+    elif rep["input"] == "OK" and rep["output"] == "MATCH":
+        rep["verdict"] = "PASS"
+    elif rep["input"] == "OK" or rep["output"] == "MATCH":
+        rep["verdict"] = "PARTIAL"
+    return rep
+
+
 REPLY_REQUIRED = ("summary", "facts", "leads", "dead_ends", "tools", "budget")
 
 
@@ -682,6 +823,17 @@ def build_parser():
     ex.add_argument("--clean", action="store_true", help="required: confirmed, non-local-only")
     ex.add_argument("--task")
     ex.add_argument("--json", action="store_true")
+    ve = sub.add_parser("verify-evidence",
+                        help="re-run a fact's evidence and compare digests (manager-side)")
+    ve.add_argument("--fact", type=int, required=True)
+    ve.add_argument("--repo-root", default=os.getcwd(),
+                    help="root the evidence paths/commands resolve against (default: cwd)")
+    ve.add_argument("--artifacts-dir", default=None,
+                    help="extra base for input_file lookup, e.g. an out-of-tree artifacts dir")
+    ve.add_argument("--run", action="store_true",
+                    help="actually re-execute the command (allowlisted tools only)")
+    ve.add_argument("--timeout", type=int, default=120)
+    ve.add_argument("--json", action="store_true")
     return p
 
 
@@ -856,6 +1008,24 @@ def main(argv):
                                            " (review: %s)" % r["review_note"]
                                            if r["review_note"] else ""))
         return 0
+    if args.cmd == "verify-evidence":
+        try:
+            rep = verify_evidence(conn, args.fact, os.path.abspath(args.repo_root),
+                                  artifacts_dir=args.artifacts_dir, run=args.run,
+                                  timeout=args.timeout)
+        except ValueError as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(rep))
+        else:
+            print("fact #%d [%s]" % (rep["fact"], rep["subject"]))
+            print("  input:  %s" % rep["input"])
+            print("  output: %s" % rep["output"])
+            for d in rep["detail"]:
+                print("  - %s" % d)
+            print("  verdict: %s" % rep["verdict"])
+        return 1 if rep["verdict"] == "FAIL" else 0
     return 2
 
 
