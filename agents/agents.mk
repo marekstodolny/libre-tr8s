@@ -26,7 +26,7 @@ FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
 .PHONY: agents-setup agents-config-check agents-blocktest agents-status \
         facts-search facts-leads facts-digest \
         agents-up agents-down agents-kill agents-ui \
-        agents-runs agents-threads agents-thread \
+        agents-runs agents-threads agents-thread agents-prune-worktrees \
         agents-explore agents-run agents-smoke agents-queue-check \
         agents-graduate agents-eval-check
 
@@ -194,6 +194,11 @@ agents-threads:
 agents-thread:
 	@[ -n "$(THREAD)" ] || { echo "set THREAD=workflow:<hash> (see 'make agents-threads')" >&2; exit 2; }
 	$(T3) thread show $(THREAD) --messages $(MESSAGES)
+
+## agents-prune-worktrees: remove stale explorer worktrees + their t3/* branches (run when the serve is idle; findings live in facts.db, not the worktrees)
+agents-prune-worktrees:
+	@for wt in $$(git worktree list --porcelain | awk '/^worktree /{print $$2}' | grep "$(T3_HOME)/worktrees/"); do git worktree remove --force "$$wt" && echo "removed $$wt"; done
+	@git worktree prune; b=$$(git branch --list 't3/*' | sed 's/^[* ]*//'); [ -z "$$b" ] || git branch -D $$b >/dev/null 2>&1; echo "worktrees now: $$(git worktree list | wc -l | tr -d ' ')"
 
 ## agents-explore: OWNER-RUN. Trigger the dispatch workflow now (claims ready leads; the 5-min tick also runs it)
 # dispatch's payload is a Tick ({scheduledAt}); a manual start must supply one.
