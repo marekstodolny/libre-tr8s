@@ -95,8 +95,15 @@ def _like_escape(s):
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def similar_facts(conn, subject, body, limit=3):
-    """Facts whose subject or body contains the given subject/body (substring), newest first."""
+_ADDR_RE = re.compile(r"0x[0-9a-fA-F]+")
+
+
+def _addr_set(*texts):
+    """The set of hex addresses (as ints) mentioned across the given texts."""
+    return {int(m, 16) for t in texts for m in _ADDR_RE.findall(t or "")}
+
+
+def _substring_matches(conn, subject, body, limit):
     pats = [p for p in (subject, body) if p]
     if not pats:
         return []
@@ -109,6 +116,22 @@ def similar_facts(conn, subject, body, limit=3):
     return conn.execute(
         "SELECT * FROM facts WHERE " + " OR ".join("(%s)" % c for c in clauses) +
         " ORDER BY id DESC LIMIT ?", params).fetchall()
+
+
+def similar_facts(conn, subject, body, fw_version=None, limit=3, min_shared_addrs=2):
+    """Likely duplicates of (subject, body), newest first. Two signals, unioned:
+    a subject/body substring match (as before), and -- only within the same fw_version, since
+    addresses are fw-specific -- at least `min_shared_addrs` hex addresses in common. The second
+    is what catches two reports of the same code region that are worded differently."""
+    out = {r["id"]: r for r in _substring_matches(conn, subject, body, limit * 3)}
+    want = _addr_set(subject, body)
+    if fw_version and len(want) >= min_shared_addrs:
+        for r in conn.execute("SELECT * FROM facts WHERE fw_version=? ORDER BY id DESC",
+                              (fw_version,)).fetchall():
+            if r["id"] not in out and \
+                    len(want & _addr_set(r["subject"], r["body"])) >= min_shared_addrs:
+                out[r["id"]] = r
+    return sorted(out.values(), key=lambda r: r["id"], reverse=True)[:limit]
 
 
 VERDICTS = ("confirmed", "refuted", "unclear")
@@ -659,13 +682,21 @@ def ingest_reply(conn, task_id, reply, *, author_role, author_provider=None, aut
         return json.dumps(item["evidence"]) if item.get("evidence") else None
 
     # Adders self-commit by default; _commit=False defers so the whole reply is one transaction.
+    linked = 0
     try:
         for it in reply["facts"]:
+            rel = it.get("relates_to")
+            if rel is None:  # auto-link a worded-differently duplicate instead of orphaning it
+                dup = similar_facts(conn, it["subject"], it["body"],
+                                    fw_version=it.get("fw_version"), limit=1)
+                if dup:
+                    rel = dup[0]["id"]
+                    linked += 1
             add_fact(conn, it["subject"], it["body"], task_id, author_role, kind=it["kind"],
                      evidence=ev(it), confidence=it.get("confidence") or "medium",
                      fw_version=it.get("fw_version"), local_only=bool(it.get("local_only")),
                      tags=",".join(it.get("tags") or []) or None,
-                     relates_to=it.get("relates_to"), _commit=False, **who)
+                     relates_to=rel, _commit=False, **who)
         for it in reply["dead_ends"]:
             add_fact(conn, it["subject"], it["body"], task_id, author_role, kind="dead-end",
                      evidence=ev(it), _commit=False, **who)
@@ -693,7 +724,8 @@ def ingest_reply(conn, task_id, reply, *, author_role, author_provider=None, aut
         raise
     return {"facts": len(reply["facts"]), "leads": len(reply["leads"]),
             "tools": len(reply["tools"]), "dead_ends": len(reply["dead_ends"]),
-            "handoff": 1 if handoff else 0, "question": 1 if question else 0}
+            "handoff": 1 if handoff else 0, "question": 1 if question else 0,
+            "linked": linked}
 
 
 def _line(r, note=None):
@@ -876,7 +908,7 @@ def main(argv):
         return 0
     if args.cmd == "fact" and args.sub == "add":
         if not args.new and args.relates_to is None:
-            rows = similar_facts(conn, args.subject, args.body)
+            rows = similar_facts(conn, args.subject, args.body, fw_version=args.fw)
             if rows:
                 print("similar facts exist; pass --relates-to <id> or --new:", file=sys.stderr)
                 for r in rows:
