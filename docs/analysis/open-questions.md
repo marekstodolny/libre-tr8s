@@ -121,7 +121,10 @@ These are genuinely unresolved and were not forced to a conclusion.
 - **Where the DSP program payload lives.** The DSP voice microcode is not in the ARM update
   image; symbol-pool addresses point past the payload or into a separate address space. Whether
   the bytes live wholly in an external flash window or are compressed inside the ARM app is
-  unsettled; current evidence favours external storage.
+  unsettled; current evidence favours external storage. The application's own integrity routine
+  (see the boot-time integrity item below) treats a region mapped at `0x10000000` as a store up to
+  **64 MiB**, scanning it in 1 MiB steps — concrete evidence for an external window of that size and
+  a plausible home for the wave/DSP payload (inferred).
   *What would settle it:* a hardware flash dump.
   See [architecture.md](../concepts/architecture.md), [scope-and-ceiling.md](../concepts/scope-and-ceiling.md).
 
@@ -136,6 +139,15 @@ These are genuinely unresolved and were not forced to a conclusion.
   TCM init call before the hand-off was spot-checked, not exhaustively traced). This fits the
   evidence: one data-only edit, correctly repacked with a recomputed `+0x50`, booted (see
   [debug-menu.md](internals/debug-menu.md)); edits that skipped a correct repack did not.
+
+  The application image does run **one** integrity check of its own, but it targets a **separate
+  memory region, not the app image**. A routine reached only through a command/dispatch path (not
+  the boot path) reads a store mapped at `0x10000000`: it computes a CRC-32 over the first 1 MiB,
+  compares it against a checksum word held in that region, and on mismatch prints a checksum-mismatch
+  diagnostic and fails; it then scans the region in 1 MiB steps up to **64 MiB** (observed). The
+  store's device identity — e.g. NOR flash holding wave/DSP data — is inferred, not yet confirmed.
+  Separately, the image carries a **second** software CRC-32 routine that is **unreferenced** on
+  every traced path — dead code (observed).
   **Still open:** whether the boot ROM at power-on or the running updater performs the `+0x50`
   comparison — the ARM image cannot answer it (the decrypt/compare code is not in `App1_Main`).
   *What would settle it:* a boot-ROM dump or a power-on hardware trace.
