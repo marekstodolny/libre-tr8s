@@ -26,6 +26,7 @@ are no longer on that page; they are found by searching for the version's title 
 | Group | Files | Needed for |
 |---|---|---|
 | [Firmware update files](#firmware-update-files) | 9 versions, v1.10 to v3.00 | the analysis, the update-container tool, the emulator |
+| [Sibling-product updates](#sibling-product-update-files) | TR-6S, MC-101, MC-707 | cross-product comparison of the shared SoC |
 | [USB drivers](#usb-drivers) | 4 macOS, 2 Windows archives | reference only |
 | [Companion editor](#companion-editor) | TR Editor 2.0.0 for macOS | reference only |
 | [Kernel reference package](#kernel-reference-package) | 1 TRON Forum package | comparing the firmware's kernel with the published source |
@@ -60,6 +61,26 @@ Each lives in its own folder under `artifacts/src/firmware/`, named after its id
 [update-container tool](tools-and-code.md) inspects, unpacks and repacks, and the nine versions are
 what the cross-version analysis compares. Point releases before 1.10 exist in the published histories
 but are outside the set the project holds.
+
+## Sibling-product update files
+
+The TR-8S shares its processor family — and its update-container format — with several other Roland
+instruments. A few of their update files are kept as **comparison sources**: because the application
+images are built for the same SoC, a peripheral block or a boot step that appears identically across
+products is chip-level, while one that appears in only a single product is specific to it. That
+cross-product reading is what lets the analysis tell an on-chip SoC peripheral apart from a
+TR-8S-specific one (see [On-chip peripheral blocks](../analysis/internals/peripheral-blocks.md)).
+
+| Id | Product | Version | Size | Notes |
+|---|---|---|---|---|
+| `tr6s_sys_v200` | TR-6S | 2.00 | 3.9 MB | the closest sibling — a smaller TR-8S-class drum machine |
+| `mc101_sys_v182` | MC-101 | 1.82 | 20 MB | groovebox; the update carries extra members beyond the main application |
+| `mc707_sys_v182` | MC-707 | 1.82 | 21 MB | larger groovebox; likewise a multi-member update |
+
+These live under `artifacts/src/firmware/`, each in its own folder. They are optional comparison
+material, obtained the same way as the TR-8S updates — from each product's own support
+`updates_drivers` page. The project draws only structural comparisons from them; it holds and
+publishes no manufacturer content from any of them.
 
 ## USB drivers
 

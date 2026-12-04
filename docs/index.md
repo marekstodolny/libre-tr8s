@@ -63,6 +63,7 @@ Roland's chip family that we corroborate from and rank.
 - [TCM module](analysis/internals/tcm-module.md)
 - [Kernel time](analysis/internals/kernel-time.md)
 - [Interrupt dispatch](analysis/internals/interrupt-dispatch.md)
+- [On-chip peripheral blocks](analysis/internals/peripheral-blocks.md)
 
 ## Reconciliation
 - [Open questions &amp; reconciled contradictions](analysis/open-questions.md)

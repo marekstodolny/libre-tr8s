@@ -68,7 +68,9 @@ location and size so the rest of the firmware can find them.
 **Peripheral and debug windows.** Start-up also touches a few device windows directly: a
 small block of debug/trace registers, the system control space, and the hardware blocks
 used for audio (a DSP mailbox and the codec clock generators). These are device
-registers, not image content.
+registers, not image content. The on-chip peripheral blocks in the `0x40000000` window —
+and which of them are chip-common across the BMC-family SoC rather than specific to the
+TR-8S — are catalogued in the [peripheral-blocks note](../analysis/internals/peripheral-blocks.md).
 
 ## How start-up assembles this
 
