@@ -64,8 +64,12 @@ tasks](../analysis/internals/rtos-tasks.md).
 
 ## What is deliberately out of frame
 
-- The **DSP microcode** is not in this image; the app uploads it from external storage at run time,
-  so the synth engine's program is beyond what the image alone shows.
+- **Where the DSP microcode lives is an open question.** Earlier notes placed the synth engine's
+  program entirely in external storage. But the reset path stages a ~1.2 MiB blob from *inside* the
+  image into SDRAM at boot (and the TR-6S image carries a near-identical one), while a
+  `DSP … VerifyProg` string names a verify path over a separate `0x10000000` region — so part of the
+  DSP program may ship in the image after all. Which it is, and how the pieces relate, is unresolved;
+  see [open questions](../analysis/open-questions.md).
 - The exact **boot call path** from the reset entry to the individual init sites has not been
   traced end to end.
 - Several **peripheral MMIO blocks** are located but not yet identified by function.
