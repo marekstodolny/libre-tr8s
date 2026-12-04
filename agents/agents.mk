@@ -12,6 +12,8 @@ NO_TRACK    := DO_NOT_TRACK=1 T3CODE_TELEMETRY_ENABLED=false OTEL_SDK_DISABLED=t
 # these; the cap reaches `facts lead claim --daily-cap`. Both owner-overridable.
 AGENTS_DAILY_CAP ?= $(shell python3 -I -c 'import tomllib; print(tomllib.load(open("agents/roles.toml","rb"))["defaults"]["daily_spend_cap_usd"])' 2>/dev/null || echo 10)
 DISPATCH_BATCH   ?= 3
+# Default message count for `agents-thread` (show a thread's latest N messages).
+MESSAGES         ?= 5
 # T3CODE_WORKFLOWS is ignored by the server — workflows load from $(T3_HOME)/workflows
 # (agents-setup symlinks queue.ts there). T3_PROJECT (the repo's T3 project id, written
 # by agents-setup to $(T3_HOME)/project-id) is read by the queue so the explorer's agent
@@ -24,6 +26,7 @@ FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
 .PHONY: agents-setup agents-config-check agents-blocktest agents-status \
         facts-search facts-leads facts-digest \
         agents-up agents-down agents-kill agents-ui \
+        agents-runs agents-threads agents-thread \
         agents-explore agents-run agents-smoke agents-queue-check \
         agents-graduate agents-eval-check
 
@@ -178,6 +181,19 @@ agents-kill:
 ## agents-ui: OWNER-RUN. Open the served T3 UI in a browser
 agents-ui:
 	open http://127.0.0.1:$(T3_PORT)/
+
+## agents-runs: list workflow runs (dispatch + explore-lead) and their status (queries the daemon)
+agents-runs:
+	$(T3) workflow list
+
+## agents-threads: list agent threads ("explore-lead: explore") and their status (queries the daemon)
+agents-threads:
+	$(T3) thread list
+
+## agents-thread: show one thread's latest messages (THREAD=workflow:<hash> [MESSAGES=5]); queries the daemon
+agents-thread:
+	@[ -n "$(THREAD)" ] || { echo "set THREAD=workflow:<hash> (see 'make agents-threads')" >&2; exit 2; }
+	$(T3) thread show $(THREAD) --messages $(MESSAGES)
 
 ## agents-explore: OWNER-RUN. Trigger the dispatch workflow now (claims ready leads; the 5-min tick also runs it)
 # dispatch's payload is a Tick ({scheduledAt}); a manual start must supply one.
