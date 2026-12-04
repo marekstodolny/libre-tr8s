@@ -12,6 +12,9 @@ Community fix & patching tools for the Roland TR-8S — documentation.
 
 **Status: draft — clean-room notes, evidence-cited.**
 
+See also: [Similar projects](similar-projects.md) — other public reverse-engineering work on
+Roland's chip family that we corroborate from and rank.
+
 ## Concepts
 - [Architecture](concepts/architecture.md)
 - [Memory map](concepts/memory-map.md)
