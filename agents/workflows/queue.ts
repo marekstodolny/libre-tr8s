@@ -36,6 +36,10 @@ const FACTS_DB = process.env.FACTS_DB || "";
 const REPO_ROOT = FACTS_DB ? dirname(dirname(dirname(FACTS_DB))) : "";
 const BATCH = process.env.DISPATCH_BATCH || "3";
 const DAILY_CAP = process.env.AGENTS_DAILY_CAP || "10";
+// Floor (USD) the live DeepSeek balance must meet before dispatch claims new work. The
+// daily-cap above is spend-accounted and only bites once task costs are recorded; this is
+// a hard pre-flight on real money, so an unattended run cannot drain a nearly-empty account.
+const MIN_BALANCE = process.env.AGENTS_MIN_BALANCE || "1.0";
 // T3 project id the explorer's worktree is cut from (a GUID). Set by the `T3` make
 // macro from the id `agents-setup` captured when it registered this repo as a project.
 // The agent step starts a fresh thread in this project (`workspace` then shapes the
@@ -67,6 +71,29 @@ const exec = (file: string, args: string[], input?: string) =>
       }) as unknown as string;
     },
     catch: (e) => new Error(`exec ${file} ${args.join(" ")} failed: ${String(e)}`),
+  });
+
+// Live DeepSeek balance gate. True when the account is at or above MIN_BALANCE (safe to
+// spend). False when it is below the floor OR cannot be read (missing key, network error):
+// both mean hold, because the owner tops up on demand and we never spend on an unverified
+// balance. check-balance exits 0 (ok), 3 (low) or 1 (cannot determine); only a failure to
+// spawn it at all is fatal. Its stderr (the hold reason) flows to the server log.
+const balanceOk = () =>
+  Effect.try({
+    try: () => {
+      try {
+        execFileSync(
+          "python3",
+          ["-I", "agents/bin/check-balance", "--min", MIN_BALANCE, "--quiet"],
+          { cwd: REPO_ROOT || undefined, encoding: "utf8", stdio: ["ignore", "ignore", "inherit"] },
+        );
+        return true;
+      } catch (e: any) {
+        if (typeof e?.status === "number") return false; // 3 low / 1 cannot-determine -> hold
+        throw e; // could not spawn the checker at all
+      }
+    },
+    catch: (e) => new Error(`balance gate failed: ${String(e)}`),
   });
 
 // A claimed lead row, as `facts lead claim --json` emits it. All fields listed so the
@@ -242,6 +269,11 @@ export const dispatch = workflow(
     concurrency: 1,
   },
   Effect.fn(function* (_tick: any, run: any) {
+    // Pre-flight: do not claim or start anything while the DeepSeek balance is below the
+    // floor (or unreadable). The run ends cleanly and the next 5-minute tick retries.
+    const funded = yield* step("balance", { returns: Schema.Boolean }, balanceOk());
+    if (!funded) return;
+
     const claimed = yield* step(
       "claim",
       { returns: Schema.String },

@@ -7,6 +7,9 @@
 [defaults]
 provider = "opencode"
 daily_spend_cap_usd = 10
+# Dispatch holds (claims no new work) while the live DeepSeek balance is below this many
+# USD. A hard pre-flight on real money; the owner tops up on demand. See agents/bin/check-balance.
+min_balance_usd = 1.0
 
 # A lead is auto-ready for a worker when it is within `within_hops` of a
 # confirmed fact and its priority is at least `min_priority`.
