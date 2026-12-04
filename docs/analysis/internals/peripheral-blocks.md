@@ -34,16 +34,30 @@ sequence** (around image `0x600000b0`–`0x600000e8`) materialises the block bas
 
 ## Chip-common blocks
 
-| base | sub-ports seen | how we see it | functional guess |
-|---|---|---|---|
-| `0x40054000` | — | exactly one materialised reference per image, all four | clock divider / lock block — *inferred* |
-| `0x40080000` | `0x40080400`/`500`/`600`/`700`, `0x40080810` | all four images dereference the base and the same sub-ports | a multi-channel controller — *inferred* |
-| `0x4003E000` | status at `0x4003E060` | handler and setter reproduced **instruction-for-instruction** across the product pair; drives **IRQ 17** | *unknown* — no naming evidence (see below) |
-| `0x40105000` | — | driven as a block with a command/data shape | hardware **CRC-32** engine — *inferred* (the firmware builds no software CRC table at runtime for the image path) |
+A census over the whole `0x40000000`–`0x401FFFFF` window finds roughly **nineteen** bases that are
+materialised and used in all four images. The well-evidenced ones:
 
-The access **shape** (which offsets are read vs written, the IRQ tie) is the observed part; the
-**functional guess** in the last column is inference and is marked as such. Naming a block for
-certain needs a datasheet or a chip marking, which we do not have.
+| base | access shape (all four images) | functional guess |
+|---|---|---|
+| `0x40001000` | `+0x00`, `+0x20`/`+0x24`/`+0x28`/`+0x2c` | **DMA controller (DMAC0)** — *inferred* (shape fits; a sibling names it so) |
+| `0x4003E000` | status `+0x60`, ack via `+0x40`; drives **IRQ 17**; boot-configured from an 18-entry table | *unknown* engine — no naming evidence (see below) |
+| `0x40054000` | strap `+0x28` in all four (`+0x00` only on the TR-8S) | clock / strap block — *inferred* |
+| `0x40062000` | a rich register file, `+0x00..+0x70` and `+0xf0..+0x14c`, identical in all four | USB/IPC controller — *inferred* |
+| `0x40068000`–`0x4006C000` | a boot-zeroed buffer bank in two halves; four slots are latched into `0x200006A4`/`+8` and pended as **IRQ 87–90** | per-channel **streaming-buffer RAM** — *observed* (feeds the bridge below) |
+| `0x40080000` | base + per-channel sub-ports `+0x400`/`500`/`600`/`700`/`810` | **USB bridge / host controller** — *inferred* (a sibling names this block `g_dwUsbBridgeBlk`) |
+| `0x40105000` | `+0x80`/`+0x84` command/data | hardware **CRC-32** engine — *inferred* (the image path builds no software CRC table) |
+
+Several more bases are chip-common but touched only lightly (`0x40050000` reads `+0x00`/`+0x04`/`+0x10`;
+`0x40051000` a single `+0x54` store; `0x40055000` likewise) and are not yet identified. The access
+**shape** is the observed part; the **functional guess** is inference, marked as such. Naming a block
+for certain needs a datasheet or a chip marking, which we do not have.
+
+A census caveat worth stating: a raw address scan over this window also flags pages that are really
+**float constants** (`0x40400000` = 3.0f, `0x41200000` = 10.0f, and similar), not peripherals; those
+are filtered out. And a *single-image* census can misclassify — an early pass called `0x40068000`
+product-specific, but a direct presence check finds it referenced in all four images, so it is
+chip-common after all. Presence-across-all-four is the reliable signal; a block seen in only one
+image is reported here only when the single-image evidence is itself strong.
 
 ## The `0x4003E000` block in a little more detail
 
@@ -55,15 +69,17 @@ image, so we cannot yet say what engine it is. [observed → the identity is **u
 
 ## Known / inferred / unknown
 
-- **Known (observed):** `0x40054000`, `0x40080000` (+ the listed sub-ports) and `0x4003E000` are
-  **chip-common** — present with the same access shape in all four BMC-family images; the boot
-  memory-region registration sequence is identical across them; `0x4003E000` is boot-configured from
-  an eighteen-entry table and its `+0x60` status drives IRQ 17; `0x40105000` is driven as a
-  hardware CRC block.
-- **Inferred:** the functional roles (clock block, multi-channel controller, CRC engine) — these are
-  shape-based guesses, not confirmed identities.
-- **Unknown:** what engine `0x4003E000` actually is; the precise function of the `0x40080000`
-  channels; whether other `0x40000000` blocks touched more rarely are chip-common or product-specific.
+- **Known (observed):** about nineteen `0x40000000`-window bases are chip-common — materialised and
+  used, with matching access shape, in all four BMC-family images; the boot memory-region
+  registration sequence is identical across them. `0x40068000`–`0x4006C000` is a boot-zeroed buffer
+  bank whose four slots drive IRQ 87–90; `0x4003E000` is boot-configured from an eighteen-entry table
+  and its `+0x60` status drives IRQ 17; `0x40105000` is driven as a hardware CRC block.
+- **Inferred:** the functional roles — DMA controller (`0x40001000`), clock/strap (`0x40054000`),
+  USB/IPC (`0x40062000`), the USB bridge (`0x40080000`), the CRC engine (`0x40105000`). These are
+  shape-based guesses, some leaning on sibling-firmware names, not confirmed identities.
+- **Unknown:** what engine `0x4003E000` is; the function of the lightly-touched chip-common bases
+  (`0x40050000`, `0x40051000`, `0x40055000`, and others); and the precise role of the `0x40080000`
+  channels.
 
 See also: [Memory map overview](../../concepts/memory-map.md) (where these windows sit) and
 [Interrupt dispatch](interrupt-dispatch.md) (how a block like `0x4003E000` reaches its handler).
