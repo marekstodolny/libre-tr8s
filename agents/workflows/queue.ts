@@ -20,12 +20,20 @@
 // "effect" — Effect/Schema/Option are injected globals. T3 helpers come off the T3 global.
 
 import { execFileSync } from "node:child_process";
+import { dirname } from "node:path";
 
 const { workflow, step, agent, ask, start, every, Tick } = T3;
 
 // FACTS_DB is an absolute path, set by the `T3` make macro for the server process.
 // A step fails loudly (below) if it is somehow unset.
 const FACTS_DB = process.env.FACTS_DB || "";
+// Repo root, from the absolute FACTS_DB (<root>/local/agents/facts.db). The bookkeeping steps
+// below (task-add, ingest, lint, close, claim) run AFTER the agent step, whose cwd is the run's
+// git worktree: a checkout of main frozen at the commit the run was cut from. facts.py there is
+// that frozen copy, so a later fix to the real facts.py would never reach an in-flight run (an
+// over-strict ingest validator stayed broken for already-cut runs until this). Pinning these
+// execs to the repo root makes them always use the live facts.py, never a stale worktree copy.
+const REPO_ROOT = FACTS_DB ? dirname(dirname(dirname(FACTS_DB))) : "";
 const BATCH = process.env.DISPATCH_BATCH || "3";
 const DAILY_CAP = process.env.AGENTS_DAILY_CAP || "10";
 // T3 project id the explorer's worktree is cut from (a GUID). Set by the `T3` make
@@ -55,6 +63,7 @@ const exec = (file: string, args: string[], input?: string) =>
         encoding: "utf8",
         input,
         maxBuffer: 64 * 1024 * 1024,
+        cwd: REPO_ROOT || undefined,
       }) as unknown as string;
     },
     catch: (e) => new Error(`exec ${file} ${args.join(" ")} failed: ${String(e)}`),
