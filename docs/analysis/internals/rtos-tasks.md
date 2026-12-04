@@ -80,6 +80,15 @@ The sequencer timebase runs in **StepSeq** (priority 8) as the control/bridge la
 real-time pulse distribution one level down in the second (TCM) module (see the step-clock note).
 [observed, T16/T10]
 
+StepSeq's body is an **event-flag wait-dispatch loop**, not a polling super-loop. Each pass blocks
+in a µT-Kernel `tk_wai_flg` wait — OR-wait with auto-clear, wait-forever timeout — on its task's
+event-flag id, then tests the returned bit pattern and calls one handler per set bit before
+blocking again. The task sleeps inside the wait until the kernel wakes it; it never free-runs
+re-reading state. This is the app's general engine shape: work is driven by event flags the kernel
+sets, and the wait primitive is reached through a `movw/movt` veneer into the kernel module — which
+is also why direct-call scans of the app image alone under-count how tasks are wired. [observed,
+T59; blind-reconfirmed]
+
 ## Start-up ordering
 
 There is **no single master spawner.** Each `tk_cre_tsk` lives inside its own subsystem-init
@@ -93,7 +102,9 @@ StepSeq (8) > SeqDisp (9) > Param (10) > Panel (18) > … > Idle (26). [observed
 
 - **Known (observed):** `tk_cre_tsk` and the create-packet layout; the named task list with
   entries, priorities, stacks, and purpose; that there is no dedicated audio task; where UI and
-  sequencer run; distributed start-up.
+  sequencer run; distributed start-up; that StepSeq (and the app engine generally) is
+  event-flag-driven — blocks on `tk_wai_flg` and dispatches on the returned bits — not a polling
+  super-loop.
 - **Inferred:** audio rendering runs in the DMA IRQ path (the specific handler was not located);
   Vpx's purpose; the unnamed Thread workers' purposes.
 - **Unknown:** the exact global boot call sequence; several unnamed workers' roles.
