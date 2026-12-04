@@ -8,8 +8,9 @@ triple forced, over the whole image or the [START, END) window if given. This ex
 Thumb image handed to a disassembler that auto-detects the architecture is decoded as ARM —
 silently, with no error — producing confident garbage. Pinning `thumbv7` removes that failure.
 
-Prefers `llvm-objdump`, then `arm-none-eabi-objdump`, then GNU `objdump` (which needs ARM target
-support built in). stdout is normalised so it does not depend on the temp path, so the same image
+Prefers `llvm-objdump`, then `arm-none-eabi-objdump`, then a GNU `objdump` only if it has ARM
+target support built in (a stock x86-only objdump is skipped, not used and failed at run time).
+stdout is normalised so it does not depend on the temp path, so the same image
 and window give byte-identical output: hash it for an `output_digest`. Exit 3 if no disassembler
 is found. The disassembly it prints is firmware-derived — describe it in your own words in facts;
 do not paste it verbatim (see AGENTS.md / PUBLISHING-POLICY.md).
@@ -36,6 +37,20 @@ def _is_llvm(tool):
     return "LLVM" in (v.stdout + v.stderr)
 
 
+def _supports_arm(tool, llvm):
+    """Can this objdump actually disassemble ARM/Thumb? llvm-objdump is always multi-target; a
+    GNU objdump (incl. arm-none-eabi-objdump) must have the arm bfd compiled in. A stock x86-only
+    `objdump` passes shutil.which but then fails `-m arm` at rc!=0, so presence is not enough:
+    probe `--info`, whose architecture list names `arm` only when that target is built in."""
+    if llvm:
+        return True
+    try:
+        v = subprocess.run([tool, "--info"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "arm" in (v.stdout + v.stderr).lower()
+
+
 def _argv(tool, elf, start, end, llvm):
     if llvm:
         a = [tool, "-d", "--triple=" + TRIPLE, "--no-show-raw-insn"]
@@ -47,9 +62,12 @@ def _argv(tool, elf, start, end, llvm):
 
 
 def find_disassembler():
+    """First objdump on PATH that can actually disassemble Thumb, preferring llvm-objdump, then
+    arm-none-eabi-objdump, then a GNU `objdump` with arm support. None if nothing qualifies, so
+    the skip guard and disassemble() agree instead of selecting a tool that fails at run time."""
     for name in ("llvm-objdump", "arm-none-eabi-objdump", "objdump"):
         tool = shutil.which(name)
-        if tool:
+        if tool and _supports_arm(tool, _is_llvm(tool)):
             return tool
     return None
 
