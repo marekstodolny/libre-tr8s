@@ -18,6 +18,34 @@ memory at `0x01000000`, about 70 KB in all (see [Memory map](../../concepts/memo
 page records what that module contains and why it is a poor place for anything new. It is
 the practical lesson from an experiment that failed.
 
+## How it gets there: the boot copy (confirmed)
+
+The module is built at power-on by the scatter-load table (see
+[How the image boots](../../concepts/boot.md)), whose `{source, destination, size, handler}`
+records sit at image offset `0x600DA088`. Re-derived from the v3.00 image and independently
+re-checked:
+
+- The module is a **separate copy, not an address alias**. The first record copies `0x400` bytes
+  from image offset `0x6025962C` to `0x01000000`; further records copy the code (to `0x01000400`,
+  about `0x10D94` bytes) and a short tail, set up the stack region at `0x01050000`, initialise SRAM
+  at `0x20000000`, and touch a device window at `0xE0043000`. So an address `R` in the module
+  corresponds to image offset `0x6025962C + (R − 0x01000000)`; `0x01000000` is **not** the same
+  memory as `0x60000000` — decoding the region under that alias yields garbage, which is how an
+  earlier "alias" guess was ruled out.
+- The copied block begins with the ARMv7-M vector table: word 0 is the initial stack pointer
+  `0x01050800` (the top of the `0x01050000` stack region), and of the following 244 handler slots
+  233 are module addresses in `0x0100xxxx`; the rest are the reset slot, reserved zeros, and five
+  fallback handlers that stay in the main image.
+
+### The module's own start-up (confirmed)
+
+Once copied, the module runs an ordinary Cortex-M / µT-Kernel bring-up from its reset entry at
+`0x010047A4`: it initialises the system-control block (interrupt priority, the FPU) and branches to
+`main` at `0x0100492A`, which calls the kernel initialisers at `0x01005640` and `0x0100586C` and
+reaches the dispatcher entry at `0x010054C8`. The initial stack pointer is taken from the reset
+vector, not written explicitly. (The dispatcher *address* is confirmed; the name `knl_force_dispatch`
+is our label, not independently verified.)
+
 ## What is in it (observed)
 
 - The live ARMv7-M vector table at the start: initial stack pointer, reset vector, and the SVCall,
