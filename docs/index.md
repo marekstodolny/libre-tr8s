@@ -60,6 +60,8 @@ Roland's chip family that we corroborate from and rank.
 - [Preset loading](analysis/internals/preset-loading.md)
 - [Call graph coverage](analysis/internals/call-graph-coverage.md)
 - [TCM module](analysis/internals/tcm-module.md)
+- [Kernel time](analysis/internals/kernel-time.md)
+- [Interrupt dispatch](analysis/internals/interrupt-dispatch.md)
 
 ## Reconciliation
 - [Open questions &amp; reconciled contradictions](analysis/open-questions.md)
