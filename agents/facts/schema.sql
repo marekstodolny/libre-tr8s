@@ -72,6 +72,30 @@ CREATE TABLE IF NOT EXISTS reviews (
     at TEXT
 );
 
+-- Address -> meaning, as an append-only, NON-unique log of observations. One row per agent
+-- claim about one address; disagreement is kept (it is signal, not noise). The single current
+-- answer per (fw_version, address) is derived on read by consensus, never stored -- so a later
+-- wrong claim cannot overwrite an earlier right one. Firmware-derived: this table stays in the
+-- gitignored DB, never committed.
+CREATE TABLE IF NOT EXISTS symbol_observations (
+    id INTEGER PRIMARY KEY,
+    fw_version TEXT,
+    address INTEGER,
+    name TEXT,
+    kind TEXT,
+    purpose TEXT,
+    confidence TEXT,
+    evidence TEXT,
+    note TEXT,
+    task_id TEXT REFERENCES tasks(id),
+    author_role TEXT,
+    author_provider TEXT,
+    author_model TEXT,
+    created_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_symobs_addr ON symbol_observations(fw_version, address);
+
 CREATE INDEX IF NOT EXISTS idx_facts_subject ON facts(subject);
 
 -- External-content FTS over facts; kept in sync by the triggers below.

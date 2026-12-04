@@ -473,6 +473,69 @@ def export_clean(conn, task_id=None):
     return out
 
 
+# ---- symbol observations: append-only address->meaning, resolved by consensus on read ----
+SYMBOL_KINDS = ("func", "mmio", "data", "veneer", "string", "const", "other")
+_CONF_RANK = {"low": 0, "medium": 1, "high": 2}
+
+
+def add_observation(conn, fw_version, address, name, *, kind="other", purpose=None,
+                    confidence="medium", evidence=None, note=None, task_id=None,
+                    author_role=None, author_provider=None, author_model=None, _commit=True):
+    """Record one agent's claim about one address. Append-only and non-unique: another claim
+    about the same address is a new row, never an overwrite. Returns the observation id."""
+    if kind not in SYMBOL_KINDS:
+        raise ValueError("invalid symbol kind %r (allowed: %s)" % (kind, ", ".join(SYMBOL_KINDS)))
+    cur = conn.execute(
+        "INSERT INTO symbol_observations (fw_version, address, name, kind, purpose, confidence,"
+        " evidence, note, task_id, author_role, author_provider, author_model, created_at)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (fw_version, address, name, kind, purpose, confidence, evidence, note, task_id,
+         author_role, author_provider, author_model, now_iso()))
+    if _commit:
+        conn.commit()
+    return cur.lastrowid
+
+
+def resolve_symbol(conn, fw_version, address):
+    """The current best name for one address, derived from its observations: most observations
+    agreeing on a name wins, ties broken by highest confidence then recency (for a static image,
+    agreement and confidence mean more than who wrote last). `contested` flags any disagreement;
+    `candidates` carries the full distribution. None if the address is unobserved."""
+    rows = conn.execute("SELECT * FROM symbol_observations WHERE fw_version=? AND address=?",
+                        (fw_version, address)).fetchall()
+    if not rows:
+        return None
+    by = {}
+    for r in rows:
+        g = by.setdefault(r["name"], {"count": 0, "conf": -1, "at": "", "kind": None})
+        g["count"] += 1
+        g["conf"] = max(g["conf"], _CONF_RANK.get(r["confidence"], 0))
+        if (r["created_at"] or "") >= g["at"]:
+            g["at"], g["kind"] = r["created_at"] or "", r["kind"]
+    ranked = sorted(by.items(), key=lambda kv: (kv[1]["count"], kv[1]["conf"], kv[1]["at"]),
+                    reverse=True)
+    name, g = ranked[0]
+    return {"fw_version": fw_version, "address": address, "name": name, "kind": g["kind"],
+            "count": g["count"], "total": len(rows), "contested": len(by) > 1,
+            "candidates": [{"name": n, "count": v["count"]} for n, v in ranked]}
+
+
+def resolve_all(conn, fw_version):
+    """resolve_symbol for every observed address of a fw_version, ascending by address."""
+    addrs = conn.execute(
+        "SELECT DISTINCT address FROM symbol_observations WHERE fw_version=? ORDER BY address",
+        (fw_version,)).fetchall()
+    return [resolve_symbol(conn, fw_version, r["address"]) for r in addrs]
+
+
+def list_observations(conn, fw_version, address=None):
+    sql, params = "SELECT * FROM symbol_observations WHERE fw_version=?", [fw_version]
+    if address is not None:
+        sql += " AND address=?"
+        params.append(address)
+    return conn.execute(sql + " ORDER BY address, id", params).fetchall()
+
+
 # ---- evidence verification (manager-side; re-runs a fact's own evidence) ----
 # argv[0] basenames we are willing to re-execute: deterministic analysis tools only.
 # Anything else is reported and SKIPPED, never run. A reproduction runs on the host with
@@ -885,6 +948,30 @@ def build_parser():
                     help="actually re-execute the command (allowlisted tools only)")
     ve.add_argument("--timeout", type=int, default=120)
     ve.add_argument("--json", action="store_true")
+    sy = sub.add_parser("symbol",
+                        help="address->meaning observations (append-only, resolved by consensus)")
+    sysub = sy.add_subparsers(dest="sub", required=True)
+    so = sysub.add_parser("observe", help="record one agent's claim about one address")
+    so.add_argument("--fw", required=True)
+    so.add_argument("--addr", required=True, help="hex address, e.g. 0x60000000")
+    so.add_argument("--name", required=True)
+    so.add_argument("--kind", default="other", help="func|mmio|data|veneer|string|const|other")
+    so.add_argument("--purpose", help="what the address does, in your words")
+    so.add_argument("--confidence", default="medium")
+    so.add_argument("--evidence")
+    so.add_argument("--note")
+    so.add_argument("--task")
+    so.add_argument("--role", help="author role")
+    so.add_argument("--provider")
+    so.add_argument("--model")
+    sr = sysub.add_parser("resolve", help="current best name per address (consensus of claims)")
+    sr.add_argument("--fw", required=True)
+    sr.add_argument("--addr", help="hex address; omit for every observed address")
+    sr.add_argument("--json", action="store_true")
+    sl = sysub.add_parser("list", help="raw observations for a fw (optionally one address)")
+    sl.add_argument("--fw", required=True)
+    sl.add_argument("--addr")
+    sl.add_argument("--json", action="store_true")
     return p
 
 
@@ -1080,6 +1167,44 @@ def main(argv):
                 print("  - %s" % d)
             print("  verdict: %s" % rep["verdict"])
         return 1 if rep["verdict"] == "FAIL" else 0
+    if args.cmd == "symbol":
+        try:
+            addr = int(args.addr, 16) if getattr(args, "addr", None) else None
+        except ValueError:
+            print("error: --addr must be hex (e.g. 0x60000000)", file=sys.stderr)
+            return 1
+        if args.sub == "observe":
+            try:
+                oid = add_observation(conn, args.fw, addr, args.name, kind=args.kind,
+                                      purpose=args.purpose, confidence=args.confidence,
+                                      evidence=args.evidence, note=args.note, task_id=args.task,
+                                      author_role=args.role, author_provider=args.provider,
+                                      author_model=args.model)
+            except (ValueError, sqlite3.Error) as e:
+                print("error: %s" % e, file=sys.stderr)
+                return 1
+            print(oid)
+            return 0
+        if args.sub == "resolve":
+            res = [r for r in ([resolve_symbol(conn, args.fw, addr)] if addr is not None
+                               else resolve_all(conn, args.fw)) if r]
+            if args.json:
+                print(json.dumps(res))
+            else:
+                for r in res:
+                    mark = (" CONTESTED %s" % json.dumps(r["candidates"])) if r["contested"] else ""
+                    print("0x%08x %s [%s] %d/%d%s" % (r["address"], r["name"], r["kind"],
+                                                      r["count"], r["total"], mark))
+            return 0
+        rows = list_observations(conn, args.fw, addr)
+        if args.json:
+            print(json.dumps([dict(r) for r in rows]))
+        else:
+            for r in rows:
+                print("0x%08x %s [%s] (%s, %s) %s" % (
+                    r["address"], r["name"], r["kind"], r["confidence"],
+                    r["author_role"] or "?", _one_line(r["purpose"] or "")))
+        return 0
     return 2
 
 
