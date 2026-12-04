@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 
@@ -157,7 +158,21 @@ def graduate_one(tool, db, dest, min_uses):
         die("graduated-copy test failed (%r):\n%s%s" % (staged_cmd, t.stdout, t.stderr))
 
     shutil.move(stage, destdir)
-    print("graduated %r -> %s" % (tool, os.path.relpath(destdir, REPO)))
+
+    # Point the registry at the graduated copy. Without this the row keeps the
+    # local/ scratch path, which a fresh worktree does not even have -- it only
+    # "self-heals" to src/ when some later worker happens to re-register the tool.
+    new_rel = os.path.relpath(os.path.join(destdir, os.path.basename(rec["path"])), REPO)
+    try:
+        conn = sqlite3.connect(db)
+        conn.execute("UPDATE tools SET path=?, status='graduated' WHERE name=?", (new_rel, tool))
+        conn.commit()
+        conn.close()
+    except sqlite3.Error as e:
+        print("graduate: warning: copied the tool but could not update its registry path "
+              "(%s); run `facts tool add` to repoint it at %s" % (e, new_rel), file=sys.stderr)
+
+    print("graduated %r -> %s (registry path updated)" % (tool, os.path.relpath(destdir, REPO)))
     for f in sorted(files_under(destdir)):
         print("  " + os.path.relpath(f, REPO))
     print("review the diff and commit it yourself (this helper never commits).")

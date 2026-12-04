@@ -10,6 +10,12 @@ this file says how. Your budget comes from `agents/roles.toml` for your role.
 - Investigate inside your budget. Prefer the cheapest test that can falsify a hypothesis.
 - Evidence must **re-run**. Every claim carries: the command, the tool, the input file, that file's
   checksum (from `artifacts/MANIFEST`), a digest of the output, and a short excerpt.
+- **No evidence, then no "high".** If a claim genuinely cannot carry a re-runnable command (it is a
+  judgement from reading, not a measurement), it is a hypothesis, not a result: state the reasoning
+  that led to it (in `note` or the body), keep `confidence` at most `medium`, and say what test would
+  confirm it. A claim with neither evidence nor reasoning is a bare guess — do not record it. When you
+  read someone else's evidence-less claim (`facts search` / `facts symbol resolve` flags it), treat it
+  the same way: re-derive it, or find an independent path to it, before you build on it.
 - Make the output digest mechanical: `output_digest` is `sha256:<hex>` of the command's exact
   stdout, so the check reproduces by re-running the command and hashing — not a prose summary.
 - Excerpts are short and in your own words where possible. Never paste firmware bytes, disassembly,
@@ -67,7 +73,12 @@ When you pin what an address is, record it so the next worker does not re-derive
   you disagree with an existing name, observe your own — disagreement is kept on purpose, and the
   current answer is the consensus of all observations.
 - Before re-deriving an address, resolve it: `facts symbol resolve` gives the consensus name per
-  address (and flags a contested one); `facts symbol list` shows the raw claims.
+  address (and flags a contested one, and one whose consensus has `[no-evidence]`); `facts symbol
+  list` shows the raw claims.
+- **Give a basis for every observation.** Attach `--evidence` (the command/digest you derived it
+  from) or, when it is a reasoning call, a `--note` saying how you concluded it. An observation with
+  neither is lint-flagged and shows as `[no-evidence]` on resolve — a name agreed by many claims but
+  backed by none is a shared guess. Do not raise `--confidence` to `high` without evidence.
 - `--kind` is one of func, mmio, data, veneer, string, const, other. Give the exact address and name
   it from the register/map, not the rough area (see Disassembly discipline).
 

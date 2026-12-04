@@ -59,6 +59,15 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(any("#%d" % f1 in m and "JSON" in m for m in msgs))
         self.assertTrue(any("#%d" % f2 in m and "command" in m for m in msgs))
 
+    def test_lint_symbol_observation_needs_a_basis(self):
+        facts.add_observation(self.conn, "v3.00", 0x60000000, "bare")  # no evidence, no note
+        facts.add_observation(self.conn, "v3.00", 0x60000004, "sound",
+                              note="derived from the reset trace")      # has a basis
+        msgs = "\n".join(facts.lint_facts(self.conn))
+        self.assertIn("no evidence and no reasoning note", msgs)
+        self.assertIn("0x60000000", msgs)
+        self.assertNotIn("0x60000004", msgs)
+
     def test_lint_task_filter(self):
         self.fact("a", task=self.t1, evidence="")
         self.fact("b", task=self.t2, evidence=GOOD_EV)

@@ -43,6 +43,22 @@ class SymbolsTest(unittest.TestCase):
         self.assertEqual(self.conn.execute(
             "SELECT COUNT(*) FROM symbol_observations WHERE address=?", (A,)).fetchone()[0], 2)
 
+    def test_resolve_flags_consensus_with_no_basis(self):
+        # a name backed by neither evidence nor a reasoning note is thin
+        facts.add_observation(self.conn, FW, A, "thin_guess", kind="func")
+        r = facts.resolve_symbol(self.conn, FW, A)
+        self.assertFalse(r["evidenced"])
+        _, out = self.cli("symbol", "resolve", "--fw", FW, "--addr", hex(A))
+        self.assertIn("no-evidence", out)
+        # a reasoning note counts as a basis, so resolve no longer flags it
+        b = 0x60000100
+        facts.add_observation(self.conn, FW, b, "named", kind="func",
+                              note="reached only from the reset vector")
+        r2 = facts.resolve_symbol(self.conn, FW, b)
+        self.assertTrue(r2["evidenced"])
+        _, out2 = self.cli("symbol", "resolve", "--fw", FW, "--addr", hex(b))
+        self.assertNotIn("no-evidence", out2)
+
     def test_bad_kind_raises(self):
         with self.assertRaises(ValueError):
             facts.add_observation(self.conn, FW, A, "x", kind="bogus")
