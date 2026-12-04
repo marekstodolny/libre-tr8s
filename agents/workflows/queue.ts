@@ -202,22 +202,10 @@ export const exploreLead = workflow(
       exec("python3", facts("lint", "--task", taskId)),
     );
 
-    // One question hop (v1): surface the worker's question to a human, feed the answer back.
-    const q = questionOf(out.value);
-    if (q) {
-      const ans = yield* ask("worker", { title: q, kind: "worker" });
-      if (Option.isSome(ans)) {
-        const cont = yield* agent("explore-cont", {
-          thread: out.thread,
-          brief: ans.value.choice,
-        });
-        yield* step(
-          "ingest-cont",
-          { returns: Schema.String },
-          exec("python3", ingestArgs(taskId), cont.value),
-        );
-      }
-    }
+    // The worker's `question` (if any) was already recorded as a `question` fact by the
+    // ingest step above, so the manager sees it via `facts triage` and re-dispatches with
+    // the answer. A live in-run ask()/explore-cont hop was removed: it failed every run that
+    // asked — the injected T3 `ask` maps over options this open-ended question cannot supply.
 
     yield* step(
       "close",
