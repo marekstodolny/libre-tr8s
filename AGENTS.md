@@ -73,14 +73,25 @@ When you pin what an address is, record it so the next worker does not re-derive
 
 ## Tool etiquette
 
-- **Reuse before you build.** Check, in order: the committed generic toolbox in `src/analysis/`
-  (`thumb-disasm`, `disasm-xref`, `word-table` — see `src/analysis/README.md`) and the committed
-  parsers under `src/`; then the scratch registry — `facts tool find <query>` and
-  `facts tool candidates`. Record each reuse with `facts tool use <name>`. A near-duplicate of a
-  tool that already exists wastes budget: extend or reuse the one that is there.
-- New scratch tools live in `local/agents/tools/<name>/`. Register one with `facts tool add`
-  (`--name`, `--path`, `--usage`, and `--test`, a command that checks it against a known output). `--test` is optional in
-  the CLI but pipeline policy: a tool with no test against known output is not registered.
+Tools live on two shelves and flow one way — from the scratch drawer up to the committed toolbox.
+Share first, build only the gap, write it to survive promotion.
+
+- **Reuse before you build.** Check, in order: the committed toolbox in `src/analysis/`
+  (`thumb-disasm`, `disasm-xref`, `allrefs`, `word-table`, `pcmt_dump` — see
+  `src/analysis/README.md`) and the committed parsers under `src/`; then the scratch registry —
+  `facts tool find <query>` and `facts tool candidates`. Record each reuse with
+  `facts tool use <name>`. A near-duplicate of a tool that already exists wastes budget: extend or
+  reuse the one that is there.
+- **Build only the missing piece**, in `local/agents/tools/<name>/`. Register it with
+  `facts tool add` (`--name`, `--path`, `--usage`, and `--test`, a command that checks it against a
+  *known output*). `--test` is optional in the CLI but pipeline policy: a tool with no test against
+  known output is not registered.
+- **Write it to outlive the drawer.** Resolve the repo root by walking up to a committed marker
+  (e.g. the `Makefile`), not by counting `..` from your scratch depth, and reach committed siblings
+  under `src/analysis/` — so the tool still runs unchanged if it is later moved into `src/analysis/`.
+- **Promotion is the manager's call, not yours.** A tool reused by ≥ 2 tasks with a passing test
+  becomes a graduation candidate; the manager reviews and promotes the worth-it ones. You never move
+  a tool into `src/` — you make it reusable and let `facts tool use` show it earned the promotion.
 
 ## Reply contract
 

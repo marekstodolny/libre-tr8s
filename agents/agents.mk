@@ -31,7 +31,7 @@ FACTS       := python3 -I agents/facts/facts.py --db $(AGENTS_HOME)/facts.db
         agents-up agents-down agents-kill agents-ui \
         agents-runs agents-threads agents-thread agents-prune-worktrees \
         agents-explore agents-run agents-smoke agents-queue-check \
-        agents-graduate agents-eval-check
+        agents-graduate agents-graduate-candidates agents-eval-check
 
 define AGENTS_CONFIG_CHECK_PY
 import json, os, sys
@@ -224,6 +224,10 @@ agents-eval-check:
 ## agents-graduate: promote a registered scratch tool into src/analysis/ (TOOL=name); refuses unless candidate+test+guard pass, never commits
 agents-graduate:
 	python3 agents/bin/graduate $(TOOL) --db $(AGENTS_HOME)/facts.db
+
+## agents-graduate-candidates: manager dashboard -- which reused scratch tools are ready to promote (review each, then agents-graduate TOOL=name)
+agents-graduate-candidates:
+	python3 agents/bin/graduate --list --db $(AGENTS_HOME)/facts.db
 
 ## agents-queue-check: OFFLINE. Validate the queue workflows + run-task without the live stack
 agents-queue-check:

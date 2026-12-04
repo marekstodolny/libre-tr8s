@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 """Promote a registered scratch tool into src/analysis/ (Plan 5, spec §10).
 
-A tool graduates when it is used by >= min-uses tasks, its recorded test passes, and
-the publishing guard is clean on its files. This helper gates on all three and stops
-for the owner to commit — it never commits, and it never leaves a half-copied tree.
+A tool graduates when it is used by >= min-uses tasks, its recorded test passes
+*against the graduated copy*, and the publishing guard is clean on its files.
+This helper gates on all three and stops for the owner to commit -- it never
+commits, and it never leaves a half-copied tree.
 
-  graduate <tool-name> [--db DB] [--tools-dir DIR] [--dest DIR] [--min-uses N]
+  graduate <tool-name> [--db DB] [--dest DIR] [--min-uses N]
+  graduate --list       [--db DB] [--dest DIR] [--min-uses N]
+
+The source directory is taken from the tool's registered path (so a tool whose
+directory name differs from its tool name, e.g. allrefs under crc-xref/, still
+graduates). The recorded test is re-run with that path rewritten to the staged
+copy, so a tool that only resolves its siblings from its scratch location is
+caught here, before the move -- not after.
 """
 import argparse
 import json
@@ -46,26 +54,58 @@ def files_under(d):
     return acc
 
 
-def main():
-    ap = argparse.ArgumentParser(prog="graduate")
-    ap.add_argument("tool")
-    ap.add_argument("--db", default=os.path.join(REPO, "local", "agents", "facts.db"))
-    ap.add_argument("--tools-dir", default=os.path.join(REPO, "local", "agents", "tools"))
-    ap.add_argument("--dest", default=os.path.join(REPO, "src", "analysis"))
-    ap.add_argument("--min-uses", type=int, default=2)
-    args = ap.parse_args()
+def status_of(rec, dest):
+    """Classify a candidate for the pending-promotion report."""
+    destdir = os.path.join(dest, rec["name"])
+    if os.path.isdir(destdir):
+        return "graduated"
+    src_entry = os.path.join(REPO, rec["path"])
+    if not os.path.exists(src_entry):
+        return "source-missing"
+    if not rec.get("test_cmd"):
+        return "no-test"
+    return "promotable"
 
-    cand = candidates(args.db, args.min_uses)
-    if args.tool not in cand:
+
+def report(db, dest, min_uses):
+    cand = candidates(db, min_uses)
+    if not cand:
+        print("no tool candidates (need >= %d uses and a registered test)" % min_uses)
+        return 0
+    order = {"promotable": 0, "no-test": 1, "source-missing": 2, "graduated": 3}
+    rows = sorted(cand.values(), key=lambda r: (order.get(status_of(r, dest), 9), r["name"]))
+    width = max(len(r["name"]) for r in rows)
+    print("tool candidates (uses >= %d) -- manager reviews and graduates the worth-it ones:" % min_uses)
+    for r in rows:
+        st = status_of(r, dest)
+        note = {
+            "promotable": "ready: `make agents-graduate TOOL=%s`" % r["name"],
+            "no-test": "needs a --test against known output before it can graduate",
+            "source-missing": "source gone (%s) -- worktree pruned; re-register or drop" % r["path"],
+            "graduated": "already in src/analysis/%s" % r["name"],
+        }[st]
+        print("  %-*s  uses=%-3d  %-14s  %s" % (width, r["name"], r["uses"], st, note))
+    return 0
+
+
+def graduate_one(tool, db, dest, min_uses):
+    cand = candidates(db, min_uses)
+    if tool not in cand:
         die("%r is not a graduation candidate (needs >= %d uses and a registered test; "
-            "see `facts tool candidates`)" % (args.tool, args.min_uses))
-    rec = cand[args.tool]
+            "see `graduate --list`)" % (tool, min_uses))
+    rec = cand[tool]
 
-    src = os.path.join(args.tools_dir, args.tool)
+    # Source directory comes from the registered path, not an assumed tools/<name>:
+    # a tool's directory name can differ from its tool name.
+    src_entry = os.path.join(REPO, rec["path"])
+    src = os.path.dirname(src_entry)
+    if not os.path.exists(src_entry):
+        die("source file is gone: %s (its worktree was likely pruned; re-register the tool "
+            "from a live copy before graduating)" % rec["path"])
     if not os.path.isdir(src):
-        die("tool directory not found: %s" % src)
+        die("source directory not found: %s" % src)
 
-    destdir = os.path.join(args.dest, args.tool)
+    destdir = os.path.join(dest, tool)
     if os.path.exists(destdir):
         die("destination already exists, refusing to overwrite: %s" % destdir)
 
@@ -77,41 +117,67 @@ def main():
         shutil.rmtree(stage, ignore_errors=True)
 
     try:
-        shutil.copytree(src, stage)
+        # Never graduate compiled bytecode: it is a build artifact (the guard
+        # HARD-blocks a .pyc as an unexpected binary), and a tool imported in its
+        # scratch location leaves a __pycache__ behind.
+        shutil.copytree(src, stage, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
     except OSError as e:
         cleanup()
-        die("could not stage tool %r: %s" % (args.tool, e))
+        die("could not stage tool %r: %s" % (tool, e))
 
     staged = files_under(stage)
     if not staged:
         # No files means the guard would be invoked with zero paths and fall back to
-        # scanning the repo's staged files — a meaningless verdict. Refuse instead.
+        # scanning the repo's staged files -- a meaningless verdict. Refuse instead.
         cleanup()
         die("tool directory has no files to graduate: %s" % src)
 
-    # Publishing guard on the staged files — HARD or REVIEW both block a tool.
+    # Publishing guard on the staged files -- HARD or REVIEW both block a tool.
     guard = subprocess.run([sys.executable, GUARD, *staged], capture_output=True, text=True)
     if guard.returncode != 0:
         cleanup()
-        die("publishing guard refused %r:\n%s%s" % (args.tool, guard.stdout, guard.stderr))
+        die("publishing guard refused %r:\n%s%s" % (tool, guard.stdout, guard.stderr))
 
-    # The tool's recorded test must pass (run from the repo root, as tools expect).
+    # The recorded test must pass against the GRADUATED copy, not the original.
+    # Rewrite the registered path -> the staged copy's path so a tool that only
+    # resolves its siblings from the scratch layout fails here, before the move.
     test_cmd = rec.get("test_cmd")
-    if test_cmd:
-        t = subprocess.run(test_cmd, shell=True, cwd=REPO, capture_output=True, text=True)
-        if t.returncode != 0:
-            cleanup()
-            die("tool test failed (%r):\n%s%s" % (test_cmd, t.stdout, t.stderr))
-    else:
+    if not test_cmd:
         cleanup()
         die("tool has no recorded test_cmd; graduation requires a passing test")
+    staged_rel = os.path.relpath(os.path.join(stage, os.path.basename(rec["path"])), REPO)
+    staged_cmd = test_cmd.replace(rec["path"], staged_rel)
+    if staged_cmd == test_cmd:
+        print("graduate: warning: test_cmd does not mention the tool's path %r; "
+              "the test may be exercising the original copy, not the graduated one."
+              % rec["path"], file=sys.stderr)
+    t = subprocess.run(staged_cmd, shell=True, cwd=REPO, capture_output=True, text=True)
+    if t.returncode != 0:
+        cleanup()
+        die("graduated-copy test failed (%r):\n%s%s" % (staged_cmd, t.stdout, t.stderr))
 
     shutil.move(stage, destdir)
-    print("graduated %r -> %s" % (args.tool, os.path.relpath(destdir, REPO)))
+    print("graduated %r -> %s" % (tool, os.path.relpath(destdir, REPO)))
     for f in sorted(files_under(destdir)):
         print("  " + os.path.relpath(f, REPO))
     print("review the diff and commit it yourself (this helper never commits).")
     return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="graduate")
+    ap.add_argument("tool", nargs="?", help="tool name to graduate; omit with --list")
+    ap.add_argument("--list", action="store_true", help="report pending promotions and exit")
+    ap.add_argument("--db", default=os.path.join(REPO, "local", "agents", "facts.db"))
+    ap.add_argument("--dest", default=os.path.join(REPO, "src", "analysis"))
+    ap.add_argument("--min-uses", type=int, default=2)
+    args = ap.parse_args()
+
+    if args.list:
+        return report(args.db, args.dest, args.min_uses)
+    if not args.tool:
+        ap.error("give a tool name, or --list")
+    return graduate_one(args.tool, args.db, args.dest, args.min_uses)
 
 
 if __name__ == "__main__":
