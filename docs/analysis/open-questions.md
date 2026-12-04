@@ -86,9 +86,27 @@ evidence lives.
   one-line sub-CPU footnote. That call is left to the maintainer — the README was **not** edited
   by this pass.
 
+- **The kernel real-time offset is never written at run time → the app clock is boot-relative.**
+  An earlier reading — "nothing writes the offset", argued from the offset address appearing as a
+  literal exactly once — was correct in conclusion but wrong in method (one literal-pool word is
+  shared by both the get-time reader and a set-time writer). A store-sink scan, reproduced blind by
+  a second disassembler toolchain, settles it: the offset is zeroed twice at boot and the only
+  routine that would set it is compiled in but unreachable, so the offset stays `0` and every
+  firmware timestamp is elapsed-since-boot, not a wall-clock date.
+  Evidence: [kernel-time.md](internals/kernel-time.md).
+
 ## Open questions
 
 These are genuinely unresolved and were not forced to a conclusion.
+
+- **Does any firmware version expose a reachable set-time path?** In v3.00 the kernel's set-time
+  body exists but is dead (no veneer, no caller, no pointer). If another version wires a veneer or
+  syscall-table entry to it, the real-time offset becomes settable and timestamps would carry
+  absolute time instead of elapsed-since-boot. Not yet checked against other versions.
+  *What would settle it:* scan each version's image for a veneer or pointer reaching the set-time
+  body's address. Also open statically: a run-time-computed indirect dispatch into it leaves no
+  static trace and cannot be ruled out from the image alone.
+  See [kernel-time.md](internals/kernel-time.md).
 
 - **SysEx model byte: `0x4E` vs `00 00 00 45`.** The firmware receive path (v3.00 disasm) keys
   on a 1-byte model id `0x4E` and the out-builder emits `0x4E`; hardware-verified captures
