@@ -43,6 +43,12 @@ first ~167 columns of the kit `.tsv`.
 `LFO Depth`, `Category Lock`, a few reserved bytes, then `PARAM00`..`PARAM23`. Reserved/pad bytes
 fill the block out to `0x34`.
 
+The `Tone` field is at block `+0x00` (confirmed against code): the firmware's voice setup and the
+user-sample collector both read this one 2-byte value per instrument, at block offset `+0x00`, with
+the record's `0x34` stride. Its value is partitioned — values below `0x270` are internal (ROM)
+tones, `0x270`..`0x3FF` are user-sample references, and `0x400` or above means "no tone assigned".
+[observed]
+
 **Instrument-FX block (`0x20` = 32 bytes each).** `Type`, a few reserved bytes, `Ctrl`, then
 `PRM00`..`PRM23`, with a few pad bytes to `0x20`.
 

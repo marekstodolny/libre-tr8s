@@ -35,7 +35,15 @@ that happens to be *stored* in the image at one address and *runs* at another, p
 fast memory for speed. It holds the RTOS kernel port and a small C++ runtime / stream
 object layer (see [the RTOS note](rtos.md)). A recurring mistake is to call a function
 "unavailable" because it runs at `0x0100xxxx`; the fix is always to find the copy
-descriptor and realise the bytes are in the file after all.
+descriptor and realise the bytes are in the file after all. For the v3.00 image that copy
+begins at image `0x6025962C` — its first word is the module's initial stack pointer
+(`0x01050800`) and the SysTick vector at `+0x3C` is `0x010054AD`, a valid ARMv7-M vector
+table — so a runtime address `R` in the module is the image address
+`0x6025962C + (R − 0x01000000)` (for example runtime `0x010087DC` is image `0x60261E08`,
+which disassembles as ordinary Thumb code). Only about 70 KB past `0x6025962C` is
+image-backed: `0x01050800` is a RAM stack top, not a module size, so addresses above
+roughly `0x01011994` map past the end of the file and are live RAM, not bytes you can read
+from the image.
 
 **SRAM `.data`/`.bss` at `0x20000000`.** A small initialised-data region and its
 zero-filled companion, set up by the same start-up copy/zero table.
