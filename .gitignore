@@ -15,10 +15,13 @@ init_param*
 *.wav
 # Firmware/working directories
 firmware/
-# Ignore everything in local/ EXCEPT its README (the tracked layout spec).
-# Note: `local/*` (not `local/`) so the negation can re-include a child.
-local/*
-!local/README.md
+# Ignore every `local/` dir at any depth (machine-only working trees).
+local/
+# At the repo ROOT only, keep local/README.md tracked (the layout spec): un-ignore
+# the root dir so git descends, re-ignore its contents, then re-include the README.
+!/local/
+/local/*
+!/local/README.md
 images/
 decrypted/
 extracted/
