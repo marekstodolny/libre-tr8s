@@ -1,5 +1,10 @@
 title: libre-tr8s
 description: Community fix & patching tools for the Roland TR-8S
+# Top-right link back to the source repository, on every page.
+aux_links:
+  "GitHub repo":
+    - "https://github.com/marekstodolny/libre-tr8s"
+aux_links_new_tab: true
 remote_theme: just-the-docs/just-the-docs@v0.10.1
 plugins:
   - jekyll-remote-theme

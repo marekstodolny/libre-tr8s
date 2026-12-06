@@ -15,13 +15,32 @@ secret middle is not. See `../PUBLISHING-POLICY.md`, `../CLAUDE.local.md` (git-i
 
 ## The agent pipeline
 
-A DeepSeek/T3 explorer-and-verifier pipeline that mines the firmware into a facts store. It has a
-**public half** committed at the repo root and a **local runtime half** here.
+A multi-agent **explorer-and-verifier** pipeline that mines the firmware into a facts store, so
+findings accumulate instead of evaporating. High-level spec:
+
+- **Roles.** *Explorer* (DeepSeek) maps a territory and returns a map + ranked leads + dead-ends +
+  any scratch tools it built. *Analyst* answers one narrow question with re-runnable evidence.
+  *Crosscheck* re-derives a claim blind (given the subject, never the conclusion). *Manager* (Claude)
+  plans, re-ranks leads, verifies the facts about to reach `docs/`, and graduates tools.
+- **Flow.** Ready leads → dispatch sandboxed workers → workers reply in a fixed schema → ingest into
+  `facts.db` → manager triages, verifies, and promotes confirmed facts into clean-room `docs/`.
+- **Verification ladder (cheapest first).** `lint` (free, mechanical) → a blind crosscheck → a Claude
+  subagent with minimal context → model escalation → the owner. A check is spent on a fact only when
+  it is about to reach `docs/`, is contradicted, or many others rely on it.
+- **Tool lifecycle.** Workers build scratch tools in `agents/tools/`; reused, tested ones graduate
+  into `../src/analysis/` (public). Reuse first, build only the gap.
+- **Store.** `facts.db` holds findings / symbols / leads / questions / lessons, each with cited,
+  re-runnable evidence. CLI: `python3 ../agents/facts/facts.py --db local/agents/facts.db …`.
+- **Providers / budget.** DeepSeek via OpenCode / T3, with per-role budgets and daily caps; workers
+  run under the `worker.sb` sandbox. Runs via `make agents-up` / `agents-explore` / `agents-runs`.
+
+It has a **public half** committed at the repo root and a **local runtime half** here. (The full
+design doc lives under `docs/superpowers/`, which is git-ignored and **not** published.)
 
 **Public (`../agents/`, committed):** `facts/` (the facts-store CLI), `roles.toml` (worker roles +
 budgets), `workflows/` (the queue), `schemas/` (reply/fact schemas), `eval/` (known-answer
-smoke-test), `sandbox/`, `render_opencode_config.py` / `render_t3_settings.py`. Design:
-`../docs/superpowers/specs/2026-12-03-agent-pipeline-design.md`; how-to: the `agent-pipeline` skill.
+smoke-test), `sandbox/`, `render_opencode_config.py` / `render_t3_settings.py`. See
+`../agents/README.md` and the `agent-pipeline` skill.
 
 **Local runtime (`agents/`):**
 
