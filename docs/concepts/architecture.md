@@ -24,6 +24,16 @@ sequencer, the user interface and page system, parameter handling, file import a
 export to the SD card, and MIDI/SysEx. When this project talks about "the image" or
 "the firmware we analyse", it means this ARM application.
 
+This application processor is **dual-core**, and the two cores split the work. The
+control firmware above — sequencer, UI, pages, parameters, files, MIDI/SysEx — runs on
+the first core (**CORE0**). The second core (**CORE1**) is the **audio engine**: it is
+released from reset at boot, runs its own firmware image (copied to `0x01100000`, with
+its own vector table and stack), and its job is to **initialize the DAC and amplifier,
+run the multi-channel sample-streaming DMA, and load, verify and enable the synthesis
+DSP programs** (a master and two slave DSP blocks). CORE1 does *not* run the MIDI path.
+This split is confirmed by reading CORE1's live image through a read-only extension of
+the project's clean-room monitor; see [open questions](../analysis/open-questions.md).
+
 **2. A small panel/housekeeping controller (a sub-CPU).** A separate microcontroller
 of the STM32F1 class handles low-level housekeeping. Its own firmware is carried
 *inside* the ARM update payload as a flat blob and is flashed to the sub-CPU over a

@@ -210,8 +210,8 @@ These are genuinely unresolved and were not forced to a conclusion.
   *What would settle it:* tracing the sub-CPU's runtime messages and the DSP voice-descriptor layout.
   See [architecture.md](../concepts/architecture.md).
 
-- **Is the ARM's second core (CORE1) started, and for what?** — Resolved for the first half:
-  **CORE1 is released from reset and runs.** The application SoC is a dual-core ARM; a complete CORE1
+- **Is the ARM's second core (CORE1) started, and for what?** — **Resolved.**
+  **CORE1 is released from reset, runs, and is the sound-engine core.** The application SoC is a dual-core ARM; a complete CORE1
   image (own vector table, stack `0x2009D0F8`, reset handler) is copied to `0x01100000` at boot. The
   boot path reaches, with no intervening conditional branch, a small MMIO routine (`0x0100CE24`) that
   pulses a per-core run/release latch (`0x40054000`+`0x28` bit0, after writing `0x40051054` and
@@ -225,11 +225,18 @@ These are genuinely unresolved and were not forced to a conclusion.
   [SysEx round-trip](internals/sysex-live-roundtrip.md)). The senders and legacy `0x4E` responder in
   the CORE1 module suggest an earlier architecture that ran MIDI there, since consolidated onto CORE0
   (inferred).
-  *Still open:* exactly **what** CORE1 does in steady state (its runtime job beyond boot), and the
-  datasheet names of the release-latch bits (we have functional names only).
-  *What would narrow it:* a CORE1-reaching monitor — a hook inside the CORE1 image, or widening the
-  current monitor's read window past `0x01050000` — to read CORE1-owned RAM live; or a BMC/ESC2
-  register map for the latch bits.
+  **What CORE1 does (resolved):** it is the **audio / DSP engine**. The running CORE0 can read the
+  CORE1 program region directly (confirmed by widening the clean-room monitor's *read-only* window to
+  cover `0x01100000` and reading it live on the unit), and the CORE1 image identifies its own role: it
+  **initializes the audio DAC and amplifier** and owns their mute/enable; it **runs a multi-channel DMA
+  controller** for sample streaming (the long contiguous blocks of interrupt-vector entries are its
+  per-channel DMA interrupts); and it **loads, verifies and enables the signal-processing programs for
+  three DSP blocks** (a master and two slaves). Its boot sequence self-boots, checks CORE0 is present
+  via the mailbox handshake, then enters a main loop and reports "DSP ready"; it carries its own
+  version, build number and image checksum. So the division of labour is now clear: **CORE0 is the
+  UI / sequencer / MIDI / file core; CORE1 is the DAC + sample-DMA + DSP sound engine.**
+  *Still open:* the datasheet names of the release-latch bits (we have functional names only).
+  *What would narrow it:* a BMC/ESC2 register map for the latch bits.
   See [architecture.md](../concepts/architecture.md), [sysex.md](internals/sysex.md).
 
 - **The 12-byte `+0x20` "id" field across containers — related forms, algorithm unresolved.**
