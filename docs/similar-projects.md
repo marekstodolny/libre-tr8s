@@ -118,7 +118,9 @@ an open thread.
 - **Product / chip:** our unit's SysEx, from the AIRA web-updater's own scripts and MIDI captures.
 - **Offers us:** a protocol-level cross-check — how the update is delivered over SysEx (utility
   addresses for the firmware and init-param writes), the on-wire device/model id, and the backup
-  chunk ids and sizes. Useful ground truth for our open SysEx model-byte question.
+  chunk ids and sizes. Its on-wire `00 00 00 45` model id was one side of the SysEx model-byte
+  question, now resolved (two engines; the live one is table-driven in the TCM module — see
+  [sysex.md](analysis/internals/sysex.md)).
 
 ## See also
 

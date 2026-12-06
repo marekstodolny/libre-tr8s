@@ -45,6 +45,14 @@ is a single step you have already done, not an improvisation invented during a p
 a current backup of your own kits, patterns and settings on an SD card first is part of the
 same habit.
 
+**Where the risk actually is.** Applying the manufacturer's **own, unmodified** update file
+through this update path is the ordinary, supported operation Roland ships for every owner; it
+carries no added risk here and is exactly what the step above has you rehearse. The risk comes
+only from supplying some **other** image — anything you have altered — because a change that will
+not boot leaves the unit unresponsive. That case is the recoverable one: the same stock update
+path, which does not depend on the running application, brings the unit back. So the rule is
+simply: a modified image is the risky input, and a pristine stock update is the undo.
+
 ## 3. Emulate before you flash
 
 Run every change against the **final patched image bytes** in a function-level emulator and

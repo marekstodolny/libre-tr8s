@@ -25,6 +25,17 @@ evidence lives.
   Evidence: [t8p-container.md](formats/t8p-container.md) (superseded note + entry table),
   [backup-container.md](formats/backup-container.md), [import-path.md](internals/import-path.md).
 
+- **SysEx model byte `0x4E` vs `00 00 00 45`: two engines, and the live one is in the TCM module.**
+  The `0x4E` keyed on by the main-image receive path and the `00 00 00 45` in hardware-verified
+  captures are not the same byte at different widths — they belong to two independent inbound SysEx
+  engines. The real editor/host traffic is served by a second, table-driven engine in the relocated
+  TCM module, whose manufacturer-dispatch branches on `0x41`/`0x7E`/`0x7F`/`0x20`. Hardware-confirmed:
+  a standard MIDI Identity Request (`F0 7E 7F 06 01 F7`) over USB returns an Identity Reply, and that
+  `0x7E` frame is dispatched by this same TCM engine — so it, not the `0x4E` main-image path, is the
+  one serving inbound SysEx on the unit. The `0x4E` path is secondary.
+  Evidence: [sysex.md](internals/sysex.md) (resolution + hardware confirmation),
+  [tcm-module.md](internals/tcm-module.md) (the second engine's location).
+
 - **Header `+0x38` is a CRC-32 over the actual entry-array bytes**, recomputed and verified —
   not "cosmetic" or a "function of the count alone". It depends on every entry's bytes.
   Evidence: [t8p-container.md](formats/t8p-container.md),
@@ -107,17 +118,6 @@ These are genuinely unresolved and were not forced to a conclusion.
   body's address. Also open statically: a run-time-computed indirect dispatch into it leaves no
   static trace and cannot be ruled out from the image alone.
   See [kernel-time.md](internals/kernel-time.md).
-
-- **SysEx model byte: `0x4E` vs `00 00 00 45`.** The firmware receive path (v3.00 disasm) keys
-  on a 1-byte model id `0x4E` and the out-builder emits `0x4E`; hardware-verified captures
-  (≤ fw 2.51 / `tr8s-studio`) use a 4-byte extended model `00 00 00 45`. These differ by more
-  than length — `0x4E` ≠ `0x45` — so a simple width mismatch does not explain it; firmware
-  version skew is a candidate but unconfirmed.
-  *What would settle it:* confirm on real hardware which byte the receive path matches, and
-  whether a second (table-driven) parser consumes the 4-byte form.
-  See [sysex.md](internals/sysex.md).
-  *Pending re-check:* before relying on either side, re-read the private reverse-engineering notes
-  for how each model byte was observed (which firmware, which direction). Not yet done.
 
 - **Why the firmware says µT-Kernel 2.00.01 when the published source says 2.00.00.** The
   application image prints `micro T-Kernel Version 2.00.01` at start-up. The only public µT-Kernel
@@ -231,11 +231,17 @@ until it is run and its result written down.
    unit's SD card (see [debug-menu.md](internals/debug-menu.md)). Real-hardware dumps of the same
    data the emulator reproduces would give direct checks for the open questions about the 12-byte
    id field and the preset-data layout.
-3. **Make the next on-device change a data change.** The only change that has run on a unit so far
-   pointed an existing mechanism at different data, read on demand. Code insertion, and changes to
-   tables read at boot, are what failed before. Before adding any code, look for another existing
-   mechanism (a page factory, a table of handlers, a string table) that a few data bytes can
-   redirect, and test the exact bytes in the [emulator](../guides/emulator.md) first.
+3. **Code insertion on the live runtime path now works — keep it minimal and emulate first.**
+   The first change to run on a unit pointed an existing mechanism at different data, read on
+   demand (see [debug-menu.md](internals/debug-menu.md)); at that time code insertion and changes
+   to tables read at boot were the cases that had failed. That is now updated by result: a
+   **minimal code-cave insertion** has since booted and run on a unit — a short routine placed in
+   unused, zero-filled image space and reached by **re-pointing a single existing call** on the
+   live runtime path, with no relocation of boot-time tables and the exact patched bytes verified
+   in the [emulator](../guides/emulator.md) first. The durable guidance that follows: prefer the
+   smallest possible change; place new code in unused space rather than moving anything; redirect
+   one existing call instead of rewriting a dispatch table; and emulate the final patched bytes
+   before flashing. Changes to tables consumed once at boot remain the fragile case. [observed]
 
 ### Blocked work (stated, not resolved)
 

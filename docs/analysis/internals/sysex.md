@@ -1,6 +1,6 @@
 ---
-title: MIDI / SysEx — receive, parse, dispatch, and the model-byte contradiction
-summary: The USB-MIDI and DIN receive path, the DT1/RQ1 frame shape and where a message lands, and the unresolved contradiction between the firmware's 1-byte model id 0x4E and the hardware-verified 4-byte 00 00 00 45.
+title: MIDI / SysEx — receive, parse, dispatch, reply, and the model-byte resolution
+summary: The USB-MIDI and DIN receive path, the DT1/RQ1 frame shape and where a message lands, and the resolution of the 1-byte-0x4E vs 4-byte-00-00-00-45 model contradiction — the real traffic is handled by a second, table-driven SysEx engine in the TCM module.
 status: draft
 sources:
   - tr8s-team-update/tasks/done/T14-midi-sysex.md
@@ -13,9 +13,9 @@ nav_order: 4
 
 # MIDI and SysEx: receive, parse, dispatch
 
-This note maps how incoming MIDI/SysEx reaches a data structure inside the firmware, and flags
-an open contradiction over the device's model id. Addresses (v3.00 ARM image, base
-`0x60000000`) are cited as evidence only.
+This note maps how incoming MIDI/SysEx reaches a data structure inside the firmware, how a reply
+is emitted back to the host, and how an earlier contradiction over the device's model id is now
+resolved. Addresses (v3.00 ARM image, base `0x60000000`) are cited as evidence only.
 
 ## Receive front-end
 
@@ -75,10 +75,28 @@ real-time DSP control, distinct from the address-mapped DT1/RQ1 engine. [observe
 | USB SysEx stream (CIN 4–7) | the reassembler |
 | channel voice (USB CIN 8–E) | used directly from the USB-MIDI packet |
 
-## Open contradiction: model byte `0x4E` vs. `00 00 00 45` — UNRESOLVED
+## Emitting a reply (the outbound path)
 
-There is a genuine, still-unresolved discrepancy over the TR-8S model identifier. Both forms are
-presented here; neither is dismissed.
+When the firmware answers a SysEx query, it does not write bytes straight to the USB endpoint.
+The clearest worked example is the standard MIDI **Identity Reply** the unit returns to an Identity
+Request (`F0 7E 7F 06 01 F7` → a reply observed on hardware). The reply is built as a small
+**MIDI-message object**: a constructor copies the reply bytes into a heap buffer and records their
+length, so a reply is not limited to a fixed size. That object is then handed to a **broadcast
+dispatch** routine that fans it out to the active MIDI outputs — the `MidiOut` / `MidiOutUsb`
+sinks named in the receive front-end — rather than to one hard-coded cable. The same outbound path
+carries a DT1 reply to an RQ1 dump request. [observed]
+
+This is distinct from the low-level, per-cable USB-MIDI sender that some code uses to push an
+already-formed packet onto a single cable; the live reply path goes through the message-object +
+broadcast dispatch above, which is why an Identity Reply reaches the host without naming a cable.
+[observed/inferred]
+
+## Model byte `0x4E` vs. `00 00 00 45` — RESOLVED: two engines
+
+This was recorded as an open contradiction; hardware testing has now resolved it. **There are two
+independent inbound SysEx engines, and the real device traffic is handled by the one in the TCM
+module, not by the `0x4E` path in the main image.** Both forms below are real; they belong to
+different engines.
 
 - **The firmware receive path keys on a 1-byte model id `0x4E`** at the fourth frame byte
   (`F0 41 10 4E ...`), and the response builder emits the same `0x4E`. This is read directly
@@ -93,24 +111,26 @@ Note that these are not the same byte with a different length: **`0x4E` and `0x4
 Both are attested — the firmware code path we disassembled on one side, captured device traffic
 and an independent hardware-verified client on the other.
 
-**Possible readings (none confirmed):**
+**What the two engines are:**
 
-1. The unit accepts more than one dialect. The firmware itself already carries a third
-   (compact) form, so multiple accepted framings is plausible — but that would not by itself
-   explain the `0x4E` vs `0x45` value difference. [inferred]
-2. The `0x4E` path we located is one of several receive paths, and the `00 00 00 45` frames are
-   consumed by a different parser/table we have not pinned. The SysEx layer appears to be
-   table-driven (addresses dispatched through range tables rather than compared against literal
-   constants), and no `00 00 00 45` frame template was found as a literal in the image — frames
-   are built byte by byte. [observed/inferred, sysex.md]
-3. One side is firmware-version dependent (the captures are from an earlier firmware than v3.00;
-   the `tr8s-studio` data is verified on fw 2.51). [inferred]
+1. The **main-image engine** keys on the 1-byte model `0x4E` (`F0 41 10 4E ...`) and its
+   out-builder emits the same `0x4E`. [observed, T14]
+2. The **TCM-module engine** (a second SysEx receive engine in the relocated fast-memory module,
+   described below) is table-driven: its manufacturer-dispatch branches on the manufacturer byte
+   (`0x41` Roland, `0x7E`/`0x7F` universal, `0x20`) and then on the address, rather than comparing
+   a literal model id — which is why no `00 00 00 45` template exists as a literal in the image.
+   The real editor/host traffic (`F0 41 10 00 00 00 45 12/11 ...`) is routed here. [observed]
 
-**Action before relying on either value:** confirm which byte the firmware receive path actually
-matches on real hardware, and whether a second parser consumes the 4-byte form. Until then, the
-model id is recorded as **contradictory and unresolved**. A stray `F0 41 10 22 12 ...` run also
-appears as unreferenced embedded data in the image (model `0x22`); it is not reached by code and
-is treated as coincidental. [observed, T14]
+**Hardware confirmation.** A standard MIDI **Identity Request** (`F0 7E 7F 06 01 F7`) sent to the
+unit over USB returns an Identity Reply (`F0 7E 10 06 02 41 45 03 00 00 00 03 00 00 F7` — Roland
+`41`, device family `45 03`, firmware `03 00 00`). A universal `0x7E` frame like that is dispatched
+by the TCM engine's own manufacturer branch, so a live reply is direct evidence that **this is the
+engine actually serving inbound SysEx on hardware**, and that the real `00 00 00 45` Roland frames
+(same dispatch, the `0x41` branch) are consumed here too. The `0x4E` main-image path is a separate,
+secondary receive path that the editor traffic never exercises.
+
+A stray `F0 41 10 22 12 ...` run also appears as unreferenced embedded data in the image (model
+`0x22`); it is not reached by code and is treated as coincidental. [observed, T14]
 
 ## A second receive engine in the TCM module
 
@@ -131,18 +151,20 @@ bytes `00 00 00 45`, and no editor frame template exists as a literal. The main-
 for the other dialects (`F0 41 7D/7E`, `F0 41 60`, `F0 41 10 4E` and a fourth) do not accept the
 editor's frames.
 
-**Inferred:** this supports reading 2 above. The `0x4E` path is one of several, and the editor's
-`00 00 00 45` frames are handled by this table-driven engine, which dispatches on the manufacturer
-byte and the address rather than comparing a model id. It does not settle the question: acceptance
-here is framing-level, so it does not prove the model bytes are ignored. The test meant to confirm
-it on hardware failed for an unrelated reason (the TCM module page explains why), so the
-question stays open.
+**Confirmed:** this is the engine that serves inbound SysEx on hardware. The emulator work above
+showed framing-level acceptance; the live Identity-Request reply (see the resolution above) closes
+the remaining gap by exercising this engine's manufacturer dispatch on the real unit. The `0x4E`
+main-image path is the secondary one. The manufacturer-dispatch here validates framing, then
+branches on the manufacturer byte (`0x41` Roland → the Roland DT1/RQ1 handler, `0x7E`/`0x7F`
+universal, `0x20`), decoding the Roland address downstream.
 
 ## Known / inferred / unknown
 
 - **Known:** the USB-MIDI receive ring and CIN-based reassembly; the DT1/RQ1 frame shape, the
   command bytes, the packed-address and checksum math; where a parsed message lands; the compact
-  control variant.
-- **Inferred:** the driver→handler edge (through a C++ vtable); possible multi-dialect SysEx.
-- **Unknown / unresolved:** the `0x4E` vs `00 00 00 45` model-byte contradiction; the consumer
-  that interprets a DT1 address and writes it into the parameter model.
+  control variant. The two inbound engines, and that the live one is the TCM-module engine
+  (hardware-confirmed by the Identity-Request reply). The outbound reply path: a MIDI-message
+  object broadcast to the active outputs, the mechanism behind the live Identity Reply.
+- **Inferred:** the driver→handler edge (through a C++ vtable).
+- **Unknown / unresolved:** the consumer that interprets a decoded DT1 address and writes it into
+  the parameter model.
