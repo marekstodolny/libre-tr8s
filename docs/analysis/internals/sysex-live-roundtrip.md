@@ -47,8 +47,9 @@ one right one.
   `0x01008754`, Roland handler `0x01008686`) *is* the live parser — but its island has no static
   callers; its receive entry is a callback installed in RAM at boot. A hook placed on those bytes is
   never statically reached, and a build that patched them was silent.
-- **CORE1.** The second core is dormant on a running unit; the live editor path is CORE0. Code
-  placed in CORE1's image never executes.
+- **CORE1.** The second core *does* run (it is released from reset at boot — see
+  [open-questions.md](../open-questions.md)), but its USB-MIDI module is dead code: the live editor
+  path is CORE0, and the inbound-SysEx code placed in CORE1's image never executes.
 - **A non-Roland envelope.** A bare `F0 7D …` request is discarded by the manufacturer-ID router
   before any handler sees it (see framing, below).
 
