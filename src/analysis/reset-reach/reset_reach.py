@@ -28,10 +28,23 @@ import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "..", "..", "..", ".."))
+
+
+def repo_root():
+    d = HERE
+    while True:
+        if os.path.exists(os.path.join(d, "Makefile")) and os.path.isdir(os.path.join(d, "src")):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            raise SystemExit("cannot locate repo root (no Makefile above %s)" % HERE)
+        d = parent
+
+
+ROOT = repo_root()
 DISASM_DIR = os.path.join(ROOT, "src", "analysis", "thumb-disasm")
 
-LINE_RE = re.compile(r"^\s*([0-9a-f]{8}):\s+(\S+)\s*(.*)$")
+LINE_RE = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
 HEX_RE = re.compile(r"0x([0-9a-f]+)")
 COND_B = ("beq", "bne", "bhs", "blo", "bmi", "bpl", "bhi", "bls",
           "bge", "blt", "bgt", "ble", "cbz", "cbnz")
