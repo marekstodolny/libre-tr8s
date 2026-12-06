@@ -60,8 +60,9 @@ service completion interrupts. The DSP then does the synthesis on its own.
   update, but peripheral to sound.
 - **BMC DSP** — the drum-synthesis engine itself. It runs off the ARM core, but it is
   **not** wholly absent from the update image: an ARM-side DSP-driver module staged at
-  boot carries DSP program **data payloads** in-image, alongside a separate external
-  region. Which bytes are the DSP's operational program is an open question (see below).
+  boot carries the DSP's **operational program** as data payloads in-image, which CORE1
+  copies into the DSP apertures and verifies at boot (see open unknowns below). The
+  separate external region holds wave/sample data, not DSP code.
 
 ## Why this matters
 
@@ -108,10 +109,13 @@ is the practical route for owners. No flash dump exists in this project today.
 
 - The exact serial framing on the ARM↔DSP mailbox and the DSP voice-descriptor memory
   layout are only partially recovered.
-- Whether the DSP program lives *inside* the ARM app or in external flash is now
-  partly answered, and the answer is "some of each". The reset path stages a ~1.2 MiB
-  ARM module to SDRAM that disassembles as a coherent image — a **DSP-platform driver**
-  (it carries a C++ source path naming it) — with DSP program **data payloads** embedded
-  in it. Separately, an external flash window (CRC-checked at boot) holds *different*
-  bytes. Which of these is the DSP's *operational* program still needs a live hardware
-  read to settle. See the [open questions](../analysis/open-questions.md).
+- Where the DSP program lives is now **settled**: the DSP's *operational* program ships
+  **inside the ARM app**, as data payloads within the ~1.2 MiB DSP-platform driver module
+  the reset path stages to SDRAM. CORE1 carries a `{source, destination, size}` descriptor
+  table whose sources point into that staged module and whose destinations are the DSP
+  program apertures (`0x41_xx_0000`); at boot CORE1 copies each payload into its aperture
+  and reads it back to verify. The external flash window (CRC-checked at boot) holds
+  *different* bytes — wave/sample storage, not DSP code. Cross-checked against the TR-6S
+  image, which carries a table of identical shape with the same apertures and sizes and
+  only the source pointers shifted (fixed silicon map, per-product program bytes). See the
+  [open questions](../analysis/open-questions.md).

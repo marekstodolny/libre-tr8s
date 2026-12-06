@@ -175,6 +175,24 @@ These are genuinely unresolved and were not forced to a conclusion.
   staged `0x60C00000` blob on a running unit without a flash dump, and compare them against the
   in-image payloads.
 
+  **Resolved (CORE1 descriptor table, offline — the operational program ships in-image).** Reading
+  CORE1's own image settles it without a flash dump. CORE1 holds a small fixed-stride descriptor
+  table (a pointer in its code resolves the base) of `{source, destination, size}` records. The
+  **destinations** are the DSP program apertures `0x41_xx_0000`; the **sources** are pointers *into
+  the staged `0x60C0_0000` driver module* (the same in-image blob above). The records group as six
+  per-DSP pairs — a **program** list and a **DRAM-IO** list each — plus a tail, matching the image's
+  own `VerifyProg` / `VerifyDrProg` strings across a master and two slave blocks. At boot CORE1 walks
+  the table, copies each source into its DSP aperture, and **reads every written byte back and
+  compares** it to the stored copy. So the DSP's *operational* program is the **in-image, SDRAM-staged
+  payload** — not the external `0x10000000` window, which is therefore wave/sample storage rather than
+  DSP code. **Cross-product check:** the TR-6S v2.00 image carries a table of identical shape with the
+  **same destination apertures and sizes** and only the source pointers shifted — so the aperture map
+  is fixed BMC silicon across the family while the program bytes are per-product. (Derived offline from
+  the decrypted TR-8S and TR-6S images with a small structural scanner; no live read needed. An
+  independent community BMC-DSP project reaches a consistent "reloads from the CORE1 image" picture and
+  additionally reports the DSP program RAM is itself readable/writable with a partly-decoded ISA — not
+  yet reproduced here, tracked as a lead.)
+
 - **Boot-time integrity check — image-level value located; who enforces it is still open.**
   The image-level integrity value is now identified: a **CRC-32 of the whole decrypted application
   image**, carried in the clear `App1_Main` header at `+0x50` (verified — it equals the zlib CRC-32
