@@ -125,7 +125,7 @@ Not yet graduated (no reuse yet, no firmware-free test, or deliberately kept loc
 | `gen_midi_variant.py` · `gen_cable_variant.py` | generate reply-transport variants from the base source (rewrite the emit idiom) |
 | `monitor_e18*.s`, `monitor_{ping,peek,poke,rcall,rdt1,call,tcm}.s` | the monitor source variants — hook sites and reply transports we tried (e18 is the live one; midi is the host reply path) |
 | `monitor_emu_*.py` | emulation harnesses that run each variant through the real CORE0 classifier and check the reply bytes/mask |
-| `host/tr8s_monitor.py` | host client — `ping` / `peek` / `poke` / `call` over USB-MIDI (sends the Roland DT1 envelope, parses the `F0 7D …` reply) |
+| `host/tr8s_monitor.py` | host client — `ping` / `peek` / `poke` / `call` over USB-MIDI (sends the Roland DT1 envelope, parses the `F0 7D …` reply). All host tools take a **machine-global `flock`** (`~/.cache/tr8s/monitor.lock`, same across worktrees) before opening the port, so only one session drives the single unit at a time; others wait and report who holds it (`HardwareLock`; env `TR8S_MONITOR_LOCK` / `TR8S_LOCK_TIMEOUT` / `TR8S_LOCK_FORCE`) |
 | `host/diag_probe.py` · `peek_probe.py` | raw-reply probes (send one frame, dump every sysex seen) for debugging the wire |
 | `host/capture_sysex.py` | capture live SysEx traffic (used to learn the real editor framing) |
 | `images/` | the built flashable images — git-ignored (firmware), never listed as content |
