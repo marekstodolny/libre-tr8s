@@ -210,20 +210,26 @@ These are genuinely unresolved and were not forced to a conclusion.
   *What would settle it:* tracing the sub-CPU's runtime messages and the DSP voice-descriptor layout.
   See [architecture.md](../concepts/architecture.md).
 
-- **Is the ARM's second core (CORE1) started at all, and if so for what?** The application SoC is a
-  dual-core ARM. A complete CORE1 image is built and copied to `0x01100000` at boot — its own vector
-  table, stack (`0x2009D0F8`) and reset handler (observed). Within it, the **USB-MIDI / MIDI-RX
-  module is provably dead code**: its constructor, USB-MIDI drain and packet-consumer entry points
-  have zero callers, zero pointer references and no vector slot anywhere in the delivered image — a
-  closed call graph with no static entry (observed). That is why the live MIDI path runs entirely on
-  **CORE0** (see [SysEx round-trip](internals/sysex-live-roundtrip.md)) and why a CORE0 write to the
-  shared USB-MIDI ring is never drained. What is **not** established is whether CORE1 is released from
-  reset for some other purpose or left parked entirely — we proved the MIDI module is unreachable, not
-  that the core is halted. The senders and the legacy `0x4E` responder living in the CORE1 module
-  suggest an earlier architecture that ran MIDI I/O there, since consolidated onto CORE0 (inferred).
-  *What would settle it:* with the live monitor, read a CORE1-owned RAM location (e.g. near its stack)
-  twice to see if it changes, or read the SoC's core-1 reset/power register; statically, trace the
-  reset path for a second-core release.
+- **Is the ARM's second core (CORE1) started, and for what?** — Resolved for the first half:
+  **CORE1 is released from reset and runs.** The application SoC is a dual-core ARM; a complete CORE1
+  image (own vector table, stack `0x2009D0F8`, reset handler) is copied to `0x01100000` at boot. The
+  boot path reaches, with no intervening conditional branch, a small MMIO routine (`0x0100CE24`) that
+  pulses a per-core run/release latch (`0x40054000`+`0x28` bit0, after writing `0x40051054` and
+  clearing a bit of `0x40051058`). CORE0 then **waits on a handshake**: it polls a status word
+  (`0x0100CE52`) that only becomes ready once CORE1, from its own boot code, writes two mailbox
+  fields. Because the unit boots and responds at all, CORE1 **demonstrably executed** that boot code —
+  a held core would wedge CORE0 at the poll (observed chain; proof-by-boot). Separately, the CORE1
+  **USB-MIDI / MIDI-RX module is provably dead code** — its constructor, drain and consumer entry
+  points have zero callers, pointer references or vector slots — so CORE1 runs its own kernel/boot but
+  **not** the MIDI path, which lives entirely on **CORE0** (see
+  [SysEx round-trip](internals/sysex-live-roundtrip.md)). The senders and legacy `0x4E` responder in
+  the CORE1 module suggest an earlier architecture that ran MIDI there, since consolidated onto CORE0
+  (inferred).
+  *Still open:* exactly **what** CORE1 does in steady state (its runtime job beyond boot), and the
+  datasheet names of the release-latch bits (we have functional names only).
+  *What would narrow it:* a CORE1-reaching monitor — a hook inside the CORE1 image, or widening the
+  current monitor's read window past `0x01050000` — to read CORE1-owned RAM live; or a BMC/ESC2
+  register map for the latch bits.
   See [architecture.md](../concepts/architecture.md), [sysex.md](internals/sysex.md).
 
 - **The 12-byte `+0x20` "id" field across containers — related forms, algorithm unresolved.**
@@ -248,9 +254,13 @@ until it is run and its result written down.
 
 A new capability changes what several of these cost: a **live memory read/write over USB-MIDI SysEx**
 now works on a running unit (see [SysEx round-trip](internals/sysex-live-roundtrip.md)). Reads that
-previously implied a hardware flash-dump — the DSP `0x10000000` region, the staged `0x60C00000` blob,
-CORE1 RAM — are now one-shot live reads, and enforcement questions (the 12-byte id field) are testable
-with a live write. Prefer that to a flash where it applies.
+previously implied a hardware flash-dump are now one-shot live reads *within the monitor's allowed
+windows* (SDRAM `0x60000000–0x60FFFFFF`, TCM `0x01000000–0x0104FFFF`, SRAM). The staged `0x60C00000`
+blob has been read this way and **matches its in-image source byte-for-byte** (the boot copy is
+confirmed live). The DSP `0x10000000` region and **CORE1 RAM (`0x0110xxxx`) are *outside* that window**
+— the current monitor NAKs them; reaching them needs a wider read window or a CORE1-side hook (see the
+CORE1 item above). Enforcement questions (the 12-byte id field) are testable with a live write where
+the target is in-window. Prefer a live read to a flash where it applies.
 
 1. **Compare the firmware's kernel with the published µT-Kernel 2.00.00 source.** The source is
    already a BYO product (`utk-2.00.00-tree`). Match the system-call table, the init sequence and
