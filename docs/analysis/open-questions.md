@@ -167,9 +167,13 @@ These are genuinely unresolved and were not forced to a conclusion.
   Separately, an **external `0x10000000` region** (first 1 MiB, CRC-checked at boot) holds *different*
   bytes and is the more likely home of the DSP's runtime program memory. The MC-101/MC-707 images
   stage differently (a DMA engine; separate `C1A`/`C1C` container members), so the arrangement is
-  product-dependent. What remains genuinely open — and needs one live dump to settle — is which bytes
+  product-dependent. What remains genuinely open — and needs one live read to settle — is which bytes
   are the DSP's *operational* program: the in-image payloads, the external `0x10000000` region, or
   both in sequence.
+  *Now cheaper to attack:* a live memory read over SysEx (see
+  [SysEx round-trip](internals/sysex-live-roundtrip.md)) can sample the `0x10000000` region and the
+  staged `0x60C00000` blob on a running unit without a flash dump, and compare them against the
+  in-image payloads.
 
 - **Boot-time integrity check — image-level value located; who enforces it is still open.**
   The image-level integrity value is now identified: a **CRC-32 of the whole decrypted application
@@ -206,6 +210,22 @@ These are genuinely unresolved and were not forced to a conclusion.
   *What would settle it:* tracing the sub-CPU's runtime messages and the DSP voice-descriptor layout.
   See [architecture.md](../concepts/architecture.md).
 
+- **Is the ARM's second core (CORE1) started at all, and if so for what?** The application SoC is a
+  dual-core ARM. A complete CORE1 image is built and copied to `0x01100000` at boot — its own vector
+  table, stack (`0x2009D0F8`) and reset handler (observed). Within it, the **USB-MIDI / MIDI-RX
+  module is provably dead code**: its constructor, USB-MIDI drain and packet-consumer entry points
+  have zero callers, zero pointer references and no vector slot anywhere in the delivered image — a
+  closed call graph with no static entry (observed). That is why the live MIDI path runs entirely on
+  **CORE0** (see [SysEx round-trip](internals/sysex-live-roundtrip.md)) and why a CORE0 write to the
+  shared USB-MIDI ring is never drained. What is **not** established is whether CORE1 is released from
+  reset for some other purpose or left parked entirely — we proved the MIDI module is unreachable, not
+  that the core is halted. The senders and the legacy `0x4E` responder living in the CORE1 module
+  suggest an earlier architecture that ran MIDI I/O there, since consolidated onto CORE0 (inferred).
+  *What would settle it:* with the live monitor, read a CORE1-owned RAM location (e.g. near its stack)
+  twice to see if it changes, or read the SoC's core-1 reset/power register; statically, trace the
+  reset path for a second-core release.
+  See [architecture.md](../concepts/architecture.md), [sysex.md](internals/sysex.md).
+
 - **The 12-byte `+0x20` "id" field across containers — related forms, algorithm unresolved.**
   Three containers carry a 12-byte field at header `+0x20`: in an export `.t8p` it is a *fixed*
   per-firmware constant; in a PCMT record a same-width field overlaps that constant plus a small
@@ -214,7 +234,10 @@ These are genuinely unresolved and were not forced to a conclusion.
   mechanism, and whether the device enforces the init-file value (versus keeping it only as a
   fingerprint), is open.
   *What would settle it:* derive the init-file value from the section bytes (identify the
-  hash/checksum), and test on hardware whether a wrong value is rejected.
+  hash/checksum), and test on hardware whether a wrong value is rejected. The enforcement half is
+  now directly testable with a live memory write over SysEx (see
+  [SysEx round-trip](internals/sysex-live-roundtrip.md)): write a wrong value into the loaded
+  structure and observe whether the unit rejects or ignores it.
   See [init-param.md](formats/init-param.md), [t8p-container.md](formats/t8p-container.md),
   [kit-tone-pcmt-records.md](formats/kit-tone-pcmt-records.md).
 
@@ -222,6 +245,12 @@ These are genuinely unresolved and were not forced to a conclusion.
 
 Not questions about the device so much as experiments, in rough order. Each one is a hypothesis
 until it is run and its result written down.
+
+A new capability changes what several of these cost: a **live memory read/write over USB-MIDI SysEx**
+now works on a running unit (see [SysEx round-trip](internals/sysex-live-roundtrip.md)). Reads that
+previously implied a hardware flash-dump — the DSP `0x10000000` region, the staged `0x60C00000` blob,
+CORE1 RAM — are now one-shot live reads, and enforcement questions (the 12-byte id field) are testable
+with a live write. Prefer that to a flash where it applies.
 
 1. **Compare the firmware's kernel with the published µT-Kernel 2.00.00 source.** The source is
    already a BYO product (`utk-2.00.00-tree`). Match the system-call table, the init sequence and
@@ -242,6 +271,8 @@ until it is run and its result written down.
    smallest possible change; place new code in unused space rather than moving anything; redirect
    one existing call instead of rewriting a dispatch table; and emulate the final patched bytes
    before flashing. Changes to tables consumed once at boot remain the fragile case. [observed]
+   The live-path hook site, the reply route, the request framing and the dead-ends are written up
+   in [SysEx round-trip](internals/sysex-live-roundtrip.md).
 
 ### Blocked work (stated, not resolved)
 

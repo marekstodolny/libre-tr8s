@@ -99,7 +99,10 @@ Why it is the model for later work:
 - **Four bytes, fully checkable** in the image before flashing.
 
 The lesson: prefer changing what the firmware already does, by pointing an existing mechanism at
-different data, over inserting a new mechanism where there is no room.
+different data, over inserting a new mechanism where there is no room. A later, larger step — a
+minimal **code-cave insertion** on the live SysEx receive path — has since also run on a unit; its
+hook site, reply route and dead-ends are written up in
+[SysEx round-trip](sysex-live-roundtrip.md).
 
 ## Other ideas (hypotheses)
 

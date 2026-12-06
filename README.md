@@ -14,10 +14,26 @@ engineering for maintenance and interoperability. We believe the owner of a piec
 hardware should be able to repair it and adapt it to their own needs when the manufacturer
 no longer ships updates.
 
-> **Status:** early. The offline half is mature — file formats, the export/import path, and
-> the firmware's data model are documented and reproduced in a function-level emulator. The
-> on-device half (running your own code safely on the unit) is work in progress. See
-> [Project status](#project-status).
+## Status at a glance
+
+| Where we are | Status |
+|---|---|
+| Offline toolkit + emulator — file formats, byte-exact repack of your own update, clean-room docs | 🟢 Done |
+| A data-only change on a real unit — opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) | 🟢 Done |
+| Running our own code on the unit — live USB-MIDI [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek / poke / call) | 🟢 Done |
+| First real bug fix or owner feature on the unit | 🟡 In progress |
+| Settling open hardware questions with the live monitor | 🟡 In progress |
+| A patch system — apply our changes to a user-sourced image | 🟡 In progress |
+| A "hello world" by modifying the original image (visual / UI change) | 🟡 In progress |
+| An extension / feature / modding framework | 🔴 Not yet |
+| A "hello world" as a 100% custom image | 🔴 Not yet |
+| A full custom-firmware system | 🔴 Not yet |
+
+*The drum-synth DSP engine stays a hard wall — its microcode is not in the ARM image (see
+[Scope and ceiling](#scope-and-ceiling-set-expectations-honestly)).*
+
+→ See **[ROADMAP.md](ROADMAP.md)** for the checklist, [Project status](#project-status) for detail,
+and the [docs](https://marekstodolny.github.io/libre-tr8s/) for depth.
 
 ---
 
@@ -78,18 +94,32 @@ useful playground; one hard wall. Features are designed to live inside the ARM's
 
 ```
 libre-tr8s/
-  README.md                        this file
-  PUBLISHING-POLICY.md             what may / must not be published here
-  .gitignore                       firmware and asset types excluded by construction
-  .claude/skills/publishing-guard  pre-commit guard enforcing the policy
+  README.md · ROADMAP.md · QUICKSTART.md   start here
+  PUBLISHING-POLICY.md                      what may / must not be published here
+  docs/                                     documentation (and the published site)
+  src/                                      our tooling:
+    formats/                                  readers/writers, incl. the Rust tr8s-core crate
+    emulator/                                 the function-level emulator (offline testing)
+    analysis/                                 graduated analysis tools
+    device/ · patching/                       firmware-side and patch code
+  tools/                                    supporting scripts (docs preview, …)
+  agents/                                   the analysis-pipeline harness
+  artifacts/                                BYO firmware + built products — git-ignored (only MANIFEST tracked)
+  local/                                    machine-only, git-ignored — never committed (see below)
+  Makefile                                  build / preview targets (make docs, make products, …)
+  .claude/skills/publishing-guard           pre-commit guard enforcing the policy
 ```
-
-Content directories (documentation, host-side tooling, Rust crates) are added as that work
-lands; they are not pre-created empty.
 
 Firmware and binary artifacts are **git-ignored on purpose** (see `.gitignore`) so that a
 manufacturer file can never be committed by accident. Keep your own firmware outside the repo,
 or in an ignored path.
+
+The **`local/`** tree is the machine-only side of the project: it stays off GitHub by design and
+holds your own firmware key material, the grey-area decrypt/build research that sits outside this
+repo's clean-room line, bulky intermediate outputs, and the analysis-pipeline runtime. What is
+*learned* there is written up clean-room in `docs/`; what is *done* there — anything touching the
+manufacturer's key or ciphertext — never enters the repo. Its layout is documented in a
+`local/README.md` that is itself git-ignored.
 
 ## Project status
 
@@ -102,11 +132,12 @@ or in an ignored path.
 | Function-level emulator (offline testing) | round-trips real data through the firmware's own code |
 | Byte-exact repack of a user-supplied update | proven (no-change rebuild is identical) |
 | A data-only change on a real unit | worked: four bytes of data opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) |
-| Running your own code on the unit | **in progress** — the current focus |
+| Running your own code on the unit | worked: a code-cave insertion runs a live [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek/poke/call) |
+| Shipping a real bug fix / owner feature | **in progress** — the current focus |
 
-**Current goal:** a safe, reversible, emulator-gated way to run a small piece of our own code
-on the unit — the on-device "hello world" — after which bug fixes and custom features become
-ordinary edit cycles.
+**Current goal:** turn the on-device foothold into the first real fix or feature — the "hello world"
+of running our own code is done — and use the live monitor to settle the remaining hardware
+questions. From here, fixes and features are ordinary emulator-gated edit cycles.
 
 ## Safety model
 

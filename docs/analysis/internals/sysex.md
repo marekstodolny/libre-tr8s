@@ -91,6 +91,10 @@ already-formed packet onto a single cable; the live reply path goes through the 
 broadcast dispatch above, which is why an Identity Reply reaches the host without naming a cable.
 [observed/inferred]
 
+For how a custom handler reaches this receive path and uses this reply route in practice — the hook
+site, the one sender that reaches the host, the request framing, and the dead-ends to skip — see
+[SysEx round-trip](sysex-live-roundtrip.md).
+
 ## Model byte `0x4E` vs. `00 00 00 45` — RESOLVED: two engines
 
 This was recorded as an open contradiction; hardware testing has now resolved it. **There are two

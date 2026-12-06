@@ -15,7 +15,10 @@ init_param*
 *.wav
 # Firmware/working directories
 firmware/
-local/
+# Ignore everything in local/ EXCEPT its README (the tracked layout spec).
+# Note: `local/*` (not `local/`) so the negation can re-include a child.
+local/*
+!local/README.md
 images/
 decrypted/
 extracted/
