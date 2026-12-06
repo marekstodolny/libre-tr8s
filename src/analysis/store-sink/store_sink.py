@@ -36,7 +36,7 @@ def repo_root():
 sys.path.insert(0, os.path.join(repo_root(), "src", "analysis", "thumb-disasm"))
 import thumb_disasm  # noqa: E402
 
-LINE = re.compile(r"^\s*([0-9a-f]{8}):\s+(\S+)\s*(.*)$")
+LINE = re.compile(r"^\s*([0-9a-f]{1,8}):\s+(\S+)\s*(.*)$")  # {1,8}: objdump drops leading zeros for low bases (e.g. TCM 0x01xxxxxx -> 7 digits)
 STORE = re.compile(
     r"^(str|strd|strh|strb)(\.w)?\s+(\w+)(?:,\s*(\w+))?,\s*\[(\w+)(?:,\s*#(0x[0-9a-f]+|\d+))?\]"
 )

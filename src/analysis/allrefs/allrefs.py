@@ -67,7 +67,7 @@ def main(argv):
     targets = {addr, addr | 1}
 
     data = open(image, "rb").read()
-    line_re = re.compile(r"^\s*([0-9a-f]{8}):\s+(\S+)\s*(.*)$")
+    line_re = re.compile(r"^\s*([0-9a-f]{1,8}):\s+(\S+)\s*(.*)$")  # {1,8}: objdump drops leading zeros for low bases (e.g. TCM 0x01xxxxxx -> 7 digits)
     num_re = re.compile(r"0x([0-9a-f]+)")
 
     calls, branches, imm_refs, mw = [], [], [], []

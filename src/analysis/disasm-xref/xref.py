@@ -45,7 +45,7 @@ def main(argv):
 
     callers = []
     imm_refs = []
-    line_re = re.compile(r"^\s*([0-9a-f]{8}):\s+(\S+)\s*(.*)$")
+    line_re = re.compile(r"^\s*([0-9a-f]{1,8}):\s+(\S+)\s*(.*)$")  # {1,8}: objdump drops leading zeros for low bases (e.g. TCM 0x01xxxxxx -> 7 digits)
     for line in disassemble(image, base).splitlines():
         m = line_re.match(line)
         if not m:
