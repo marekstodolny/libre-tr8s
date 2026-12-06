@@ -66,3 +66,7 @@ test-byo:
 	done; true
 
 include agents/agents.mk
+
+# Optional machine-local make fragments (gitignored `local/`; absent in a clean checkout, so
+# the dash makes this a no-op there). Keeps personal/local-only targets out of the committed file.
+-include local/*.mk
