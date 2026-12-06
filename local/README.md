@@ -54,32 +54,51 @@ smoke-test), `sandbox/`, `render_opencode_config.py` / `render_t3_settings.py`. 
 | `agents/monitor_balance.sh` · `resume_balance.sh` (+ `.log`) | spend/balance watchers for the paid stack |
 | `agents/tools/` | the scratch analysis tools below (reused ones graduate into `../src/analysis/`) |
 
-## Analysis tools (`agents/tools/` — 32 folders)
+## Analysis tools
 
 Each is a small Python tool that takes the firmware image (+ args) and prints analysis; the pipeline
-builds them on demand and promotes the reused ones. Grouped by job:
+builds them on demand and **promotes the reused, tested ones into `../src/analysis/` (public)** —
+reuse first, build only the gap. Graduation copies the tool out, repoints the registry, and the
+scratch original is removed, so a graduated tool lives in exactly one place.
+
+### Graduated → `../src/analysis/` (public, committed)
+
+These no longer live under `agents/tools/`; the facts-DB registry points at their `src/analysis/`
+path and each ships a firmware-free `--self-test`:
 
 | Tool | What it does |
 |---|---|
-| `word-table` | dump a region as 32-bit words (literal pools, tables) |
+| `thumb-disasm` | Thumb-2 disassembler (shared library the others reuse) |
 | `disasm-xref` | Thumb-2 disassembly + find cross-references |
-| `crc-xref` (`allrefs.py`) | every reference to an address, image-wide |
-| `refscan` · `range-xref` · `singleton-xref` | scan references to a value / into a range / find the sole caller |
-| `reset-reach` | reachability from the boot/reset path (what boot actually reaches) |
+| `allrefs` | every reference to an address, image-wide |
+| `refscan` | scan references to a value |
+| `word-table` | dump a region as 32-bit words (literal pools, tables) |
+| `mmio-census` | census of MMIO register accesses |
+| `reset-reach` | reachability from the boot/reset path |
+| `store-sink` | who writes an address (store-sink scan) |
+| `tcm_clock` | TCM-module / clock-path analysis |
+| `systick-writer-tick-check` | SysTick writer / tick sanity check |
+| `pcmt_dump` | dump PCMT records |
+| `vptr-hook-test` · `vptr-writer-test` | test a vtable-pointer hook; find who writes a vptr |
+| `flash-vs-runtime` | diff a flash image against observed runtime state |
+
+### Local scratch (`agents/tools/` — 19 folders)
+
+Not yet graduated (no reuse yet, no firmware-free test, or deliberately kept local):
+
+| Tool | What it does |
+|---|---|
+| `range-xref` · `singleton-xref` | scan references into a range / find the sole caller |
 | `bin2elf` | wrap a raw firmware blob as an ELF for other tooling |
-| `mmio-census` · `mmio-shapes` | census of MMIO register accesses; infer register-block shapes/offsets |
+| `mmio-shapes` | infer register-block shapes/offsets |
 | `irq-vector` | decode the interrupt vector table |
 | `qspi-table` | external-flash / QSPI table analysis |
-| `tcm_clock` | TCM-module / clock-path analysis |
 | `task_table` · `objtable-size` | RTOS task table; kernel object-table size counts |
-| `store-sink` · `sink-read` | who writes an address (store-sink scan); read a dispatch sink |
-| `systick-writer-tick-check` | SysTick writer / tick sanity check |
+| `sink-read` | read a dispatch sink |
 | `crc-callwatch` | watch the CRC routine's call sites |
 | `app1-hdrscan` | scan the App1 header |
-| `pcmt_dump` · `pcmt_clone_scan` · `pcmt_prefix` | dump / clone-scan / prefix-analyse PCMT records |
-| `vptr-hook-test` · `vptr-writer-test` | test a vtable-pointer hook; find who writes a vptr |
+| `pcmt_clone_scan` · `pcmt_prefix` | clone-scan / prefix-analyse PCMT records |
 | `vtable-flash-image` · `slot1-fire-test` | build a vtable-hook image; test firing through vtable slot 1 |
-| `flash-vs-runtime` | diff a flash image against observed runtime state |
 | `ctorlit-repack` | ctor-literal repack helper |
 | `peek06-verify` | verify a peek build |
 | `monitor-e18-emu` | the live-monitor **emulation harnesses** (e18, cable, midi, diag, mbox, midi-diag) |
