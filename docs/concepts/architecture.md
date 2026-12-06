@@ -110,12 +110,16 @@ is the practical route for owners. No flash dump exists in this project today.
 - The exact serial framing on the ARM↔DSP mailbox and the DSP voice-descriptor memory
   layout are only partially recovered.
 - Where the DSP program lives is now **settled**: the DSP's *operational* program ships
-  **inside the ARM app**, as data payloads within the ~1.2 MiB DSP-platform driver module
-  the reset path stages to SDRAM. CORE1 carries a `{source, destination, size}` descriptor
-  table whose sources point into that staged module and whose destinations are the DSP
-  program apertures (`0x41_xx_0000`); at boot CORE1 copies each payload into its aperture
-  and reads it back to verify. The external flash window (CRC-checked at boot) holds
-  *different* bytes — wave/sample storage, not DSP code. Cross-checked against the TR-6S
-  image, which carries a table of identical shape with the same apertures and sizes and
-  only the source pointers shifted (fixed silicon map, per-product program bytes). See the
-  [open questions](../analysis/open-questions.md).
+  **inside the ARM app**. The synthesis microcode is a **marker-framed program bank** that
+  sits within the ~1.2 MiB DSP-platform driver module the reset path stages to SDRAM (its
+  per-voice open/close framing is intact and self-consistent). The external flash window
+  (CRC-checked at boot) holds *different* bytes — wave/sample storage, not DSP code.
+  Separately, CORE1 carries a small `{name, aperture, size}` table that enumerates the DSP
+  program windows (`0x41_xx_0000`); CORE1 loads the microcode into those apertures and
+  verifies it (`VerifyProg` / `VerifyDrProg`). The exact load/copy route from the bank to
+  the apertures is still being traced, and so is the TR-8S instruction encoding itself. A
+  cross-check against the independent Roland **SYSTEM-1/SYSTEM-8** BMC-DSP toolchain is
+  telling: the program **container, markers and naming vocabulary are shared** (same DSP
+  silicon lineage), but the **instruction-word encoding has diverged** — that project's
+  disassembler does not read TR-8S microcode as-is, so decoding it needs TR-8S-specific ISA
+  work. See the [open questions](../analysis/open-questions.md).

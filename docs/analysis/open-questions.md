@@ -175,23 +175,30 @@ These are genuinely unresolved and were not forced to a conclusion.
   staged `0x60C00000` blob on a running unit without a flash dump, and compare them against the
   in-image payloads.
 
-  **Resolved (CORE1 descriptor table, offline — the operational program ships in-image).** Reading
-  CORE1's own image settles it without a flash dump. CORE1 holds a small fixed-stride descriptor
-  table (a pointer in its code resolves the base) of `{source, destination, size}` records. The
-  **destinations** are the DSP program apertures `0x41_xx_0000`; the **sources** are pointers *into
-  the staged `0x60C0_0000` driver module* (the same in-image blob above). The records group as six
-  per-DSP pairs — a **program** list and a **DRAM-IO** list each — plus a tail, matching the image's
-  own `VerifyProg` / `VerifyDrProg` strings across a master and two slave blocks. At boot CORE1 walks
-  the table, copies each source into its DSP aperture, and **reads every written byte back and
-  compares** it to the stored copy. So the DSP's *operational* program is the **in-image, SDRAM-staged
-  payload** — not the external `0x10000000` window, which is therefore wave/sample storage rather than
-  DSP code. **Cross-product check:** the TR-6S v2.00 image carries a table of identical shape with the
-  **same destination apertures and sizes** and only the source pointers shifted — so the aperture map
-  is fixed BMC silicon across the family while the program bytes are per-product. (Derived offline from
-  the decrypted TR-8S and TR-6S images with a small structural scanner; no live read needed. An
-  independent community BMC-DSP project reaches a consistent "reloads from the CORE1 image" picture and
-  additionally reports the DSP program RAM is itself readable/writable with a partly-decoded ISA — not
-  yet reproduced here, tracked as a lead.)
+  **Resolved — the operational program ships in-image (offline, cross-checked and live-confirmed).**
+  Two independent pieces settle it. (1) CORE1 holds a small fixed-stride table (a pointer in its code
+  resolves the base) of `{name, aperture, size}` records: a name-string pointer, a DSP program
+  **aperture** `0x41_xx_0000`, and a window size, grouped as six per-DSP pairs — a **program** window
+  and a **DRAM-IO** window each — plus a `0x41_24_0000` tail (the seventh "DSPM" block). This table
+  **names and sizes the DSP windows; it does not itself hold or point at the microcode.** Its live
+  bytes match the offline decode exactly, and its label pointer resolves (on a running unit) to a flat
+  table of program names — `DSP_ENV*`, `DSP_MXM*` — not code. (2) The actual synthesis microcode is a
+  separate **marker-framed program bank inside the staged `0x60C0_0000` module** (intact per-voice
+  open/close framing, little-endian 16-bit words). So the DSP's *operational* program is the
+  **in-image, SDRAM-staged payload** — not the external `0x10000000` window, which is therefore
+  wave/sample storage rather than DSP code. **Cross-product check:** the TR-6S v2.00 window table has
+  the **same apertures and sizes** with only the name pointers shifted — the aperture map is fixed BMC
+  silicon across the family while the program bytes are per-product.
+
+  Two things stay open past this point. The exact **load/verify route** — how CORE1 moves the bank's
+  bytes into each aperture and read-back-compares them (its image carries `VerifyProg` / `VerifyDrProg`
+  across a master and two slaves) — is still being traced. And the **instruction encoding** of the
+  microcode is TR-8S-specific: tested against the independent Roland **SYSTEM-1/SYSTEM-8** BMC-DSP
+  toolchain, the program **container, markers and naming vocabulary are shared** (same silicon
+  lineage), but the **instruction-word layout has diverged** — that project's disassembler decodes its
+  own corpus cleanly yet reads none of the TR-8S programs, so decoding TR-8S microcode needs
+  TR-8S-specific ISA work. (A second independent BMC-DSP project, on the Fantom-0, reports the DSP
+  program RAM is itself readable/writable with a partly-decoded ISA — not yet reproduced here.)
 
 - **Boot-time integrity check — image-level value located; who enforces it is still open.**
   The image-level integrity value is now identified: a **CRC-32 of the whole decrypted application
