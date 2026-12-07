@@ -1,0 +1,10 @@
+src/dsp
+
+raw.py is adopted from RolandRevEng (https://github.com/oscairn/RolandRevEng),
+tools/bmc_dsp.py, under the MIT License, Copyright (c) 2026 Oscairn contributors.
+It is kept verbatim apart from the SPDX header and the raw32/unraw32 wrappers.
+
+RolandRevEng is the reference basis for this package.
+
+The rest of src/dsp is licensed under GPL-3.0-or-later,
+Copyright (c) 2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>.

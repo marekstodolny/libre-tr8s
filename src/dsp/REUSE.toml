@@ -1,0 +1,16 @@
+version = 1
+SPDX-PackageName = "libre-tr8s"
+
+# Later annotations override earlier ones. Default for src/dsp: GPL-3.0-or-later.
+[[annotations]]
+path = "src/dsp/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# raw.py is adopted from RolandRevEng under MIT.
+[[annotations]]
+path = "src/dsp/raw.py"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Oscairn contributors"
+SPDX-License-Identifier = "MIT"
