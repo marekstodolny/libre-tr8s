@@ -52,7 +52,6 @@ class TestAsm(unittest.TestCase):
         self.assertEqual([m for m, _ in dec], [m for o in prog.ops for m in self._mn(o)])
         mov = [lit for m, lit in dec if m == 'mov'][0]
         self.assertEqual(unraw32((mov[0] << 16) | mov[1]), 0.25)
-        print('decoded words:', [hex(w) for w in words[:40]])
 
     @staticmethod
     def _mn(op):
