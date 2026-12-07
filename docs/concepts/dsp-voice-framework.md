@@ -77,20 +77,19 @@ number-format codec, which is adopted under its MIT licence; built **test-first*
 microcode and expected samples, before the code). The sine's oscillator method is chosen from evidence of
 how the device itself makes a tone, not guessed.
 
-### Phase 2 — hardening (next)
+### Phase 2 — hardening
 
-The Phase-1 emulator interprets the scheduled program directly; it does **not** run the assembler's
-word stream. So the assembler's bit-level encoding (register nibbles, bank-5 addressing, the
-in-place-fold copy, window padding) is self-checked but has no behavioural ground truth yet — a
-sound trade for a hello-world that is never flashed, but a gap to close before the toolchain is
-trusted for real voices. Near-term items:
-
-- a **word-level interpreter** that decodes and runs `assemble()`'s output, so the assembler is
-  verified end-to-end against the same reference the direct emulator uses (closes the asm↔emu loop),
-- a **hardware re-check** path: the local measurement harness confirms a rendered voice against the
-  real unit (stays machine-local; never a dependency of the public tests),
-- broader primitive coverage and the first **multi-unit packet packing** (Phase 1 is one op per
-  packet — correct but not dense).
+- **The asm↔emu loop is closed (done).** `disasm.py` is an independent word-stream decoder (derived
+  from the ISA field layouts, not by inverting the assembler), and `run_words` decodes the
+  assembler's actual output and runs it through the emulator. The seal
+  `run_words(assemble(prog)) == Emulator(prog).samples(…)` holds for the phasor and a two-state
+  mixer, so the assembler's bit-level encoding now has behavioural ground truth — the one module
+  that stood on its own word in Phase 1 is verified end-to-end.
+- Still open:
+  - a **hardware re-check** path: the local measurement harness confirms a rendered voice against the
+    real unit (stays machine-local; never a dependency of the public tests),
+  - broader primitive coverage and the first **multi-unit packet packing** (Phase 1 is one op per
+    packet — correct but not dense).
 
 ### Future — to consider (deferred)
 
@@ -129,6 +128,7 @@ unit is their own business and is not part of this tool.
 
 Phase-1 core **built 2026-12-07** (Python, test-first): codec, primitives (add, wrap), dataflow IR,
 scheduler + linear-scan allocator, assembler, bit-exact emulator, and a hello-world phasor rendered to
-a 96 kHz WAV — end-to-end, 18 passing tests, under `src/dsp/`. Next: Phase 2 hardening (close the
-asm↔emu loop, hardware re-check, the 440 Hz sine voice). Deferred to later milestones: the Rust/WASM
+a 96 kHz WAV — end-to-end, 18 passing tests, under `src/dsp/`. Phase 2 **closed the asm↔emu loop**
+2026-12-08 (independent word decoder + `run_words` seal, 32 tests). Next: hardware re-check, the
+440 Hz sine voice, multi-unit packing. Deferred to later milestones: the Rust/WASM
 port and browser playground, and higher-level language front ends (FAUST, Cmajor, Vult, bespoke, LLVM).
