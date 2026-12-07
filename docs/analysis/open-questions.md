@@ -227,6 +227,20 @@ These are genuinely unresolved and were not forced to a conclusion.
   window addresses and the measured words are machine-local and are not published; only the
   behavioural conclusions above are.)*
 
+  **Resolved — operand delivery works, and the instruction semantics are now substantially measured.**
+  The operand-delivery gap is closed: operands baked into the program as constants are read correctly,
+  and results are read at the DSP's result aperture (the earlier input-independent read was looking at a
+  volatile projection, not the result channel). With that settled, the instruction classes were swept on
+  hardware. The arithmetic, compare/select, multiply-accumulate and conditional families are confirmed —
+  including the multiply-accumulate product gate, a Newton-Raphson reciprocal step, and genuine flag-based
+  conditional execution — and a few small divergences from the independent open model were pinned
+  (transposed absolute-value operands, a complement that is bitwise not arithmetic, non-plain special
+  transfer modes). What each class computes is written up, behaviour-only, in
+  [DSP instruction set](internals/dsp-instruction-set.md). Two edges remain open: one additive variant
+  carries an unexplained fixed bias, and the indexed/paged/tap transfer forms write an aperture that is
+  not yet mapped — both need the DSP driver's address map rather than more probing. *(As before: the
+  method, encodings and measured words stay machine-local; only the behaviour is published.)*
+
   > *Correction note:* an earlier pass of this section stated the ARM "never parses" the microcode and
   > that the ISA "cannot be disassembled from the image", based on emulating a routine later found to be
   > the Drive-effect parameter code, not the loader. The real loader is the CORE1 copy routine above;
