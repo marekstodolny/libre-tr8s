@@ -21,6 +21,8 @@ no longer ships updates.
 | Offline toolkit + emulator — file formats, byte-exact repack of your own update, clean-room docs | 🟢 Done |
 | A data-only change on a real unit — opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) | 🟢 Done |
 | Running our own code on the unit — live USB-MIDI [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek / poke / call) | 🟢 Done |
+| Decoding the DSP synthesis [instruction set](docs/analysis/internals/dsp-instruction-set.md) — behaviour measured on silicon | 🟢 Done |
+| A DSP [voice toolchain](docs/concepts/dsp-voice-framework.md) — author + emulate microcode for the synth engine | 🟡 In progress |
 | First real bug fix or owner feature on the unit | 🟡 In progress |
 | Settling open hardware questions with the live monitor | 🟡 In progress |
 | A patch system — apply our changes to a user-sourced image | 🟡 In progress |
@@ -29,7 +31,9 @@ no longer ships updates.
 | A "hello world" as a 100% custom image | 🔴 Not yet |
 | A full custom-firmware system | 🔴 Not yet |
 
-*The drum-synth DSP engine stays a hard wall — its microcode is not in the ARM image (see
+*The drum-synth DSP engine can't be rewritten by editing the ARM image — but it is **not** a closed
+door: its microcode ships inside the image, its instruction set is now **decoded by hardware
+measurement**, and a voice toolchain is underway (see
 [Scope and ceiling](#scope-and-ceiling-set-expectations-honestly)).*
 
 → See **[ROADMAP.md](ROADMAP.md)** for the checklist, [Project status](#project-status) for detail,
@@ -78,17 +82,24 @@ owner learns another owner can reuse — instead of everyone re-deriving the sam
 
 The TR-8S splits work between an ARM application processor (the firmware image we analyse) and
 a separate **BMC DSP** co-processor that does the actual per-sample sound synthesis. The DSP's
-voice microcode is **not** part of the ARM image we can see.
+voice microcode **does** ship inside the update image (it boot-stages to SDRAM), but editing the
+image does not let you rewrite the synthesis engine directly — the DSP is a *programmable*
+processor reached only at runtime. Recovering what it does is therefore a deeper, hardware-measured
+project, and that work is now substantially done: its [instruction set](docs/analysis/internals/dsp-instruction-set.md)
+has been decoded by measuring the chip on real hardware.
 
 > There is also a third, smaller **panel sub-CPU** (STM32-class) that handles front-panel I/O;
 > its firmware rides inside the same update file and is flashed over an internal UART (see
 > [the sub-CPU page](docs/analysis/internals/sub-cpu.md)). It does
-> not change the modification ceiling described below — the hard wall is the ARM↔DSP boundary.
+> not change the modification ceiling described below — the boundary that matters is the ARM↔DSP one.
 
 That means owner modifications can reach **everything the ARM controls** — the sequencer, the
 UI/pages, MIDI and SysEx, file I/O, parameter handling, and *how* and *with what parameters*
-voices are triggered — but they **cannot** replace the drum-synthesis engine itself. Large,
-useful playground; one hard wall. Features are designed to live inside the ARM's authority.
+voices are triggered — while the drum-synthesis engine itself is not rewritten by image editing.
+That engine is a separate, deeper target: its instruction set is now decoded (hardware-measured)
+and a [voice toolchain](docs/concepts/dsp-voice-framework.md) to author and emulate microcode for it
+is in progress. Large playground on the ARM side; a genuine hardware project on the DSP side — not a
+closed door.
 
 ## Repository layout
 
@@ -133,6 +144,8 @@ manufacturer's key or ciphertext — never enters the repo. Its layout is docume
 | Byte-exact repack of a user-supplied update | proven (no-change rebuild is identical) |
 | A data-only change on a real unit | worked: four bytes of data opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) |
 | Running your own code on the unit | worked: a code-cave insertion runs a live [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek/poke/call) |
+| Decoding the DSP synthesis instruction set | done: behaviour measured on silicon, written up clean-room ([DSP instruction set](docs/analysis/internals/dsp-instruction-set.md)) |
+| A DSP voice toolchain | in progress — author + emulate microcode for the synth engine ([framework](docs/concepts/dsp-voice-framework.md)) |
 | Shipping a real bug fix / owner feature | **in progress** — the current focus |
 
 **Current goal:** turn the on-device foothold into the first real fix or feature — the "hello world"
