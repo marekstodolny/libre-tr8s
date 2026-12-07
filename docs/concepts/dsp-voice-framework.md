@@ -61,19 +61,21 @@ everything offline.
 
 ### Phase 1 — the core (building now)
 
-Build and prove the reusable core:
+Build and prove the reusable core, **in Python**, test-first:
 
 - the **primitive library** of hardware-confirmed operations,
-- the **dataflow IR**,
+- the **dataflow IR** (a typed value graph),
 - the **scheduler + allocator** (the real work),
-- adopt and correct the sibling **assembler** and **emulator**,
+- a **bit-exact emulator** that models the measured number format and unit semantics, so its output can
+  be checked word-for-word against real hardware,
 - a thin, owned **signal-graph front end** to drive it,
-- deliverable: a **hello-world voice**, emulator-validated, with a clear path to iterate.
+- deliverable: a **hello-world phasor** rendered to audio, then a **440 Hz sine** as the first real voice.
 
-Prototype the IR and scheduler in **Python** first (fast, reuses the sibling tooling, easy to validate),
-then port the proven core toward a **Rust / WebAssembly** build so the whole thing — compiler and
-emulator — can run in a browser playground with no install. That browser playground is the "for people"
-artifact: write a voice, hear it simulated, get the microcode, in a web page.
+Decisions for Phase 1: licensed **GPL-3.0-or-later** (a voice you author is your own — compiler output is
+not covered); the sibling project's work is **reimplemented** here (credited) except its small, standalone
+number-format codec, which is adopted under its MIT licence; built **test-first** (a known graph → expected
+microcode and expected samples, before the code). The sine's oscillator method is chosen from evidence of
+how the device itself makes a tone, not guessed.
 
 ### Future — to consider (deferred)
 
@@ -92,8 +94,10 @@ Phase 1; they are picked up only once the core is proven on hardware.
   *Consider if we want a language shaped exactly to this chip.*
 - **An LLVM backend** — do it once and every LLVM front end (C, Rust, Cmajor, FAUST) targets the chip for
   free; a large, multi-stage effort. *Consider only if this grows into a serious platform.*
-- **Browser playground polish** — if the Rust/WASM port in Phase 1 lands minimally, a fuller web authoring
-  environment is a natural follow-on. *Consider once a front end exists.*
+- **A Rust / WebAssembly port + browser playground** — rebuild the proven Python core in Rust and compile
+  it to WebAssembly, so the whole thing — compiler and emulator — runs in a web page with no install: write
+  a voice, hear it simulated, get the microcode. This is the "for people" delivery, but it is a **separate
+  milestone after the Python core is proven**, not part of Phase 1. *Consider once Phase 1 works end-to-end.*
 
 ## Boundaries (what stays out, always)
 
@@ -108,5 +112,5 @@ unit is their own business and is not part of this tool.
 
 ## Status
 
-Phase-1 core greenlit 2026-12-07. Higher-level language front ends (FAUST, Cmajor, Vult, bespoke, LLVM)
-recorded here as future options, not yet started.
+Phase-1 core greenlit 2026-12-07 (Python, test-first). Deferred to later milestones: the Rust/WASM port and
+browser playground, and higher-level language front ends (FAUST, Cmajor, Vult, bespoke, LLVM).
