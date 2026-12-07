@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# SPDX-FileCopyrightText: 2026 libre-tr8s contributors <https://github.com/marekstodolny/libre-tr8s>
+# SPDX-FileCopyrightText: 2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>
 """Bit-exact emulator: interprets a scheduled Program over raw 32-bit words.
 
 Registers and memory cells hold RAW words (ints); no float arithmetic occurs

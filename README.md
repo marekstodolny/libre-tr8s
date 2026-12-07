@@ -181,7 +181,7 @@ Licensed per area; see [`LICENSE`](LICENSE) and the full texts in [`LICENSES/`](
 - Tools, emulator, formats, analysis: [GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt)
 - Firmware-side and patching code (`src/device/`, `src/patching/`): [MPL-2.0](LICENSES/MPL-2.0.txt)
 
-Copyright (c) 2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>; keep [`NOTICE`](NOTICE) with copies. These licences cover only
+Copyright (c) 2026 @marekstodolny and contributors, maintainers of libre-tr8s; keep [`NOTICE`](NOTICE) with copies. These licences cover only
 this repository's own work and grant nothing in Roland's firmware, samples, software or
 trademarks. Contributions: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

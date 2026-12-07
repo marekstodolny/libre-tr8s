@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# SPDX-FileCopyrightText: 2026 libre-tr8s contributors <https://github.com/marekstodolny/libre-tr8s>
+# SPDX-FileCopyrightText: 2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>
 """Scheduler and linear-scan allocator: IR Graph -> ordered Program.
 
 Phase 1 is single-unit-per-packet: one op per packet, correct but not dense.
