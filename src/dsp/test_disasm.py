@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from disasm import disassemble  # noqa: E402
+from raw import raw32, unraw32  # noqa: E402
+
+
+class TestDisasm(unittest.TestCase):
+    def one(self, words):
+        ops = disassemble(words)
+        self.assertEqual(len(ops), 1)
+        return ops[0]
+
+    def test_const(self):
+        r = raw32(0.25)
+        op = self.one([0x0904, 0x0070, r >> 16, r & 0xFFFF])
+        self.assertEqual((op.prim, op.dst, op.src), ("const", 0, ()))
+        self.assertEqual(op.imm, 0.25)
+        self.assertEqual(op.imm, unraw32(r))
+
+    def test_add(self):
+        op = self.one([0x0902, 0x2C01])
+        self.assertEqual((op.prim, op.dst, op.src), ("add", 2, (0, 1)))
+
+    def test_copy(self):
+        op = self.one([0x0902, 0x2041])
+        self.assertEqual((op.prim, op.dst, op.src), ("copy", 2, (1,)))
+
+    def test_wrap(self):
+        op = self.one([0x0a02, 0xdee5])
+        self.assertEqual((op.prim, op.dst, op.src), ("wrap", 5, (5,)))
+
+    def test_load_state(self):
+        op = self.one([0x0c03, 0x0ff0, 0xa100])
+        self.assertEqual((op.prim, op.dst, op.cell), ("load_state", 0, 0x100))
+
+    def test_store(self):
+        op = self.one([0x0c03, 0x8fe0, 0xa101])
+        self.assertEqual((op.prim, op.dst, op.src), ("store", 0x101, (0,)))
+
+    def test_nop_padding_skipped(self):
+        core = [0x0902, 0x2C01]
+        plain = disassemble(core)
+        padded = disassemble([0x0001] + core + [0x0001] + core + [0x0001])
+        self.assertEqual(padded, plain + plain)
+
+    def test_unknown_header(self):
+        with self.assertRaises(ValueError):
+            disassemble([0x0b02, 0x0000])
+
+    def test_unknown_alu_op(self):
+        with self.assertRaises(ValueError):
+            disassemble([0x0902, 0x0200])
+
+
+if __name__ == "__main__":
+    unittest.main()
