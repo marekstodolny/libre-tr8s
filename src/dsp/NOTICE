@@ -7,4 +7,4 @@ It is kept verbatim apart from the SPDX header and the raw32/unraw32 wrappers.
 RolandRevEng is the reference basis for this package.
 
 The rest of src/dsp is licensed under GPL-3.0-or-later,
-Copyright (c) 2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>.
+Copyright (c) 2026 libre-tr8s contributors <https://github.com/marekstodolny/libre-tr8s>.
