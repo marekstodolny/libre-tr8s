@@ -209,8 +209,23 @@ These are genuinely unresolved and were not forced to a conclusion.
   **not yet verified** and does not by itself yield the semantics. The cross-check against the
   SYSTEM-1/8 toolchain fits: **container, markers and naming vocabulary are shared** (same silicon
   lineage) while the **instruction-word layout diverged**. (A second independent BMC-DSP project, on
-  the Fantom-0, has demonstrated live DSP program-RAM read/write — the capability this project is now
-  scoping as a probe.)
+  the Fantom-0, has demonstrated live DSP program-RAM read/write — the capability this project then
+  scoped as a probe.)
+
+  **Update by result — the hardware probe now runs.** The DSP measurement method above has been
+  exercised on a TR-8S. Three things are established. (1) **Program-RAM read/write is word-correct:**
+  a known program written into a DSP's program window reads back byte-for-byte, and overwriting the
+  whole window with an inert program completes and restores cleanly. (2) **The DSP executes an
+  uploaded program:** a program placed in the window runs on the next processing tick, and a probe's
+  store reaches its target operand slot. (3) **Processing rate is settled: the TR-8S DSP runs at
+  96 kHz**, fixed from the firmware's own timing constant. What is *not* yet pinned is the
+  **operand-delivery encoding** — the first self-test's store executed but delivered an
+  input-independent value rather than the loaded operand, so the mapping between the operand *view*
+  used to seed inputs and the register a load actually reads is still being resolved. The per-opcode
+  **semantics** therefore remain open, but the apparatus to measure them (load known words, run,
+  read results, restore) is proven safe and repeatable on real hardware. *(The probe tooling, the
+  window addresses and the measured words are machine-local and are not published; only the
+  behavioural conclusions above are.)*
 
   > *Correction note:* an earlier pass of this section stated the ARM "never parses" the microcode and
   > that the ISA "cannot be disassembled from the image", based on emulating a routine later found to be
