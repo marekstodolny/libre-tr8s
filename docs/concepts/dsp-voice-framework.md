@@ -77,6 +77,21 @@ number-format codec, which is adopted under its MIT licence; built **test-first*
 microcode and expected samples, before the code). The sine's oscillator method is chosen from evidence of
 how the device itself makes a tone, not guessed.
 
+### Phase 2 — hardening (next)
+
+The Phase-1 emulator interprets the scheduled program directly; it does **not** run the assembler's
+word stream. So the assembler's bit-level encoding (register nibbles, bank-5 addressing, the
+in-place-fold copy, window padding) is self-checked but has no behavioural ground truth yet — a
+sound trade for a hello-world that is never flashed, but a gap to close before the toolchain is
+trusted for real voices. Near-term items:
+
+- a **word-level interpreter** that decodes and runs `assemble()`'s output, so the assembler is
+  verified end-to-end against the same reference the direct emulator uses (closes the asm↔emu loop),
+- a **hardware re-check** path: the local measurement harness confirms a rendered voice against the
+  real unit (stays machine-local; never a dependency of the public tests),
+- broader primitive coverage and the first **multi-unit packet packing** (Phase 1 is one op per
+  packet — correct but not dense).
+
 ### Future — to consider (deferred)
 
 Higher-level authoring front ends, each an adapter that lowers into the same IR. None is a dependency of
@@ -112,5 +127,8 @@ unit is their own business and is not part of this tool.
 
 ## Status
 
-Phase-1 core greenlit 2026-12-07 (Python, test-first). Deferred to later milestones: the Rust/WASM port and
-browser playground, and higher-level language front ends (FAUST, Cmajor, Vult, bespoke, LLVM).
+Phase-1 core **built 2026-12-07** (Python, test-first): codec, primitives (add, wrap), dataflow IR,
+scheduler + linear-scan allocator, assembler, bit-exact emulator, and a hello-world phasor rendered to
+a 96 kHz WAV — end-to-end, 18 passing tests, under `src/dsp/`. Next: Phase 2 hardening (close the
+asm↔emu loop, hardware re-check, the 440 Hz sine voice). Deferred to later milestones: the Rust/WASM
+port and browser playground, and higher-level language front ends (FAUST, Cmajor, Vult, bespoke, LLVM).
