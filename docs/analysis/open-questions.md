@@ -190,27 +190,33 @@ These are genuinely unresolved and were not forced to a conclusion.
   the **same apertures and sizes** with only the name pointers shifted — the aperture map is fixed BMC
   silicon across the family while the program bytes are per-product.
 
-  **The load route is a wholesale blob copy (resolved).** The firmware does **not** parse the
-  microcode into instructions. Each program's container header carries the program's **total byte
-  size and an absolute load address** (the per-program self-pointers are spaced exactly by that size),
-  and the driver copies the sized blob into the DSP aperture and read-back-verifies it. Emulating the
-  main verify routine on one program confirms it: it returns having read **zero** words of the program
-  bank and written **zero** to the loaded-program tables — it checks the blob, it never walks it. The
-  `VerifyProg` / `VerifyDrProg` work at program granularity; the `Unit … Callback` structure the
-  driver tracks is **per-program** metadata (channel slots, parameter-enable mask, a callback), not an
-  instruction array.
+  **The load route is a byte copy into DSP program RAM (resolved).** The microcode is copied into each
+  DSP's program-RAM window by a routine in the CORE1 image — `write(dsp, offset, source, length)`:
+  it rejects an out-of-range DSP index, requires 2-byte alignment, resolves the destination as
+  `program_window[dsp] + offset`, and performs an aligned host→DSP copy (a word loop for small
+  lengths, a block copy for larger). It **copies bytes; it does not execute or decode them.** A
+  companion verifier reads the window back and compares it to the stored copy. Each program's
+  container header also carries its total size and load address, consistent with a whole-program copy.
 
-  **Consequence — the per-instruction ISA is not in the ARM image.** Because the ARM only ever handles
-  the microcode as an opaque sized blob, the instruction-word encoding is **absent from `App1_Main`**;
-  it lives solely in the DSP core's own decoder. So TR-8S microcode cannot be disassembled from the
-  update image by any amount of ARM-side analysis. The cross-check against the Roland
-  **SYSTEM-1/SYSTEM-8** BMC-DSP toolchain is consistent with this: the program **container, markers and
-  naming vocabulary are shared** (same silicon lineage), but the **instruction-word layout has
-  diverged**, and that project recovered *its* ISA only by **measuring the DSP on hardware** (write
-  known microcode, read result registers) — not by reading firmware. Recovering the TR-8S ISA would
-  take the same empirical route on a running unit (a DSP program-RAM read/write probe), not more static
-  RE. (A second independent BMC-DSP project, on the Fantom-0, has demonstrated exactly such live DSP
-  program-RAM read/write — not yet reproduced here.)
+  **Consequence — the per-opcode *semantics* are not in the ARM image.** What each microcode
+  instruction *computes* lives only in the DSP core's own decoder, not in `App1_Main`; recovering it
+  needs **measuring the DSP on hardware** (load known microcode, read result registers) — the method
+  the Roland **SYSTEM-1/SYSTEM-8** project used on the same silicon before building custom engines.
+  The instruction **structure** (boundaries, length, class) is a separate matter: the microcode bytes
+  *are* in the image (the program bank), so the structure may be statically recoverable. An early
+  derivation — `class = header >> 5`, `length = header & 0x1F`, with a TR-8S-specific **two-word
+  transfer body** (where SYSTEM-1/8 uses one) — is reported to walk the whole bank cleanly, but this is
+  **not yet verified** and does not by itself yield the semantics. The cross-check against the
+  SYSTEM-1/8 toolchain fits: **container, markers and naming vocabulary are shared** (same silicon
+  lineage) while the **instruction-word layout diverged**. (A second independent BMC-DSP project, on
+  the Fantom-0, has demonstrated live DSP program-RAM read/write — the capability this project is now
+  scoping as a probe.)
+
+  > *Correction note:* an earlier pass of this section stated the ARM "never parses" the microcode and
+  > that the ISA "cannot be disassembled from the image", based on emulating a routine later found to be
+  > the Drive-effect parameter code, not the loader. The real loader is the CORE1 copy routine above;
+  > the accurate claim is narrower — the per-opcode *semantics* need hardware, while the instruction
+  > *structure* may be recoverable from the in-image bytes (under verification).
 
 - **Boot-time integrity check — image-level value located; who enforces it is still open.**
   The image-level integrity value is now identified: a **CRC-32 of the whole decrypted application

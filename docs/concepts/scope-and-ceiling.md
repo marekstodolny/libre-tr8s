@@ -49,11 +49,14 @@ image**, as a marker-framed program bank within the ARM-side DSP-driver module t
 to SDRAM (the external flash region holds wave/sample data, not DSP code). But that does **not**
 make it editable from the image, for a specific reason:
 
-1. The ARM never decodes the microcode — it copies each program to the DSP as an **opaque,
-   container-sized blob** and read-back-verifies it. So the **per-instruction instruction set is
-   not present in the update image at all**; it lives only in the DSP core's own decoder. No
-   amount of static analysis of the firmware can disassemble the microcode, because the firmware
-   never interprets it either.
+1. The firmware copies the microcode into DSP program RAM but never executes or decodes it (the
+   loader is an aligned host→DSP byte copy with a read-back verify). So the **per-opcode
+   *semantics* — what each instruction computes — are not in the update image**; they live only in
+   the DSP core's own decoder, and recovering them needs measuring the DSP on hardware. The
+   instruction *structure* (where one instruction ends and the next begins) is a separate question:
+   the microcode bytes themselves are in the image, so the structure may be statically recoverable
+   (early work suggests so, not yet confirmed) — but structure without semantics is not enough to
+   rewrite a voice.
 2. You therefore **cannot replace the drum-synthesis algorithm by modifying the update image** —
    you can change how it is driven, not what it fundamentally is.
 
