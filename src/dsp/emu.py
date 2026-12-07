@@ -26,6 +26,8 @@ class Emulator:
                 regs[op.dst] = raw32(op.imm)
             elif op.prim == 'load_state':
                 regs[op.dst] = mem.get(op.cell, 0)
+            elif op.prim == 'copy':
+                regs[op.dst] = regs[op.src[0]]
             elif op.prim == 'store':
                 mem[op.dst] = regs[op.src[0]]
             else:
