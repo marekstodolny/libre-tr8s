@@ -115,11 +115,14 @@ is the practical route for owners. No flash dump exists in this project today.
   per-voice open/close framing is intact and self-consistent). The external flash window
   (CRC-checked at boot) holds *different* bytes — wave/sample storage, not DSP code.
   Separately, CORE1 carries a small `{name, aperture, size}` table that enumerates the DSP
-  program windows (`0x41_xx_0000`); CORE1 loads the microcode into those apertures and
-  verifies it (`VerifyProg` / `VerifyDrProg`). The exact load/copy route from the bank to
-  the apertures is still being traced, and so is the TR-8S instruction encoding itself. A
-  cross-check against the independent Roland **SYSTEM-1/SYSTEM-8** BMC-DSP toolchain is
-  telling: the program **container, markers and naming vocabulary are shared** (same DSP
-  silicon lineage), but the **instruction-word encoding has diverged** — that project's
-  disassembler does not read TR-8S microcode as-is, so decoding it needs TR-8S-specific ISA
-  work. See the [open questions](../analysis/open-questions.md).
+  program windows (`0x41_xx_0000`); the driver copies each program there as a **wholesale,
+  container-sized blob** (the header declares its size and load address) and read-back-verifies
+  it (`VerifyProg` / `VerifyDrProg`) — it never parses the microcode into instructions.
+  A consequence worth stating plainly: because the ARM only handles the microcode as an opaque
+  blob, the **per-instruction DSP ISA is not present in the update image at all** — it lives in
+  the DSP core's decoder. The cross-check against the Roland **SYSTEM-1/SYSTEM-8** toolchain fits
+  this: the **container, markers and naming vocabulary are shared** (same silicon lineage) but the
+  **instruction encoding has diverged**, and that project recovered its ISA by **measuring the DSP
+  on hardware**, not by reading firmware. Recovering the TR-8S ISA would take the same empirical
+  route on a running unit, not more static RE. See the
+  [open questions](../analysis/open-questions.md).

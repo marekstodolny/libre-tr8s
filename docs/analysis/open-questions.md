@@ -190,15 +190,27 @@ These are genuinely unresolved and were not forced to a conclusion.
   the **same apertures and sizes** with only the name pointers shifted — the aperture map is fixed BMC
   silicon across the family while the program bytes are per-product.
 
-  Two things stay open past this point. The exact **load/verify route** — how CORE1 moves the bank's
-  bytes into each aperture and read-back-compares them (its image carries `VerifyProg` / `VerifyDrProg`
-  across a master and two slaves) — is still being traced. And the **instruction encoding** of the
-  microcode is TR-8S-specific: tested against the independent Roland **SYSTEM-1/SYSTEM-8** BMC-DSP
-  toolchain, the program **container, markers and naming vocabulary are shared** (same silicon
-  lineage), but the **instruction-word layout has diverged** — that project's disassembler decodes its
-  own corpus cleanly yet reads none of the TR-8S programs, so decoding TR-8S microcode needs
-  TR-8S-specific ISA work. (A second independent BMC-DSP project, on the Fantom-0, reports the DSP
-  program RAM is itself readable/writable with a partly-decoded ISA — not yet reproduced here.)
+  **The load route is a wholesale blob copy (resolved).** The firmware does **not** parse the
+  microcode into instructions. Each program's container header carries the program's **total byte
+  size and an absolute load address** (the per-program self-pointers are spaced exactly by that size),
+  and the driver copies the sized blob into the DSP aperture and read-back-verifies it. Emulating the
+  main verify routine on one program confirms it: it returns having read **zero** words of the program
+  bank and written **zero** to the loaded-program tables — it checks the blob, it never walks it. The
+  `VerifyProg` / `VerifyDrProg` work at program granularity; the `Unit … Callback` structure the
+  driver tracks is **per-program** metadata (channel slots, parameter-enable mask, a callback), not an
+  instruction array.
+
+  **Consequence — the per-instruction ISA is not in the ARM image.** Because the ARM only ever handles
+  the microcode as an opaque sized blob, the instruction-word encoding is **absent from `App1_Main`**;
+  it lives solely in the DSP core's own decoder. So TR-8S microcode cannot be disassembled from the
+  update image by any amount of ARM-side analysis. The cross-check against the Roland
+  **SYSTEM-1/SYSTEM-8** BMC-DSP toolchain is consistent with this: the program **container, markers and
+  naming vocabulary are shared** (same silicon lineage), but the **instruction-word layout has
+  diverged**, and that project recovered *its* ISA only by **measuring the DSP on hardware** (write
+  known microcode, read result registers) — not by reading firmware. Recovering the TR-8S ISA would
+  take the same empirical route on a running unit (a DSP program-RAM read/write probe), not more static
+  RE. (A second independent BMC-DSP project, on the Fantom-0, has demonstrated exactly such live DSP
+  program-RAM read/write — not yet reproduced here.)
 
 - **Boot-time integrity check — image-level value located; who enforces it is still open.**
   The image-level integrity value is now identified: a **CRC-32 of the whole decrypted application
