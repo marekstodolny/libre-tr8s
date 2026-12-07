@@ -5,7 +5,11 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from disasm import disassemble  # noqa: E402
+from asm import assemble  # noqa: E402
+from disasm import disassemble, run_words  # noqa: E402
+from emu import Emulator  # noqa: E402
+from schedule import schedule  # noqa: E402
+from test_util import build_test_mixer_graph, build_test_phasor_graph  # noqa: E402
 from raw import raw32, unraw32  # noqa: E402
 
 
@@ -55,6 +59,20 @@ class TestDisasm(unittest.TestCase):
     def test_unknown_alu_op(self):
         with self.assertRaises(ValueError):
             disassemble([0x0902, 0x0200])
+
+    def test_seal_phasor(self):
+        prog = schedule(build_test_phasor_graph())
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 6)
+        self.assertEqual(got, Emulator(prog).samples(6))
+
+    def test_seal_mixer(self):
+        prog = schedule(build_test_mixer_graph())
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 6)
+        self.assertEqual(got, Emulator(prog).samples(6))
+
+    def test_run_words_zero_ticks(self):
+        prog = schedule(build_test_phasor_graph())
+        self.assertEqual(run_words(assemble(prog), prog.init, prog.out_cell, 0), [])
 
 
 if __name__ == "__main__":

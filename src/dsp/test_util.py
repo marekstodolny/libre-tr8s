@@ -15,3 +15,15 @@ def build_test_phasor_graph():
     g.assign(p, q)
     g.output(q)
     return g
+
+
+def build_test_mixer_graph():
+    g = Graph()
+    a = g.state(0.0)
+    b = g.state(0.25)
+    s = g.add(a, b)
+    q = g.wrap(s)
+    g.assign(a, q)
+    g.assign(b, s)
+    g.output(q)
+    return g

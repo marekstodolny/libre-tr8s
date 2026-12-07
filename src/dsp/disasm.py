@@ -10,7 +10,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from raw import unraw32  # noqa: E402
-from schedule import ScheduledOp  # noqa: E402
+from schedule import Program, ScheduledOp  # noqa: E402
+from emu import Emulator  # noqa: E402
 
 
 def disassemble(words):
@@ -52,3 +53,15 @@ def disassemble(words):
             raise ValueError(f"unknown packet header 0x{h:04x}")
         i += length
     return ops
+
+
+def run_words(words, init, out_cell, ticks):
+    ops = disassemble(words)
+    regs = [-1]
+    for op in ops:
+        if op.prim != "store":
+            regs.append(op.dst)
+        regs.extend(op.src)
+    prog = Program(ops=ops, state_cells={}, out_cell=out_cell,
+                   n_regs=max(regs) + 1, init=init)
+    return Emulator(prog).samples(ticks)
