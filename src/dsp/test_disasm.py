@@ -30,6 +30,13 @@ class TestDisasm(unittest.TestCase):
         op = self.one([0x0902, 0x2C01])
         self.assertEqual((op.prim, op.dst, op.src), ("add", 2, (0, 1)))
 
+    def test_add_nonzero_x(self):
+        # Pins the X-field extraction (core>>6)&7 with a nonzero first operand:
+        # (3<<12)|0xc00|(5<<6)|1 == 0x3d41 -> add r3 = r5 + r1. A wrong shift
+        # (>>5 or >>7) would decode src (2, 1) and fail here.
+        op = self.one([0x0902, 0x3D41])
+        self.assertEqual((op.prim, op.dst, op.src), ("add", 3, (5, 1)))
+
     def test_copy(self):
         op = self.one([0x0902, 0x2041])
         self.assertEqual((op.prim, op.dst, op.src), ("copy", 2, (1,)))

@@ -57,6 +57,9 @@ def disassemble(words):
 
 def run_words(words, init, out_cell, ticks):
     ops = disassemble(words)
+    # Size the register file from the highest register index used. A store's
+    # dst is a MEMORY WORD, not a register, so skip it (but keep its src reg).
+    # Seed with -1 so a program with no registers yields n_regs = 0.
     regs = [-1]
     for op in ops:
         if op.prim != "store":
