@@ -706,6 +706,36 @@ def verify_evidence(conn, fact_id, repo_root, artifacts_dir=None, run=False, tim
 REPLY_REQUIRED = ("summary", "facts", "leads", "dead_ends", "tools", "budget")
 
 
+def _normalize_reply(reply):
+    """Coerce the common shapes a flaky model returns into what the schema wants,
+    WITHOUT loosening it. Workers routinely emit the narrative sections -- dead_ends
+    and leads -- as bare strings, or omit a list section entirely; the strict check
+    then rejects the whole reply and loses the facts with it. Here a string item in
+    dead_ends/leads becomes its required object, and a missing or string list section
+    becomes a list. facts and tools stay strict (they carry structured data worth
+    rejecting on). Returns a new dict; the caller's object is left untouched."""
+    if not isinstance(reply, dict):
+        return reply
+    reply = dict(reply)
+    for sect in ("facts", "leads", "dead_ends", "tools"):
+        v = reply.get(sect)
+        if v is None:
+            reply[sect] = []
+        elif isinstance(v, str):
+            reply[sect] = [v] if v.strip() else []
+    de = reply.get("dead_ends")
+    if isinstance(de, list):
+        reply["dead_ends"] = [
+            {"subject": (s.strip().split("\n")[0][:60] or "dead end"), "body": s}
+            if isinstance(s, str) else s
+            for s in de
+        ]
+    ld = reply.get("leads")
+    if isinstance(ld, list):
+        reply["leads"] = [{"title": s} if isinstance(s, str) else s for s in ld]
+    return reply
+
+
 def _validate_reply(reply):
     """Structural check of a worker reply; ValueError naming the first problem."""
     if not isinstance(reply, dict):
@@ -768,6 +798,7 @@ def ingest_reply(conn, task_id, reply, *, author_role, author_provider=None, aut
 
     The whole reply is validated before anything is written. Not idempotent: ingesting the
     same reply twice duplicates rows. Returns a count summary."""
+    reply = _normalize_reply(reply)
     _validate_reply(reply)
     if conn.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone() is None:
         raise ValueError("unknown task %r" % (task_id,))
