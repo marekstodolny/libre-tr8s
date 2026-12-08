@@ -53,6 +53,26 @@ class TestDisasm(unittest.TestCase):
         op = self.one([0x0a02, ((8 + 5) << 12) | 0x0ee0 | (8 | 5)])
         self.assertEqual((op.prim, op.dst, op.src), ("tri", 5, (5,)))
 
+    def test_rsub(self):
+        op = self.one([0x0902, (2 << 12) | 0x0e00 | (0 << 6) | 1])
+        self.assertEqual((op.prim, op.dst, op.src), ("rsub", 2, (0, 1)))
+
+    def test_min(self):
+        op = self.one([0x0a02, ((8 + 2) << 12) | 0x0000 | (0 << 6) | 1])
+        self.assertEqual((op.prim, op.dst, op.src), ("min", 2, (0, 1)))
+
+    def test_max(self):
+        op = self.one([0x0a02, ((8 + 2) << 12) | 0x0400 | (0 << 6) | 1])
+        self.assertEqual((op.prim, op.dst, op.src), ("max", 2, (0, 1)))
+
+    def test_abs(self):
+        op = self.one([0x0a02, ((8 + 5) << 12) | 0x0ed0 | 5])
+        self.assertEqual((op.prim, op.dst, op.src), ("abs", 5, (5,)))
+
+    def test_clamp(self):
+        op = self.one([0x0a02, ((8 + 3) << 12) | 0x0ed0 | (8 | 3)])
+        self.assertEqual((op.prim, op.dst, op.src), ("clamp", 3, (3,)))
+
     def test_load_state(self):
         op = self.one([0x0c03, 0x0ff0, 0xa100])
         self.assertEqual((op.prim, op.dst, op.cell), ("load_state", 0, 0x100))
@@ -84,6 +104,19 @@ class TestDisasm(unittest.TestCase):
         prog = schedule(build_test_mixer_graph())
         got = run_words(assemble(prog), prog.init, prog.out_cell, 6)
         self.assertEqual(got, Emulator(prog).samples(6))
+
+    def test_seal_wave1_ops(self):
+        # assemble -> independent disassemble -> emulate == direct emulate, for a
+        # graph exercising every Wave-1 op (rsub, min, max, abs, clamp).
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        a, b = g.const(0.75), g.const(0.25)
+        d = g.rsub(g.min(a, b), g.max(a, b))   # max - min
+        g.output(g.clamp(g.abs(d)))
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 3)
+        self.assertEqual(got, Emulator(prog).samples(3))
+        self.assertEqual(got[0], 0.5)          # clamp(abs(0.75-0.25)) = 0.5
 
     def test_run_words_zero_ticks(self):
         prog = schedule(build_test_phasor_graph())

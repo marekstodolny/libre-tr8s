@@ -46,6 +46,32 @@ class TestPrims(unittest.TestCase):
         # a product below the finest quantum truncates to +0
         self.assertEqual(PRIMS['mul'].semantic([raw32(2.0 ** -20), raw32(2.0 ** -20)]), 0)
 
+    def test_rsub(self):
+        # A.rsub = rY - rX ; semantic([x, y]) = y - x. HW-confirmed (measure_wave1).
+        self.assertEqual(PRIMS['rsub'].semantic([raw32(0.25), raw32(0.75)]), raw32(0.5))
+        self.assertEqual(PRIMS['rsub'].semantic([raw32(0.5), raw32(-0.5)]), raw32(-1.0))
+
+    def test_min_max(self):
+        a, b = raw32(0.25), raw32(0.75)
+        self.assertEqual(PRIMS['min'].semantic([a, b]), a)
+        self.assertEqual(PRIMS['max'].semantic([a, b]), b)
+        n, p = raw32(-0.5), raw32(0.5)
+        self.assertEqual(PRIMS['min'].semantic([n, p]), n)
+        self.assertEqual(PRIMS['max'].semantic([n, p]), p)
+
+    def test_abs(self):
+        # RAW magnitude = sign bit cleared (HW-confirmed sel2 0x0ed0).
+        self.assertEqual(PRIMS['abs'].semantic([raw32(-0.75)]), raw32(0.75))
+        self.assertEqual(PRIMS['abs'].semantic([raw32(0.5)]), raw32(0.5))
+        self.assertEqual(PRIMS['abs'].semantic([raw32(-0.75)]), raw32(-0.75) & 0x7FFFFFFF)
+
+    def test_clamp(self):
+        # Hard +-1 saturate; in range returns the input word bit-for-bit (HW-confirmed 0.999).
+        self.assertEqual(PRIMS['clamp'].semantic([raw32(1.5)]), raw32(1.0))
+        self.assertEqual(PRIMS['clamp'].semantic([raw32(-1.5)]), raw32(-1.0))
+        inrange = raw32(0.999)
+        self.assertEqual(PRIMS['clamp'].semantic([inrange]), inrange)
+
     def test_tri_law(self):
         def tri(u):
             return unraw32(PRIMS['tri'].semantic([raw32(u)]))

@@ -2,13 +2,21 @@
 # SPDX-FileCopyrightText: 2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>
 """Primitive library: operations on RAW words, matched against hardware.
 
-Every semantic decodes its RAW inputs, computes in float, and re-encodes.
+Every arithmetic semantic is computed in EXACT integer arithmetic on the RAW
+operands and re-encoded by truncation toward zero at the finest exponent that
+fits -- the behaviour the hardware multiply was measured to use (see the mul
+note). No float arithmetic enters a result; unraw32 is only a convenience for
+the ordering primitives (min/max), where float64 orders 29-bit magnitudes
+exactly.
 """
 from dataclasses import dataclass
 from typing import Callable
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from raw import raw32, unraw32
+
+_MAG = 1 << 29  # RAW word: sign=bit31, expsel=bits29-30, mag=bits0-28
+_SIGN = 1 << 31
 
 
 @dataclass(frozen=True)
@@ -19,40 +27,67 @@ class Primitive:
     semantic: Callable[[list[int]], int]
 
 
+def _parts(w):
+    """Decode a RAW word to (sign in {-1,1}, magnitude >= 0, binary shift).
+
+    value = sign * magnitude * 2**shift, with shift = -32 + 4*expsel.
+    """
+    sign = -1 if (w >> 31) & 1 else 1
+    e = (w >> 29) & 3
+    return sign, w & (_MAG - 1), (-32 + 4 * e)
+
+
+def _encode(neg, a, shift):
+    """Encode value (-1 if neg) * a * 2**shift into a RAW word, truncating the
+    magnitude toward zero at the finest exponent selector that fits."""
+    for e in range(4):                       # finest exponent (smallest quantum) first
+        d = shift + 32 - 4 * e
+        mag = (a << d) if d >= 0 else (a >> (-d))   # >> truncates toward zero
+        if mag < _MAG:
+            return (_SIGN if (neg and mag != 0) else 0) | (e << 29) | mag
+    raise ValueError("result exceeds RAW range")
+
+
+def _combine(terms):
+    """Sum signed terms exactly and encode. Each term is (sign, a, shift) with
+    value = sign * a * 2**shift; a >= 0, shift a multiple of 4 down to -32
+    (operands) or -64 (products)."""
+    fine = min(sh for _, _, sh in terms)
+    n = sum(s * a * (1 << (sh - fine)) for s, a, sh in terms)
+    return _encode(n < 0, abs(n), fine)
+
+
+def _term(w):
+    s, m, sh = _parts(w)
+    return (s, m, sh)
+
+
+def _neg_term(w):
+    s, m, sh = _parts(w)
+    return (-s, m, sh)
+
+
 def _add(words):
-    x, y = (unraw32(w) for w in words)
-    return raw32(x + y)
+    return _combine([_term(words[0]), _term(words[1])])
+
+
+def _rsub(words):
+    # A.rsub = rY - rX ; words = [x, y]
+    x, y = words
+    return _combine([_term(y), _neg_term(x)])
+
+
+def _mul(words):
+    # A.mul is bit-exact on silicon (confirmed 35/35): the EXACT integer product
+    # of the two RAW operands, magnitude truncated toward zero, finest exponent.
+    sx, mx, shx = _parts(words[0])
+    sy, my, shy = _parts(words[1])
+    return _encode(sx * sy < 0, mx * my, shx + shy)
 
 
 def _wrap(words):
     x = unraw32(words[0])
     return raw32(((x + 1.0) % 2.0) - 1.0)
-
-
-_MAG = 1 << 29  # RAW word: sign=bit31, expsel=bits29-30, mag=bits0-28
-
-
-def _decode(w):
-    return (-1 if (w >> 31) & 1 else 1), (w >> 29) & 3, w & (_MAG - 1)
-
-
-def _mul(words):
-    # A.mul is bit-exact on silicon (confirmed 35/35) as the EXACT integer product of the two
-    # RAW operands, magnitude TRUNCATED toward zero, at the finest exponent selector that fits.
-    # value = (-1)^sign * mag * 2^(-32 + 4*expsel). A float multiply + nearest-round is 1 ULP high.
-    wx, wy = words
-    sx, ex, mx = _decode(wx)
-    sy, ey, my = _decode(wy)
-    num = sx * mx * sy * my                      # exact signed integer product
-    shift = (-32 + 4 * ex) + (-32 + 4 * ey)
-    neg = num < 0
-    a = -num if neg else num
-    for e in range(4):                           # finest exponent (smallest quantum) first
-        d = shift - (-32 + 4 * e)
-        mag = (a << d) if d >= 0 else (a >> (-d))   # >> truncates toward zero
-        if mag < _MAG:
-            return (int(neg and mag != 0) << 31) | (e << 29) | mag
-    raise ValueError("mul result exceeds RAW range")
 
 
 def _tri(words):
@@ -63,9 +98,41 @@ def _tri(words):
     return raw32(t)
 
 
+def _min(words):
+    a, b = words
+    return a if unraw32(a) <= unraw32(b) else b
+
+
+def _max(words):
+    a, b = words
+    return a if unraw32(a) >= unraw32(b) else b
+
+
+def _abs(words):
+    # RAW magnitude: clear the sign bit (confirmed on silicon, sel2 0x0ed0).
+    return words[0] & 0x7FFFFFFF
+
+
+def _clamp(words):
+    # Hard +-1 saturate (confirmed sel3 0x0ed8). In range the input word is
+    # returned bit-for-bit; out of range it snaps to exactly +-1.0.
+    w = words[0]
+    v = unraw32(w)
+    if v > 1.0:
+        return raw32(1.0)
+    if v < -1.0:
+        return raw32(-1.0)
+    return w
+
+
 PRIMS = {
     'add': Primitive('add', 'A', 2, _add),
-    'wrap': Primitive('wrap', 'B', 1, _wrap),
+    'rsub': Primitive('rsub', 'A', 2, _rsub),
     'mul': Primitive('mul', 'A', 2, _mul),
+    'wrap': Primitive('wrap', 'B', 1, _wrap),
     'tri': Primitive('tri', 'B', 1, _tri),
+    'min': Primitive('min', 'B', 2, _min),
+    'max': Primitive('max', 'B', 2, _max),
+    'abs': Primitive('abs', 'B', 1, _abs),
+    'clamp': Primitive('clamp', 'B', 1, _clamp),
 }

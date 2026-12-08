@@ -35,11 +35,27 @@ class Graph:
     def wrap(self, a: Value) -> Value:
         return self._node('wrap', (a,))
 
+    def rsub(self, a: Value, b: Value) -> Value:
+        """b - a (A.rsub computes rY - rX; here a=X, b=Y)."""
+        return self._node('rsub', (a, b))
+
     def mul(self, a: Value, b: Value) -> Value:
         return self._node('mul', (a, b))
 
     def tri(self, a: Value) -> Value:
         return self._node('tri', (a,))
+
+    def min(self, a: Value, b: Value) -> Value:
+        return self._node('min', (a, b))
+
+    def max(self, a: Value, b: Value) -> Value:
+        return self._node('max', (a, b))
+
+    def abs(self, a: Value) -> Value:
+        return self._node('abs', (a,))
+
+    def clamp(self, a: Value) -> Value:
+        return self._node('clamp', (a,))
 
     def state(self, init: float) -> Value:
         return self._node('state', (), init)

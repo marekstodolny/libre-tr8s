@@ -17,21 +17,13 @@ NOP = 0x0001
 MAX_REGS = 8
 
 
-def _wrap_words(dst, src):
-    # B.wrap folds one register in place; copy src->dst first if they differ.
+def _shape_words(dst, src, base, yb3):
+    # Unary B-class shape op, folded in place; copy src->dst first if they differ.
+    # Selector = 2*mY + yb3 (mY lives in `base`'s bits 5-4); yb3 is Y-nibble bit 3.
     words = []
     if dst != src:
         words += [0x0902, (dst << 12) | 0x0040 | src]   # A.mov.r
-    words += [0x0a02, ((8 + dst) << 12) | 0x0ee0 | dst]
-    return words
-
-
-def _tri_words(dst, src):
-    # B.tri folds one register in place; copy src->dst first if they differ.
-    words = []
-    if dst != src:
-        words += [0x0902, (dst << 12) | 0x0040 | src]   # A.mov.r
-    words += [0x0a02, ((8 + dst) << 12) | 0x0ee0 | (8 | dst)]
+    words += [0x0a02, ((8 + dst) << 12) | base | ((8 if yb3 else 0) | dst)]
     return words
 
 
@@ -48,13 +40,26 @@ def assemble(program) -> list:
         elif op.prim == 'add':
             x, y = op.src
             words += [0x0902, (op.dst << 12) | 0x0c00 | (x << 6) | y]
+        elif op.prim == 'rsub':
+            x, y = op.src
+            words += [0x0902, (op.dst << 12) | 0x0e00 | (x << 6) | y]
         elif op.prim == 'mul':
             x, y = op.src
             words += [0x0902, (op.dst << 12) | 0x0400 | (x << 6) | y]
-        elif op.prim == 'tri':
-            words += _tri_words(op.dst, op.src[0])
+        elif op.prim == 'min':
+            x, y = op.src
+            words += [0x0a02, ((8 + op.dst) << 12) | 0x0000 | (x << 6) | y]
+        elif op.prim == 'max':
+            x, y = op.src
+            words += [0x0a02, ((8 + op.dst) << 12) | 0x0400 | (x << 6) | y]
         elif op.prim == 'wrap':
-            words += _wrap_words(op.dst, op.src[0])
+            words += _shape_words(op.dst, op.src[0], 0x0ee0, False)
+        elif op.prim == 'tri':
+            words += _shape_words(op.dst, op.src[0], 0x0ee0, True)
+        elif op.prim == 'abs':
+            words += _shape_words(op.dst, op.src[0], 0x0ed0, False)
+        elif op.prim == 'clamp':
+            words += _shape_words(op.dst, op.src[0], 0x0ed0, True)
         elif op.prim == 'store':
             words += [0x0c03, ((8 + op.src[0]) << 12) | 0x0fe0, 0xa000 | op.dst]
         else:

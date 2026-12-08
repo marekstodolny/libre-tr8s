@@ -38,14 +38,27 @@ def disassemble(words):
                 ops.append(ScheduledOp("mul", d, ((core >> 6) & 7, core & 15), None))
             elif op == 6:
                 ops.append(ScheduledOp("add", d, ((core >> 6) & 7, core & 15), None))
+            elif op == 7:
+                ops.append(ScheduledOp("rsub", d, ((core >> 6) & 7, core & 15), None))
             else:
                 raise ValueError(f"unsupported ALU op {op} in packet 0x{h:04x}")
         elif h == 0x0A02:
             core = words[i + 1]
+            op = (core >> 9) & 7
             d = (core >> 12) - 8
-            # Y-nibble bit3 distinguishes B.tri (set) from B.wrap (clear).
-            name = "tri" if core & 8 else "wrap"
-            ops.append(ScheduledOp(name, d, (d,), None))
+            if op == 0:
+                ops.append(ScheduledOp("min", d, ((core >> 6) & 7, core & 7), None))
+            elif op == 2:
+                ops.append(ScheduledOp("max", d, ((core >> 6) & 7, core & 7), None))
+            elif op == 7:
+                # Unary shape family: selector 2*mY + (Y>>3).
+                sel = 2 * ((core >> 4) & 3) + ((core >> 3) & 1)
+                name = {4: "wrap", 5: "tri", 2: "abs", 3: "clamp"}.get(sel)
+                if name is None:
+                    raise ValueError(f"unsupported B-shape selector {sel} in 0x{core:04x}")
+                ops.append(ScheduledOp(name, d, (d,), None))
+            else:
+                raise ValueError(f"unsupported B op {op} in packet 0x{h:04x}")
         elif h == 0x0C03:
             core = words[i + 1]
             k = words[i + 2] & 0x0FFF
