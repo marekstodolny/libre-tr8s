@@ -89,6 +89,27 @@ class TestDisasm(unittest.TestCase):
         op = self.one([0x0902, ((8 + 3) << 12) | (2 << 9) | (0 << 6) | 1])
         self.assertEqual((op.prim, op.dst, op.src), ("sum3", 3, (0, 1, 2)))
 
+    def test_cmac(self):
+        # M-class packet [0x0803, w1, w2]: w1=D,op1=4,X,Y ; w2=Z,C. src order (x,y,c,z).
+        w1 = (6 << 12) | 0x0800 | (2 << 6) | 3   # D=6, op1=4, X=2, Y=3
+        w2 = (5 << 12) | (0 << 6)                 # Z=5, C=0
+        op = self.one([0x0803, w1, w2])
+        self.assertEqual((op.prim, op.dst, op.src), ("cmac", 6, (2, 3, 0, 5)))
+
+    def test_seal_cmac(self):
+        # Coefficient MAC through the whole chain. DISTINCT operands pin the cross-operand order
+        # independently in asm.py: x*y + c*z = 6.125, whereas an x<->c (or y<->z) swap in the
+        # encoder would give 0.5*3 + 2*0.25 = 2.0 and fail the value assert. (Within-product and
+        # whole-pair swaps are commutative, so they are not order bugs.) The fused semantics are
+        # pinned separately in test_primitives.test_cmac_fused.
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.cmac(g.const(2.0), g.const(3.0), g.const(0.5), g.const(0.25)))
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], 6.125)   # x*y + c*z = 6 + 0.125
+
     def test_load_state(self):
         op = self.one([0x0c03, 0x0ff0, 0xa100])
         self.assertEqual((op.prim, op.dst, op.cell), ("load_state", 0, 0x100))

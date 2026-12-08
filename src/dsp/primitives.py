@@ -96,6 +96,15 @@ def _macd(words):
     return _combine([_prod_term(x, y), _term(d)])
 
 
+def _cmac(words):
+    # M.coeff-MAC = x*y + c*z (a product plus a separately-scaled term). Fused on
+    # silicon (confirmed): both exact products are summed and truncated ONCE, not
+    # product-by-product. cmac(0.9,0.9,0.1,0.1) -> 0x2d1eb851, one ULP above the
+    # product-then-product model 0x2d1eb850.
+    x, y, c, z = words
+    return _combine([_prod_term(x, y), _prod_term(c, z)])
+
+
 def _fmad(words):
     # A.fmaD = rX*rD + rY. args = (x, d, y).
     x, d, y = words
@@ -162,6 +171,7 @@ PRIMS = {
     'fmad': Primitive('fmad', 'A', 3, _fmad),
     'fmsd': Primitive('fmsd', 'A', 3, _fmsd),
     'sum3': Primitive('sum3', 'A', 3, _sum3),
+    'cmac': Primitive('cmac', 'M', 4, _cmac),
     'wrap': Primitive('wrap', 'B', 1, _wrap),
     'tri': Primitive('tri', 'B', 1, _tri),
     'min': Primitive('min', 'B', 2, _min),

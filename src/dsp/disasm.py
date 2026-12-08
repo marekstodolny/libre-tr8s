@@ -80,6 +80,13 @@ def disassemble(words):
                 ops.append(ScheduledOp("store", k, (d - 8,), None))
             else:
                 ops.append(ScheduledOp("load_state", d, (), None, cell=k))
+        elif h == 0x0803:
+            # M-class coefficient MAC: x*y + c*z. w1 = D,op1,X,Y ; w2 = Z,op2,C.
+            w1, w2 = words[i + 1], words[i + 2]
+            d = w1 >> 12
+            x, y = (w1 >> 6) & 7, w1 & 15
+            z, c = w2 >> 12, (w2 >> 6) & 7
+            ops.append(ScheduledOp("cmac", d, (x, y, c, z), None))
         else:
             raise ValueError(f"unknown packet header 0x{h:04x}")
         i += length

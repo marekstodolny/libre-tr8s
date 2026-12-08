@@ -83,6 +83,11 @@ def assemble(program) -> list:
             words += _shape_words(op.dst, op.src[0], 0x0ed0, False)
         elif op.prim == 'clamp':
             words += _shape_words(op.dst, op.src[0], 0x0ed0, True)
+        elif op.prim == 'cmac':       # M-class x*y + c*z ; args (x, y, c, z) ; writes rD directly
+            x, y, c, z = op.src
+            w1 = (op.dst << 12) | 0x0800 | (x << 6) | y   # op1=4 (coeff-MAC), mY=0, Y=y
+            w2 = (z << 12) | (c << 6)                     # Z=z, op2=0 (register C), C=c
+            words += [0x0803, w1, w2]
         elif op.prim == 'store':
             words += [0x0c03, ((8 + op.src[0]) << 12) | 0x0fe0, 0xa000 | op.dst]
         else:
