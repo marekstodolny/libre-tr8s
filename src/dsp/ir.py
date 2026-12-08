@@ -42,6 +42,22 @@ class Graph:
     def mul(self, a: Value, b: Value) -> Value:
         return self._node('mul', (a, b))
 
+    def macd(self, x: Value, y: Value, d: Value) -> Value:
+        """x*y + d, fused (one truncation) -- A.macD."""
+        return self._node('macd', (x, y, d))
+
+    def fmad(self, x: Value, d: Value, y: Value) -> Value:
+        """x*d + y, fused -- A.fmaD."""
+        return self._node('fmad', (x, d, y))
+
+    def fmsd(self, x: Value, d: Value, y: Value) -> Value:
+        """-x*d + y, fused -- A.fmsD."""
+        return self._node('fmsd', (x, d, y))
+
+    def sum3(self, x: Value, y: Value, z: Value) -> Value:
+        """x + y + z (three-input sum) -- A.sum8."""
+        return self._node('sum3', (x, y, z))
+
     def tri(self, a: Value) -> Value:
         return self._node('tri', (a,))
 

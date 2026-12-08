@@ -30,18 +30,31 @@ def disassemble(words):
             ops.append(ScheduledOp("const", core >> 12, (), imm))
         elif h == 0x0902:
             core = words[i + 1]
-            op = (core >> 9) & 7
             d = core >> 12
-            if op == 0:
-                ops.append(ScheduledOp("copy", d, (core & 15,), None))
-            elif op == 2:
-                ops.append(ScheduledOp("mul", d, ((core >> 6) & 7, core & 15), None))
-            elif op == 6:
-                ops.append(ScheduledOp("add", d, ((core >> 6) & 7, core & 15), None))
-            elif op == 7:
-                ops.append(ScheduledOp("rsub", d, ((core >> 6) & 7, core & 15), None))
+            x, y = (core >> 6) & 7, core & 15
+            if d >= 8:
+                # A.sum8 (D>=8): rX + rY + rZ, Z = the op field, writes r(d-8).
+                z = (core >> 9) & 7
+                ops.append(ScheduledOp("sum3", d - 8, (x, y, z), None))
             else:
-                raise ValueError(f"unsupported ALU op {op} in packet 0x{h:04x}")
+                op = (core >> 9) & 7
+                # Fused ops read the dst as the accumulator operand (in-place form).
+                if op == 0:
+                    ops.append(ScheduledOp("copy", d, (core & 15,), None))
+                elif op == 2:
+                    ops.append(ScheduledOp("mul", d, (x, y), None))
+                elif op == 3:
+                    ops.append(ScheduledOp("macd", d, (x, y, d), None))   # rX*rY + rD
+                elif op == 4:
+                    ops.append(ScheduledOp("fmad", d, (x, d, y), None))   # rX*rD + rY
+                elif op == 5:
+                    ops.append(ScheduledOp("fmsd", d, (x, d, y), None))   # -rX*rD + rY
+                elif op == 6:
+                    ops.append(ScheduledOp("add", d, (x, y), None))
+                elif op == 7:
+                    ops.append(ScheduledOp("rsub", d, (x, y), None))
+                else:
+                    raise ValueError(f"unsupported ALU op {op} in packet 0x{h:04x}")
         elif h == 0x0A02:
             core = words[i + 1]
             op = (core >> 9) & 7

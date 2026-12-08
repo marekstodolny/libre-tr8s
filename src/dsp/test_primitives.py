@@ -72,6 +72,26 @@ class TestPrims(unittest.TestCase):
         inrange = raw32(0.999)
         self.assertEqual(PRIMS['clamp'].semantic([inrange]), inrange)
 
+    def test_macd_fused(self):
+        # A.macD = x*y + d, fused: exact product + d, truncated ONCE. HW-confirmed.
+        # mac(-0.6, 0.6, 0.3): chip 0x8f5c28fa (fused) != 0x8f5c28f0 (mul-then-add).
+        got = PRIMS['macd'].semantic([raw32(-0.6), raw32(0.6), raw32(0.3)])
+        self.assertEqual(got, 0x8F5C28FA)
+        separate = PRIMS['add'].semantic([PRIMS['mul'].semantic([raw32(-0.6), raw32(0.6)]), raw32(0.3)])
+        self.assertEqual(separate, 0x8F5C28F0)
+        self.assertNotEqual(got, separate)
+        # exact case
+        self.assertEqual(PRIMS['macd'].semantic([raw32(2.0), raw32(3.0), raw32(1.0)]), raw32(7.0))
+
+    def test_fmad_fmsd(self):
+        self.assertEqual(PRIMS['fmad'].semantic([raw32(2.0), raw32(3.0), raw32(1.0)]), raw32(7.0))   # 2*3+1
+        self.assertEqual(PRIMS['fmsd'].semantic([raw32(2.0), raw32(3.0), raw32(1.0)]), raw32(-5.0))  # -2*3+1
+
+    def test_sum3(self):
+        self.assertEqual(PRIMS['sum3'].semantic([raw32(0.25), raw32(0.5), raw32(0.125)]), raw32(0.875))
+        # HW-confirmed inexact: 0.2+0.2+0.2 -> 0x29999999
+        self.assertEqual(PRIMS['sum3'].semantic([raw32(0.2), raw32(0.2), raw32(0.2)]), 0x29999999)
+
     def test_tri_law(self):
         def tri(u):
             return unraw32(PRIMS['tri'].semantic([raw32(u)]))

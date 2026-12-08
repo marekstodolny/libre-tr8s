@@ -77,12 +77,41 @@ def _rsub(words):
     return _combine([_term(y), _neg_term(x)])
 
 
+def _prod_term(wx, wy):
+    sx, mx, shx = _parts(wx)
+    sy, my, shy = _parts(wy)
+    return (sx * sy, mx * my, shx + shy)
+
+
 def _mul(words):
     # A.mul is bit-exact on silicon (confirmed 35/35): the EXACT integer product
     # of the two RAW operands, magnitude truncated toward zero, finest exponent.
-    sx, mx, shx = _parts(words[0])
-    sy, my, shy = _parts(words[1])
-    return _encode(sx * sy < 0, mx * my, shx + shy)
+    return _combine([_prod_term(words[0], words[1])])
+
+
+def _macd(words):
+    # A.macD = rX*rY + rD. Fused on silicon (confirmed): exact product plus the
+    # accumulator, truncated ONCE -- NOT mul-then-add (that double-truncates).
+    x, y, d = words
+    return _combine([_prod_term(x, y), _term(d)])
+
+
+def _fmad(words):
+    # A.fmaD = rX*rD + rY. args = (x, d, y).
+    x, d, y = words
+    return _combine([_prod_term(x, d), _term(y)])
+
+
+def _fmsd(words):
+    # A.fmsD = -rX*rD + rY. args = (x, d, y).
+    x, d, y = words
+    s, a, sh = _prod_term(x, d)
+    return _combine([(-s, a, sh), _term(y)])
+
+
+def _sum3(words):
+    # A.sum8 = rX + rY + rZ (three-input sum, exact + single truncate).
+    return _combine([_term(w) for w in words])
 
 
 def _wrap(words):
@@ -129,6 +158,10 @@ PRIMS = {
     'add': Primitive('add', 'A', 2, _add),
     'rsub': Primitive('rsub', 'A', 2, _rsub),
     'mul': Primitive('mul', 'A', 2, _mul),
+    'macd': Primitive('macd', 'A', 3, _macd),
+    'fmad': Primitive('fmad', 'A', 3, _fmad),
+    'fmsd': Primitive('fmsd', 'A', 3, _fmsd),
+    'sum3': Primitive('sum3', 'A', 3, _sum3),
     'wrap': Primitive('wrap', 'B', 1, _wrap),
     'tri': Primitive('tri', 'B', 1, _tri),
     'min': Primitive('min', 'B', 2, _min),

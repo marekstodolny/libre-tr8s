@@ -17,6 +17,17 @@ NOP = 0x0001
 MAX_REGS = 8
 
 
+def _fuse_words(dst, acc, opbits, x, y):
+    # Fused multiply-add (A.macD/fmaD/fmsD): the accumulator operand is read AND
+    # written as rD, so copy acc->dst first (the scheduler keeps dst != every src),
+    # then the in-place fused packet. opbits selects macD/fmaD/fmsD.
+    words = []
+    if dst != acc:
+        words += [0x0902, (dst << 12) | 0x0040 | acc]   # A.mov.r dst <- acc
+    words += [0x0902, (dst << 12) | opbits | (x << 6) | y]
+    return words
+
+
 def _shape_words(dst, src, base, yb3):
     # Unary B-class shape op, folded in place; copy src->dst first if they differ.
     # Selector = 2*mY + yb3 (mY lives in `base`'s bits 5-4); yb3 is Y-nibble bit 3.
@@ -46,6 +57,18 @@ def assemble(program) -> list:
         elif op.prim == 'mul':
             x, y = op.src
             words += [0x0902, (op.dst << 12) | 0x0400 | (x << 6) | y]
+        elif op.prim == 'macd':       # rX*rY + rD ; args (x, y, d)
+            x, y, d = op.src
+            words += _fuse_words(op.dst, d, 0x0600, x, y)
+        elif op.prim == 'fmad':       # rX*rD + rY ; args (x, d, y)
+            x, d, y = op.src
+            words += _fuse_words(op.dst, d, 0x0800, x, y)
+        elif op.prim == 'fmsd':       # -rX*rD + rY ; args (x, d, y)
+            x, d, y = op.src
+            words += _fuse_words(op.dst, d, 0x0a00, x, y)
+        elif op.prim == 'sum3':       # rX + rY + rZ ; writes r(dst)
+            x, y, z = op.src
+            words += [0x0902, ((8 + op.dst) << 12) | (z << 9) | (x << 6) | y]
         elif op.prim == 'min':
             x, y = op.src
             words += [0x0a02, ((8 + op.dst) << 12) | 0x0000 | (x << 6) | y]

@@ -73,6 +73,22 @@ class TestDisasm(unittest.TestCase):
         op = self.one([0x0a02, ((8 + 3) << 12) | 0x0ed0 | (8 | 3)])
         self.assertEqual((op.prim, op.dst, op.src), ("clamp", 3, (3,)))
 
+    def test_macd_inplace(self):
+        op = self.one([0x0902, (2 << 12) | 0x0600 | (0 << 6) | 1])
+        self.assertEqual((op.prim, op.dst, op.src), ("macd", 2, (0, 1, 2)))
+
+    def test_fmad_inplace(self):
+        op = self.one([0x0902, (2 << 12) | 0x0800 | (0 << 6) | 1])
+        self.assertEqual((op.prim, op.dst, op.src), ("fmad", 2, (0, 2, 1)))
+
+    def test_fmsd_inplace(self):
+        op = self.one([0x0902, (2 << 12) | 0x0a00 | (0 << 6) | 1])
+        self.assertEqual((op.prim, op.dst, op.src), ("fmsd", 2, (0, 2, 1)))
+
+    def test_sum3(self):
+        op = self.one([0x0902, ((8 + 3) << 12) | (2 << 9) | (0 << 6) | 1])
+        self.assertEqual((op.prim, op.dst, op.src), ("sum3", 3, (0, 1, 2)))
+
     def test_load_state(self):
         op = self.one([0x0c03, 0x0ff0, 0xa100])
         self.assertEqual((op.prim, op.dst, op.cell), ("load_state", 0, 0x100))
@@ -117,6 +133,25 @@ class TestDisasm(unittest.TestCase):
         got = run_words(assemble(prog), prog.init, prog.out_cell, 3)
         self.assertEqual(got, Emulator(prog).samples(3))
         self.assertEqual(got[0], 0.5)          # clamp(abs(0.75-0.25)) = 0.5
+
+    def test_seal_wave2_fused(self):
+        # Fused ops lower to copy-accumulator + in-place packet; the seal must still
+        # hold against the direct 3-input emulator op.
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        x, y, d = g.const(-0.6), g.const(0.6), g.const(0.3)
+        g.output(g.macd(x, y, d))
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 3)
+        self.assertEqual(got, Emulator(prog).samples(3))
+
+    def test_seal_sum3(self):
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.sum3(g.const(0.2), g.const(0.2), g.const(0.2)))
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
 
     def test_run_words_zero_ticks(self):
         prog = schedule(build_test_phasor_graph())
