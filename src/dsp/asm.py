@@ -47,13 +47,16 @@ def _shape_words(dst, src, base, yb3):
 # independent pairs, so the emulator's sequential execution stays bit-identical to
 # a parallel commit (no op in the pair reads or overwrites the other's register).
 #
-# SCOPE OF THE GUARANTEE: `_packable_pair` reasons about the REGISTER file only.
-# That is sufficient when co-resident ops interact solely through registers. It
-# does NOT model a shared datapath resource (e.g. one product-gate serving both
-# multiplies in a cycle); for such pairs, equality of packed vs. unpacked on real
-# silicon is PENDING hardware confirmation. This is why packing is opt-in and the
-# scheduler does not emit packed packets by default -- the mechanism (emit/decode/
-# seal) is proven here; per-pair-type hardware equivalence is confirmed separately.
+# HARDWARE-CONFIRMED (controller live measurement, v3.00): a two-op AA packet
+# commits in PARALLEL -- each op reads the PRE-packet register file and the writes
+# land after, with no intra-packet forwarding. So for a register-independent pair
+# the emulator's sequential tick is bit-identical to silicon. Measured: an add+add
+# packet (the second op read the first's OLD destination), and an independent
+# mul+mul packet (both products matched their stand-alone values, so two multiplies
+# in one packet do not perturb each other through a shared datapath). `_packable_pair`
+# reasons about the register file only; that is the sufficient condition confirmed
+# here. Packing is still opt-in and the scheduler leaves it off by default (density
+# is a later concern); the codec is proven by the seal, the model by hardware.
 _A_CORE_OPBITS = {'add': 0x0c00, 'rsub': 0x0e00, 'mul': 0x0400}
 AA_HEADER = 0x1503
 
