@@ -208,6 +208,99 @@ class TestAsm(unittest.TestCase):
         prog = Program([ScheduledOp('add', 7, (0, 1), None)], {}, 0, 8, {})
         self.assertEqual(assemble(prog)[:2], [0x0902, (7 << 12) | 0x0c00 | (0 << 6) | 1])
 
+    def test_pack_hoists_nonadjacent_independent(self):
+        # add r2 and mul r4 are independent but separated by an independent const r3.
+        # Look-ahead packing hoists the mul back to share the add's AA packet.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('const', 3, (), 0.3),
+                        ScheduledOp('mul', 4, (0, 1), None)], {}, 0, 5, {})
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[:3], [AA_HEADER, _a_core(prog.ops[0]), _a_core(prog.ops[2])])
+        self.assertEqual(w.count(AA_HEADER), 1)
+
+    def test_pack_no_hoist_across_raw_dependency(self):
+        # The const between writes r0, which the mul reads: hoisting the mul before it
+        # would change the mul's r0 input, so it must NOT be hoisted.
+        prog = Program([ScheduledOp('add', 2, (3, 1), None),
+                        ScheduledOp('const', 0, (), 0.3),
+                        ScheduledOp('mul', 4, (0, 1), None)], {}, 0, 5, {})
+        self.assertNotIn(AA_HEADER, assemble(prog, pack=True))
+
+    def test_pack_no_hoist_across_select_barrier(self):
+        # A select sits between two independent A-ops; packing must not cross it.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('select', 3, (0, 1, 4, 5), None),
+                        ScheduledOp('mul', 6, (0, 1), None)], {}, 0, 7, {})
+        self.assertNotIn(AA_HEADER, assemble(prog, pack=True))
+
+    def test_pack_hoist_seal_matches_emulation(self):
+        # The strong check: a packed program with a hoisted partner, disassembled and
+        # emulated, equals the naive emulation of the same program.
+        from disasm import run_words  # noqa: E402
+        from emu import Emulator  # noqa: E402
+        prog = Program([ScheduledOp('const', 0, (), 0.1),
+                        ScheduledOp('const', 1, (), 0.2),
+                        ScheduledOp('add', 2, (0, 1), None),      # -> 0.3
+                        ScheduledOp('const', 3, (), 0.9),         # independent filler
+                        ScheduledOp('mul', 4, (0, 1), None),      # independent, hoistable
+                        ScheduledOp('store', 0, (2, ), None)], {}, 0, 5, {})
+        packed = assemble(prog, pack=True)
+        self.assertEqual(packed.count(AA_HEADER), 1)              # the add+mul fused
+        self.assertEqual(run_words(packed, {}, 0, 1), Emulator(prog).samples(1))
+
+    def test_fused_dst_aliasing_operand_rejected(self):
+        # Guard: a macd whose dst differs from the accumulator but aliases a multiply
+        # operand would be clobbered by the copy; assembling it must fail loudly rather
+        # than emit silently wrong words. (The scheduler never allocates such a dst.)
+        prog = Program([ScheduledOp('macd', 1, (1, 0, 2), None)], {}, 0, 3, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_fused_inplace_and_distinct_ok(self):
+        # The valid forms still assemble: in-place (dst==acc) and dst distinct from all src.
+        assemble(Program([ScheduledOp('macd', 1, (0, 2, 1), None)], {}, 0, 3, {}))   # d==dst
+        assemble(Program([ScheduledOp('macd', 3, (0, 2, 1), None)], {}, 0, 4, {}))   # dst∉src
+
+    def test_pack_seal_fuzz(self):
+        # Seeded differential fuzz: for many random scheduled Programs, the packed-then-
+        # disassembled-then-emulated result must equal the naive emulation. This guards the
+        # hoist hazard analysis (and _reg_rw) against future weakening. (Reviewer-derived.)
+        import random
+        from disasm import run_words  # noqa: E402
+        from emu import Emulator  # noqa: E402
+        A2 = ['add', 'rsub', 'mul']
+        rng = random.Random(20261208)
+        checked = packed_seen = 0
+        for _ in range(1500):
+            nconst = rng.randint(2, 4)
+            ops = [ScheduledOp('const', r, (), round(rng.uniform(-0.5, 0.5), 3))
+                   for r in range(nconst)]
+            live = list(range(nconst))
+            for _ in range(rng.randint(2, 6)):
+                kind = rng.choice(A2 + ['sum3', 'macd'])
+                n = 3 if kind in ('sum3', 'macd') else 2
+                src = tuple(rng.choice(live) for _ in range(n))
+                # The scheduler allocates a dst that is never one of the sources (dst is
+                # allocated before the sources are released), so mirror that here: a fused
+                # op whose dst aliased a source would clobber it in the copy+fuse lowering.
+                free = [r for r in range(7) if r not in src]
+                dst = rng.choice(free)
+                ops.append(ScheduledOp(kind, dst, src, None))
+                if dst not in live:
+                    live.append(dst)
+            ops.append(ScheduledOp('store', 0, (rng.choice(live),), None))
+            prog = Program(ops, {}, 0, max(live) + 1, {})
+            try:
+                naive = Emulator(prog).samples(3)
+                words = assemble(prog, pack=True)
+            except ValueError:
+                continue                       # RAW overflow or unencodable: skip
+            if AA_HEADER in words:
+                packed_seen += 1
+            self.assertEqual(run_words(words, {}, 0, 3), naive)
+            checked += 1
+        self.assertGreater(packed_seen, 50)    # packing was actually exercised
+
     def test_select_matches_hw_confirmed_words(self):
         # The lowering reproduces the exact silicon-confirmed reg-move select (fact 3967):
         # cmp r3,r1 | latch | cond 4,1,2 | mov r0<-r5 | mov r0<-r6.

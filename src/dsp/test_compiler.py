@@ -55,6 +55,28 @@ class TestCompiler(unittest.TestCase):
         with self.assertRaises(TypeError):
             compile_graph(42)
 
+    def test_compile_words_seal(self):
+        # Packed microcode, disassembled and emulated, equals the emulated Program.
+        from compiler import compile_words  # noqa: E402
+        from disasm import run_words  # noqa: E402
+        g = Graph()
+        a, b, c, d = g.const(0.1), g.const(0.2), g.const(0.3), g.const(0.4)
+        g.output(g.add(g.mul(a, b), g.mul(c, d)))     # two independent muls + an add
+        prog = compile_graph(g)
+        words = compile_words(g, pack=True)
+        self.assertEqual(run_words(words, prog.init, prog.out_cell, 1),
+                         Emulator(prog).samples(1))
+
+    def test_compile_words_pack_is_no_longer(self):
+        # Packing never makes the program longer than the unpacked form.
+        from compiler import compile_words  # noqa: E402
+        g = Graph()
+        a, b, c, d = g.const(0.1), g.const(0.2), g.const(0.3), g.const(0.4)
+        g.output(g.add(g.mul(a, b), g.mul(c, d)))
+        packed = [w for w in compile_words(g, pack=True) if w != 0x0001]
+        plain = [w for w in compile_words(g, pack=False) if w != 0x0001]
+        self.assertLessEqual(len(packed), len(plain))
+
 
 if __name__ == '__main__':
     unittest.main()

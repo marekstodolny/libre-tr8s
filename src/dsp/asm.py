@@ -23,6 +23,12 @@ def _fuse_words(dst, acc, opbits, x, y):
     # then the in-place fused packet. opbits selects macD/fmaD/fmsD.
     words = []
     if dst != acc:
+        # The copy clobbers dst before the fuse reads x and y; if dst aliased x or y the
+        # multiply would use the copied accumulator, not the intended operand. The
+        # scheduler never allocates such a dst, so this is a guard against a bad caller.
+        if dst == x or dst == y:
+            raise ValueError('fused op: dst aliases a multiply operand while differing from '
+                             'the accumulator; the copy would clobber it')
         words += [0x0902, (dst << 12) | 0x0040 | acc]   # A.mov.r dst <- acc
     words += [0x0902, (dst << 12) | opbits | (x << 6) | y]
     return words
@@ -129,6 +135,41 @@ def _packable_pair(a, b):
             and b.dst not in a.src)      # a does not read b's result (WAR)
 
 
+# Ops a packable A-op must never be hoisted across: `select` spans several packets and
+# carries flag state and the r7 latch scratch, so reordering around it is not modelled.
+_HOIST_BARRIERS = frozenset({'select'})
+
+
+def _reg_rw(op):
+    """Register (reads, writes) sets of a scheduled op, for hoist hazard analysis.
+
+    A `store` writes a MEMORY word, not a register, so its write set is empty (it only
+    reads a register); a pure A-op is never itself a store, so memory order is untouched
+    when one is hoisted past a store. `newton` writes three registers; `select` also
+    consumes the r7 latch scratch.
+    """
+    if op.prim == 'store':
+        return set(op.src), set()
+    if op.prim in ('const', 'load_state'):
+        return set(), {op.dst}
+    if op.prim == 'newton':
+        return set(op.src), set(op.src)              # reads and writes D, D+1, Y
+    if op.prim == 'select':
+        return set(op.src), {op.dst, LATCH_SCRATCH_REG}
+    return set(op.src), {op.dst}                     # generic: reads src, writes dst
+
+
+def _can_hoist(mover, spanned):
+    """True if the pure A-op `mover` may execute before each op in `spanned` without
+    changing any value: no hazard in either direction across the registers it touches."""
+    mr, mw = _reg_rw(mover)
+    for op in spanned:
+        kr, kw = _reg_rw(op)
+        if (mw & kr) or (mw & kw) or (mr & kw):      # WAR, WAW, RAW across the move
+            return False
+    return True
+
+
 def _emit_one(op) -> list:
     """Lower a single scheduled op to its own packet's words."""
     if op.prim == 'const':
@@ -211,15 +252,42 @@ def assemble(program, pack=False) -> list:
                 f'but an op uses r{LATCH_SCRATCH_REG}')
     ops = program.ops
     words = []
+    consumed = set()         # indices already emitted as a hoisted AA partner
     i = 0
     while i < len(ops):
-        if (pack and i + 1 < len(ops) and _packable_pair(ops[i], ops[i + 1])):
-            # Two independent A-class ops share one AA packet.
-            words += [AA_HEADER, _a_core(ops[i]), _a_core(ops[i + 1])]
-            i += 2
+        if i in consumed:
+            i += 1
+            continue
+        partner = _find_partner(ops, i, consumed) if pack else None
+        if partner is not None:
+            # ops[i] and the (possibly non-adjacent) ops[partner] share one AA packet;
+            # the partner is hoisted back to here, proven independent of all it crosses.
+            words += [AA_HEADER, _a_core(ops[i]), _a_core(ops[partner])]
+            consumed.add(partner)
         else:
             words += _emit_one(ops[i])
-            i += 1
+        i += 1
     if len(words) > WINDOW_WORDS:
         raise ValueError('program exceeds install window')
     return words + [NOP] * (WINDOW_WORDS - len(words))
+
+
+def _find_partner(ops, i, consumed):
+    """Index of the nearest later op that can share ops[i]'s AA packet, or None.
+
+    The partner must form a packable pair with ops[i] and be hoistable past every
+    not-yet-consumed op between them. The scan stops at a hoist barrier (e.g. select).
+    """
+    if _a_core(ops[i]) is None:
+        return None
+    spanned = []
+    for j in range(i + 1, len(ops)):
+        if j in consumed:
+            continue
+        if ops[j].prim in _HOIST_BARRIERS:
+            break
+        if _a_core(ops[j]) is not None and _packable_pair(ops[i], ops[j]) \
+                and _can_hoist(ops[j], spanned):
+            return j
+        spanned.append(ops[j])
+    return None

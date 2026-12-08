@@ -16,6 +16,7 @@ from ir import Graph  # noqa: E402
 from optimize import optimize  # noqa: E402
 from schedule import schedule, Program  # noqa: E402
 from emu import Emulator  # noqa: E402
+from asm import assemble  # noqa: E402
 
 
 def _as_graph(source) -> Graph:
@@ -35,3 +36,13 @@ def compile_graph(source) -> Program:
 def render(source, ticks: int) -> list:
     """Compile `source` and emulate it for `ticks` samples."""
     return Emulator(compile_graph(source)).samples(ticks)
+
+
+def compile_words(source, pack: bool = True) -> list:
+    """Compile `source` all the way to microcode words.
+
+    Optimizes, schedules, and assembles into the install window. `pack=True` (the
+    default) runs the look-ahead AA packer, fusing independent A-class op pairs into
+    shared packets for a denser program; `pack=False` emits one op per packet.
+    """
+    return assemble(compile_graph(source), pack=pack)
