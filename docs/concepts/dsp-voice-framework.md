@@ -36,14 +36,18 @@ representation and a scheduler**, and the authoring language is a swappable fron
    a known meaning.
 2. **Dataflow IR** — nodes are primitives, edges are values. Chip-shaped but language-agnostic; this is
    the asset every front end lowers into.
-3. **Scheduler + allocator** — packs IR nodes into the unit slots of each packet, assigns registers and
+3. **Optimizer** — a behaviour-preserving pass over the IR before lowering: constant folding (evaluated
+   with the emulator's own exact number semantics, so a folded constant is bit-identical to running the
+   op), common-subexpression elimination, and dead-code elimination. Folding is applied only when the
+   folded value re-encodes exactly, so the assemble↔emulate seal stays bit-exact.
+4. **Scheduler + allocator** — packs IR nodes into the unit slots of each packet, assigns registers and
    memory cells, honours the processor's timing and memory rules. This is the core engineering.
-4. **Assembler** — turns packed packets into the final microcode words.
-5. **Emulator** — runs a program offline so a voice can be heard and checked without hardware.
-6. **Front end (authoring language)** — how a person writes the signal graph. Deliberately swappable
+5. **Assembler** — turns packed packets into the final microcode words.
+6. **Emulator** — runs a program offline so a voice can be heard and checked without hardware.
+7. **Front end (authoring language)** — how a person writes the signal graph. Deliberately swappable
    (see "Future").
 
-Layers 1–5 are the reusable core. A hardware **loader** (to run a finished program on a real unit) is a
+Layers 1–6 are the reusable core. A hardware **loader** (to run a finished program on a real unit) is a
 small, separate stub, not part of the framework and not required to develop — the emulator validates
 everything offline.
 
