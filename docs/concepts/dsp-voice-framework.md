@@ -95,9 +95,27 @@ how the device itself makes a tone, not guessed.
   now matches silicon **bit for bit**. This is exactly what a hardware re-check is for: the emulator's
   number model is now confirmed against the real unit, not merely self-consistent. The harness stays
   machine-local and is never a dependency of the public tests.
-- Still open:
-  - broader primitive coverage and the first **multi-unit packet packing** (Phase 1 is one op per
-    packet — correct but not dense).
+- **The arithmetic primitive set is broad and hardware-confirmed (done).** Beyond the first few
+  operations, the library now covers the device's single-operation arithmetic end to end: add and
+  reverse-subtract, the exact-product multiply, a **fused multiply-accumulate** family (product plus
+  an accumulator, and the negated and reversed variants) and a three-input sum, together with the
+  compare/select shaping operations — minimum, maximum, absolute value and a hard clamp, alongside
+  the earlier wrap and triangle fold. Each was measured on a real unit and matches **bit for bit**,
+  and the assembler emits exactly the words the hardware was measured with. The fused
+  multiply-accumulate is not the same as a multiply followed by an add: the device keeps the full
+  product and rounds once, so it is offered as its own primitive rather than being synthesised from
+  two. All of this is modelled in the same exact-integer number model, so there is a single, tested
+  re-encoding path shared by sums and products.
+- Still open — the remaining work is **structural, not more primitives**:
+  - the first **multi-unit packet packing** (Phase 1 places one operation per packet — correct but
+    not dense). This is also the prerequisite for the next two items, which the device delivers only
+    as multi-operation packets.
+  - **conditional execution** — the device predicates whether an operation runs on a comparison's
+    result; exposing that cleanly also needs a front-end decision about how a branch or a select
+    appears in a dataflow graph.
+  - the **coefficient multiply-accumulate** (a product plus a separately-scaled term in one packet)
+    and the **reciprocal step** (a multi-output refinement), both of which fold neatly into a voice
+    once multi-unit packets exist.
 
 ### Future — to consider (deferred)
 
@@ -137,7 +155,12 @@ unit is their own business and is not part of this tool.
 Phase-1 core **built 2026-12-07** (Python, test-first): codec, primitives (add, wrap), dataflow IR,
 scheduler + linear-scan allocator, assembler, bit-exact emulator, and a hello-world phasor rendered to
 a 96 kHz WAV — end-to-end, 18 passing tests, under `src/dsp/`. Phase 2 **closed the asm↔emu loop**
-2026-12-08 (independent word decoder + `run_words` seal, 32 tests), and the hardware re-check holds —
-a framework-built program matched the emulator bit-for-bit on a real unit via the local harness. Next:
-the 440 Hz sine voice, multi-unit packing. Deferred to later milestones: the Rust/WASM
-port and browser playground, and higher-level language front ends (FAUST, Cmajor, Vult, bespoke, LLVM).
+2026-12-08 (independent word decoder + `run_words` seal), the hardware re-check caught and fixed the
+multiply rounding, the 440 Hz sine voice landed, and the **single-operation arithmetic instruction
+set is now broad and hardware-confirmed bit-for-bit** — add/reverse-subtract, the exact-product
+multiply, the fused multiply-accumulate family, a three-input sum, and minimum/maximum/absolute/clamp
+alongside wrap and the triangle fold (66 passing tests). What remains is structural, not more
+primitives: multi-unit packet packing, and the conditional-execution and coefficient-accumulate
+operations that the device only delivers as multi-operation packets. Deferred to later milestones:
+the Rust/WASM port and browser playground, and higher-level language front ends (FAUST, Cmajor, Vult,
+bespoke, LLVM).
