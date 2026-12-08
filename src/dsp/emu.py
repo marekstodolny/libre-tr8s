@@ -30,6 +30,16 @@ class Emulator:
                 regs[op.dst] = regs[op.src[0]]
             elif op.prim == 'store':
                 mem[op.dst] = regs[op.src[0]]
+            elif op.prim == 'newton':
+                # A.newton: Newton-Raphson reciprocal step, 3 coupled writes. src = (D, D+1, Y);
+                # all three reads come from the pre-op register file (parallel commit), then
+                # rD := a*b, rY := b*c, r(D+1) := 2 - b*c. (rsub([x, y]) = y - x, so 2 - b*c.)
+                s0, s1, s2 = op.src
+                a, b, c = regs[s0], regs[s1], regs[s2]
+                bc = PRIMS['mul'].semantic([b, c])
+                regs[s0] = PRIMS['mul'].semantic([a, b])
+                regs[s2] = bc
+                regs[s1] = PRIMS['rsub'].semantic([bc, raw32(2.0)])
             else:
                 regs[op.dst] = PRIMS[op.prim].semantic([regs[s] for s in op.src])
         return mem.get(self.program.out_cell, 0)

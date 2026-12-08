@@ -140,6 +140,37 @@ class TestDisasm(unittest.TestCase):
         self.assertEqual(got, Emulator(prog).samples(2))
         self.assertEqual(got[0], 0.875)               # 0.75 + 0.125, both slots observed
 
+    def test_newton_decode(self):
+        # op0 X2 -> newton; src = (D, D+1, Y). [0x0902, 0x0084] -> newton r0, (0,1,4).
+        op = self.one([0x0902, 0x0084])
+        self.assertEqual((op.prim, op.dst, op.src), ("newton", 0, (0, 1, 4)))
+
+    def test_copy_still_decodes_op0_x1(self):
+        # The op0 X-dispatch must keep decoding A.mov.r (X=1) as copy.
+        op = self.one([0x0902, 0x2041])          # copy r2 <- r1 (X=1)
+        self.assertEqual((op.prim, op.dst, op.src), ("copy", 2, (1,)))
+
+    def test_op0_unknown_x_raises(self):
+        # op0 with an X the toolchain does not emit (X=3) is rejected, not silently decoded.
+        with self.assertRaises(ValueError):
+            disassemble([0x0902, (0 << 12) | (3 << 6)])   # op0, X=3
+
+    def test_newton_decode_high_d(self):
+        # D=6, D+1=7, Y=4 -> core 0x6084.
+        op = self.one([0x0902, 0x6084])
+        self.assertEqual((op.prim, op.dst, op.src), ("newton", 6, (6, 7, 4)))
+
+    def test_seal_newton(self):
+        # Full round-trip of the multi-output newton op: assemble -> independent disassemble ->
+        # emulate must match the direct emulator. r0=2,r1=3,r4=5 ; store r(D+1) = 2 - b*c = -13.
+        ops = [ScheduledOp('const', 0, (), 2.0), ScheduledOp('const', 1, (), 3.0),
+               ScheduledOp('const', 4, (), 5.0), ScheduledOp('newton', 0, (0, 1, 4), None),
+               ScheduledOp('store', 0x100, (1,), None)]
+        prog = Program(ops, {}, 0x100, 5, {})
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], -13.0)
+
     def test_load_state(self):
         op = self.one([0x0c03, 0x0ff0, 0xa100])
         self.assertEqual((op.prim, op.dst, op.cell), ("load_state", 0, 0x100))

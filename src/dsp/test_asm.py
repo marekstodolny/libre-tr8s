@@ -159,6 +159,44 @@ class TestAsm(unittest.TestCase):
         with self.assertRaises(ValueError):
             assemble(prog)
 
+    def test_newton_lowers(self):
+        # newton D=0, D+1=1, Y=4 -> [0x0902, (0<<12)|0x0080|4] = [0x0902, 0x0084].
+        prog = Program([ScheduledOp('newton', 0, (0, 1, 4), None)], {}, 0, 5, {})
+        self.assertEqual(assemble(prog)[:2], [0x0902, 0x0084])
+
+    def test_newton_rejects_nonconsecutive(self):
+        prog = Program([ScheduledOp('newton', 0, (0, 2, 4), None)], {}, 0, 5, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_newton_rejects_dst_mismatch(self):
+        prog = Program([ScheduledOp('newton', 1, (0, 1, 4), None)], {}, 0, 5, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_newton_rejects_dplus1_overflow(self):
+        # D=7 would write r8 (D+1) -- beyond the 8-register file.
+        prog = Program([ScheduledOp('newton', 7, (7, 8, 4), None)], {}, 0, 8, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_newton_rejects_y_out_of_range(self):
+        prog = Program([ScheduledOp('newton', 0, (0, 1, 9), None)], {}, 0, 8, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_newton_rejects_y_aliasing(self):
+        # rY overlapping D or D+1 collides two writes; HW behaviour unmeasured -> refuse.
+        for y in (0, 1):
+            prog = Program([ScheduledOp('newton', 0, (0, 1, y), None)], {}, 0, 5, {})
+            with self.assertRaises(ValueError):
+                assemble(prog)
+
+    def test_newton_d6_boundary(self):
+        # Positive boundary: D=6, D+1=7, Y=4 assembles (core (6<<12)|0x0080|4 = 0x6084).
+        prog = Program([ScheduledOp('newton', 6, (6, 7, 4), None)], {}, 0, 8, {})
+        self.assertEqual(assemble(prog)[:2], [0x0902, 0x6084])
+
     def test_select_n_regs_7_assembles(self):
         # Positive guard case: a select program that stays within r0..r6 assembles fine.
         prog = Program([ScheduledOp('select', 6, (0, 1, 2, 3), None)], {}, 0, 7, {})

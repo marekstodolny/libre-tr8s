@@ -166,6 +166,21 @@ def _emit_one(op) -> list:
         w1 = (op.dst << 12) | 0x0800 | (x << 6) | y   # op1=4 (coeff-MAC), mY=0, Y=y
         w2 = (z << 12) | (c << 6)                     # Z=z, op2=0 (register C), C=c
         return [0x0803, w1, w2]
+    if op.prim == 'newton':           # Newton reciprocal step, 3 writes to rD, r(D+1), rY
+        d, d1, y = op.src             # src = (D, D+1, Y)
+        if op.dst != d:
+            raise ValueError('newton: dst must equal the first source register (D)')
+        if d1 != d + 1:
+            raise ValueError('newton: sources must be (D, D+1, Y) with D+1 consecutive to D')
+        if d1 >= MAX_REGS:
+            raise ValueError(f'newton: writes r{d1} (D+1) beyond the {MAX_REGS}-register file')
+        if y >= MAX_REGS:
+            raise ValueError(f'newton: rY (r{y}) beyond the {MAX_REGS}-register file')
+        if y in (d, d1):
+            # Y overlapping D or D+1 makes two of the three writes collide; the hardware's
+            # behaviour for that is unmeasured, so refuse rather than emit an unverified packet.
+            raise ValueError('newton: rY must differ from D and D+1 (overlap behaviour unmeasured)')
+        return [0x0902, (d << 12) | 0x0080 | y]   # op=0, X=2 (newton), mY=0, Y = rY
     if op.prim == 'select':           # (a != b) ? t : f -> cmp + latch + predicated moves
         a, b, t, f = op.src
         return _select_words(op.dst, a, b, t, f)

@@ -25,7 +25,13 @@ def _decode_a_core(core):
     op = (core >> 9) & 7
     # Fused ops read the dst as the accumulator operand (in-place form).
     if op == 0:
-        return ScheduledOp("copy", d, (core & 15,), None)
+        # op 0 is X-dispatched: X=1 is A.mov.r (copy), X=2 is A.newton (reciprocal step).
+        x = (core >> 6) & 7
+        if x == 1:
+            return ScheduledOp("copy", d, (core & 15,), None)
+        if x == 2:
+            return ScheduledOp("newton", d, (d, d + 1, core & 15), None)   # src = (D, D+1, Y)
+        raise ValueError(f"unsupported op0 sub-op X={x} in A-class core 0x{core:04x}")
     if op == 2:
         return ScheduledOp("mul", d, (x, y), None)
     if op == 3:
