@@ -14,6 +14,33 @@ from schedule import Program, ScheduledOp  # noqa: E402
 from emu import Emulator  # noqa: E402
 
 
+def _decode_a_core(core):
+    """Decode one A-class core word (header 0x0902 family) to a ScheduledOp."""
+    d = core >> 12
+    x, y = (core >> 6) & 7, core & 15
+    if d >= 8:
+        # A.sum8 (D>=8): rX + rY + rZ, Z = the op field, writes r(d-8).
+        z = (core >> 9) & 7
+        return ScheduledOp("sum3", d - 8, (x, y, z), None)
+    op = (core >> 9) & 7
+    # Fused ops read the dst as the accumulator operand (in-place form).
+    if op == 0:
+        return ScheduledOp("copy", d, (core & 15,), None)
+    if op == 2:
+        return ScheduledOp("mul", d, (x, y), None)
+    if op == 3:
+        return ScheduledOp("macd", d, (x, y, d), None)   # rX*rY + rD
+    if op == 4:
+        return ScheduledOp("fmad", d, (x, d, y), None)   # rX*rD + rY
+    if op == 5:
+        return ScheduledOp("fmsd", d, (x, d, y), None)   # -rX*rD + rY
+    if op == 6:
+        return ScheduledOp("add", d, (x, y), None)
+    if op == 7:
+        return ScheduledOp("rsub", d, (x, y), None)
+    raise ValueError(f"unsupported ALU op {op} in A-class core 0x{core:04x}")
+
+
 def disassemble(words):
     ops = []
     i = 0
@@ -29,32 +56,11 @@ def disassemble(words):
             imm = unraw32((words[i + 2] << 16) | words[i + 3])
             ops.append(ScheduledOp("const", core >> 12, (), imm))
         elif h == 0x0902:
-            core = words[i + 1]
-            d = core >> 12
-            x, y = (core >> 6) & 7, core & 15
-            if d >= 8:
-                # A.sum8 (D>=8): rX + rY + rZ, Z = the op field, writes r(d-8).
-                z = (core >> 9) & 7
-                ops.append(ScheduledOp("sum3", d - 8, (x, y, z), None))
-            else:
-                op = (core >> 9) & 7
-                # Fused ops read the dst as the accumulator operand (in-place form).
-                if op == 0:
-                    ops.append(ScheduledOp("copy", d, (core & 15,), None))
-                elif op == 2:
-                    ops.append(ScheduledOp("mul", d, (x, y), None))
-                elif op == 3:
-                    ops.append(ScheduledOp("macd", d, (x, y, d), None))   # rX*rY + rD
-                elif op == 4:
-                    ops.append(ScheduledOp("fmad", d, (x, d, y), None))   # rX*rD + rY
-                elif op == 5:
-                    ops.append(ScheduledOp("fmsd", d, (x, d, y), None))   # -rX*rD + rY
-                elif op == 6:
-                    ops.append(ScheduledOp("add", d, (x, y), None))
-                elif op == 7:
-                    ops.append(ScheduledOp("rsub", d, (x, y), None))
-                else:
-                    raise ValueError(f"unsupported ALU op {op} in packet 0x{h:04x}")
+            ops.append(_decode_a_core(words[i + 1]))
+        elif h == 0x1503:
+            # AA packet: two independent A-class ops, position order preserved.
+            ops.append(_decode_a_core(words[i + 1]))
+            ops.append(_decode_a_core(words[i + 2]))
         elif h == 0x0A02:
             core = words[i + 1]
             op = (core >> 9) & 7

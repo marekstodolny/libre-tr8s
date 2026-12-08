@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from asm import assemble, WINDOW_WORDS  # noqa: E402
+from asm import assemble, WINDOW_WORDS, AA_HEADER, _a_core  # noqa: E402
 from raw import unraw32  # noqa: E402
 from schedule import schedule, Program, ScheduledOp  # noqa: E402
 from test_util import build_test_phasor_graph  # noqa: E402
@@ -82,6 +82,64 @@ class TestAsm(unittest.TestCase):
     def test_reg_ceiling(self):
         with self.assertRaises(ValueError):
             assemble(Program([], {}, 0, 9, {}))
+
+    def test_pack_off_by_default(self):
+        # Two independent adds stay as two separate 0x0902 packets unless pack=True.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('add', 3, (0, 1), None)], {}, 0, 4, {})
+        w = assemble(prog)
+        self.assertEqual(w[:4], [0x0902, _a_core(prog.ops[0]),
+                                 0x0902, _a_core(prog.ops[1])])
+        self.assertNotIn(AA_HEADER, w)
+
+    def test_pack_fuses_independent_pair(self):
+        # pack=True folds two independent A-class ops into one AA packet (header 0x1503).
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('mul', 3, (0, 1), None)], {}, 0, 4, {})
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[:3], [AA_HEADER, _a_core(prog.ops[0]), _a_core(prog.ops[1])])
+
+    def test_pack_refuses_raw_dependency(self):
+        # op1 reads op0's result (r2): NOT independent, must stay unpacked even with pack=True.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('add', 3, (2, 1), None)], {}, 0, 4, {})
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[0], 0x0902)
+        self.assertNotIn(AA_HEADER, w)
+
+    def test_pack_refuses_war_and_waw(self):
+        # WAR: op0 reads r3, op1 writes r3 -> unsafe. WAW: same dst -> unsafe.
+        war = Program([ScheduledOp('add', 2, (3, 1), None),
+                       ScheduledOp('add', 3, (0, 1), None)], {}, 0, 4, {})
+        waw = Program([ScheduledOp('add', 2, (0, 1), None),
+                       ScheduledOp('mul', 2, (1, 0), None)], {}, 0, 3, {})
+        self.assertNotIn(AA_HEADER, assemble(war, pack=True))
+        self.assertNotIn(AA_HEADER, assemble(waw, pack=True))
+
+    def test_pack_noop_is_byte_identical(self):
+        # pack=True on a program with no packable pair must equal pack=False byte-for-byte.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('add', 3, (2, 1), None)], {}, 0, 4, {})  # dependent
+        self.assertEqual(assemble(prog, pack=True), assemble(prog, pack=False))
+
+    def test_pack_refuses_sum3_z_hazard(self):
+        # sum3 reads its Z operand (r3); the next op writes r3 -> WAR via the Z slot, must refuse.
+        prog = Program([ScheduledOp('sum3', 2, (0, 1, 3), None),   # reads r0,r1,r3
+                        ScheduledOp('add', 3, (0, 1), None)], {}, 0, 4, {})  # writes r3
+        self.assertNotIn(AA_HEADER, assemble(prog, pack=True))
+
+    def test_pack_sum3_rsub_pair(self):
+        # Two independent single-word A-class ops that are NOT add/mul (sum3 + rsub) still pack.
+        prog = Program([ScheduledOp('sum3', 2, (0, 1, 1), None),
+                        ScheduledOp('rsub', 3, (0, 1), None)], {}, 0, 4, {})
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[:3], [AA_HEADER, _a_core(prog.ops[0]), _a_core(prog.ops[1])])
+
+    def test_pack_refuses_non_a_neighbor(self):
+        # A non-A-class neighbour (min) is never packable, even if register-independent.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('min', 3, (0, 1), None)], {}, 0, 4, {})
+        self.assertNotIn(AA_HEADER, assemble(prog, pack=True))
 
 
 if __name__ == '__main__':
