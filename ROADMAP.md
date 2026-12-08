@@ -24,6 +24,26 @@ move it up to **Done**. Two horizons: **near-term** (what we're doing now) and *
 - [ ] A **"hello world" by modifying the original image** — the smallest visual / UI change, as the
   template a modify-the-stock-image feature copies
 
+## Near-term — DSP voice framework
+
+The public host-side toolchain for authoring voices
+([direction](docs/concepts/dsp-voice-framework.md)). The single-operation arithmetic set is built
+and hardware-confirmed bit-exact; what remains is structural, ranked (item 1 unblocks 2 and 3):
+
+- [ ] **Multi-unit packet packing** — pack several unit slots into one packet (today: one op per
+  packet). The core scheduling work, and the prerequisite for the two below
+- [ ] **Conditional execution** — the conditional packet + flags model, plus the front-end design
+  call for how a branch / select appears in the dataflow graph (shapes the public core — decided
+  deliberately, built on a branch, reviewed before it lands)
+- [ ] **Coefficient multiply-accumulate** — a product plus a separately-scaled term in one packet;
+  needs a short hardware-measurement campaign for the coefficient encoding, then folds in once
+  packing exists
+- [ ] **Reciprocal step** (Newton-Raphson) — a multi-output op; small emulator change
+- [ ] **Transfer / special forms** — still unmapped; needs more analysis of the on-device transfer
+  path before the behaviour can be measured
+- [ ] Remaining bit/shape ops (negate, shift, exponent-extract) — low value, not blocking
+  (reverse-subtract already covers negation; a couple of shaping encodings need re-measuring)
+
 ## Near-term — help wanted (good pickups)
 
 - [ ] Compare the firmware kernel with the published µT-Kernel 2.00.00 source — settles the
