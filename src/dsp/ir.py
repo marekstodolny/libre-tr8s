@@ -35,6 +35,12 @@ class Graph:
     def wrap(self, a: Value) -> Value:
         return self._node('wrap', (a,))
 
+    def mul(self, a: Value, b: Value) -> Value:
+        return self._node('mul', (a, b))
+
+    def tri(self, a: Value) -> Value:
+        return self._node('tri', (a,))
+
     def state(self, init: float) -> Value:
         return self._node('state', (), init)
 
