@@ -34,13 +34,18 @@ def disassemble(words):
             d = core >> 12
             if op == 0:
                 ops.append(ScheduledOp("copy", d, (core & 15,), None))
+            elif op == 2:
+                ops.append(ScheduledOp("mul", d, ((core >> 6) & 7, core & 15), None))
             elif op == 6:
                 ops.append(ScheduledOp("add", d, ((core >> 6) & 7, core & 15), None))
             else:
                 raise ValueError(f"unsupported ALU op {op} in packet 0x{h:04x}")
         elif h == 0x0A02:
-            d = (words[i + 1] >> 12) - 8
-            ops.append(ScheduledOp("wrap", d, (d,), None))
+            core = words[i + 1]
+            d = (core >> 12) - 8
+            # Y-nibble bit3 distinguishes B.tri (set) from B.wrap (clear).
+            name = "tri" if core & 8 else "wrap"
+            ops.append(ScheduledOp(name, d, (d,), None))
         elif h == 0x0C03:
             core = words[i + 1]
             k = words[i + 2] & 0x0FFF

@@ -29,7 +29,22 @@ def _wrap(words):
     return raw32(((x + 1.0) % 2.0) - 1.0)
 
 
+def _mul(words):
+    x, y = (unraw32(w) for w in words)
+    return raw32(x * y)
+
+
+def _tri(words):
+    # Measured on silicon: fold to [-1,1), then a triangle of slope +-2.
+    u = unraw32(words[0])
+    v = ((u + 1.0) % 2.0) - 1.0
+    t = -2.0 * (1.0 + v) if v < -0.5 else (2.0 * v if v < 0.5 else 2.0 * (1.0 - v))
+    return raw32(t)
+
+
 PRIMS = {
     'add': Primitive('add', 'A', 2, _add),
     'wrap': Primitive('wrap', 'B', 1, _wrap),
+    'mul': Primitive('mul', 'A', 2, _mul),
+    'tri': Primitive('tri', 'B', 1, _tri),
 }

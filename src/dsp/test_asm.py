@@ -65,6 +65,20 @@ class TestAsm(unittest.TestCase):
         dec = decode(assemble(prog))
         self.assertEqual([m for m, _ in dec], ['mov', 'wrap'])
 
+    def test_mul_word(self):
+        prog = Program([ScheduledOp('mul', 2, (0, 1), None)], {}, 0, 3, {})
+        self.assertEqual(assemble(prog)[:2], [0x0902, (2 << 12) | 0x0400 | (0 << 6) | 1])
+
+    def test_tri_distinct_regs_emits_copy(self):
+        prog = Program([ScheduledOp('tri', 3, (1,), None)], {}, 0, 4, {})
+        w = assemble(prog)
+        self.assertEqual(w[:4], [0x0902, (3 << 12) | 0x0040 | 1,
+                                 0x0a02, ((8 + 3) << 12) | 0x0ee0 | (8 | 3)])
+
+    def test_tri_in_place(self):
+        prog = Program([ScheduledOp('tri', 5, (5,), None)], {}, 0, 6, {})
+        self.assertEqual(assemble(prog)[:2], [0x0a02, ((8 + 5) << 12) | 0x0ee0 | (8 | 5)])
+
     def test_reg_ceiling(self):
         with self.assertRaises(ValueError):
             assemble(Program([], {}, 0, 9, {}))

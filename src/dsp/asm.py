@@ -26,6 +26,15 @@ def _wrap_words(dst, src):
     return words
 
 
+def _tri_words(dst, src):
+    # B.tri folds one register in place; copy src->dst first if they differ.
+    words = []
+    if dst != src:
+        words += [0x0902, (dst << 12) | 0x0040 | src]   # A.mov.r
+    words += [0x0a02, ((8 + dst) << 12) | 0x0ee0 | (8 | dst)]
+    return words
+
+
 def assemble(program) -> list:
     if program.n_regs > MAX_REGS:
         raise ValueError(f'program needs {program.n_regs} registers; max {MAX_REGS}')
@@ -39,6 +48,11 @@ def assemble(program) -> list:
         elif op.prim == 'add':
             x, y = op.src
             words += [0x0902, (op.dst << 12) | 0x0c00 | (x << 6) | y]
+        elif op.prim == 'mul':
+            x, y = op.src
+            words += [0x0902, (op.dst << 12) | 0x0400 | (x << 6) | y]
+        elif op.prim == 'tri':
+            words += _tri_words(op.dst, op.src[0])
         elif op.prim == 'wrap':
             words += _wrap_words(op.dst, op.src[0])
         elif op.prim == 'store':

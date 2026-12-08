@@ -45,6 +45,14 @@ class TestDisasm(unittest.TestCase):
         op = self.one([0x0a02, 0xdee5])
         self.assertEqual((op.prim, op.dst, op.src), ("wrap", 5, (5,)))
 
+    def test_mul(self):
+        op = self.one([0x0902, (2 << 12) | 0x0400 | (0 << 6) | 1])
+        self.assertEqual((op.prim, op.dst, op.src), ("mul", 2, (0, 1)))
+
+    def test_tri(self):
+        op = self.one([0x0a02, ((8 + 5) << 12) | 0x0ee0 | (8 | 5)])
+        self.assertEqual((op.prim, op.dst, op.src), ("tri", 5, (5,)))
+
     def test_load_state(self):
         op = self.one([0x0c03, 0x0ff0, 0xa100])
         self.assertEqual((op.prim, op.dst, op.cell), ("load_state", 0, 0x100))
