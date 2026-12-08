@@ -106,16 +106,33 @@ how the device itself makes a tone, not guessed.
   product and rounds once, so it is offered as its own primitive rather than being synthesised from
   two. All of this is modelled in the same exact-integer number model, so there is a single, tested
   re-encoding path shared by sums and products.
-- Still open — the remaining work is **structural, not more primitives**:
-  - the first **multi-unit packet packing** (Phase 1 places one operation per packet — correct but
-    not dense). This is also the prerequisite for the next two items, which the device delivers only
-    as multi-operation packets.
-  - **conditional execution** — the device predicates whether an operation runs on a comparison's
-    result; exposing that cleanly also needs a front-end decision about how a branch or a select
-    appears in a dataflow graph.
-  - the **coefficient multiply-accumulate** (a product plus a separately-scaled term in one packet)
-    and the **reciprocal step** (a multi-output refinement), both of which fold neatly into a voice
-    once multi-unit packets exist.
+- Still open — the remaining work is **structural, not more primitives**.
+
+#### Near-term next steps (in order)
+
+The single-operation arithmetic set is complete and hardware-confirmed. What is left is ranked by
+weight; the first item unblocks the two that follow it.
+
+1. **Multi-unit packet packing** — the biggest piece, and the prerequisite for items 2 and 3. Phase 1
+   places one operation per packet: correct, but not dense. The device delivers the conditional and
+   coefficient operations *only* as multi-operation packets, so no amount of extra primitives reaches
+   them until the scheduler can pack several unit slots into one packet. This is the core scheduling
+   work the framework was built around.
+2. **Conditional execution** — the device predicates whether an operation runs on the result of a
+   comparison. Two sub-problems: the assembler/emulator side (a multi-unit conditional packet plus a
+   flags model), and a **front-end design decision — how a branch or a select appears in a dataflow
+   graph**. That design choice shapes the permanent public core and is hard to reverse, so it is made
+   deliberately and recorded, then built on a branch and reviewed before it lands.
+3. **Coefficient multiply-accumulate** (a product plus a separately-scaled term in one packet) —
+   needs a short **hardware-measurement campaign** to pin the coefficient word encoding, then folds
+   in once multi-unit packets (item 1) exist.
+4. **Reciprocal step** (a Newton-Raphson refinement) — a multi-output operation (one op writes more
+   than one value), so it needs a small emulator change. Folds neatly into a voice once item 1 exists.
+5. **Transfer / special forms** — still unmapped. Needs further analysis of the on-device transfer
+   path before the behaviour can be measured and modelled; tracked as an open investigation.
+6. **Remaining bit/shape operations** (negate, shift, exponent-extract) — low value and not blocking:
+   reverse-subtract already covers negation, and a couple of the shaping encodings need re-measuring
+   before they are trustworthy. Deferred until the structural items above are done.
 
 ### Future — to consider (deferred)
 
