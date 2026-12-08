@@ -53,6 +53,26 @@ def dc_block(b: Builder, x: Node, r: float = 0.995) -> Node:
     return y
 
 
+def biquad(b: Builder, x: Node, b0, b1, b2, a1, a2) -> Node:
+    """Direct-form-I biquad (two-pole, two-zero):
+
+        y[n] = b0*x[n] + b1*x[n-1] + b2*x[n-2] - a1*y[n-1] - a2*y[n-2]
+
+    The feed-forward delays come from `delay1`; the two feedback taps are state
+    cells. Coefficients are the usual transfer-function constants (a0 normalised to
+    1). Stability and headroom are the caller's responsibility -- a resonant setting
+    can exceed the RAW range, which the emulator reports rather than silently clips.
+    """
+    x1 = delay1(b, x)
+    x2 = delay1(b, x1)
+    y1 = b.state(0.0)
+    y2 = b.state(0.0)
+    y = x * b0 + x1 * b1 + x2 * b2 - y1 * a1 - y2 * a2
+    b.assign(y2, y1)     # y2 <- y[n-1] (the current y1) next tick
+    b.assign(y1, y)      # y1 <- y[n]   next tick
+    return y
+
+
 def fir(b: Builder, x: Node, taps) -> Node:
     """Direct-form FIR: sum(taps[i] * x[n-i]). taps is a sequence of coefficients."""
     taps = list(taps)

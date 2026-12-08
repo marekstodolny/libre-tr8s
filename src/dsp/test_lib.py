@@ -79,6 +79,38 @@ class TestLib(unittest.TestCase):
         with self.assertRaises(ValueError):
             lib.fir(Builder(), Builder().const(0.0), [])
 
+    def test_biquad_gain_config(self):
+        # b0 only (b1=b2=a1=a2=0) is a plain gain.
+        b = Builder()
+        b.output(lib.biquad(b, b.const(0.2), 0.5, 0.0, 0.0, 0.0, 0.0))
+        self.assertAlmostEqual(render(b, 3)[-1], 0.1, delta=TOL)
+
+    def test_biquad_dc_normalized_lowpass(self):
+        # A DC-normalized 2-pole lowpass: steady-state gain 1, stays bounded and in range.
+        a1, a2 = -0.3, 0.02
+        b0 = 1 + a1 + a2        # (b0+b1+b2)/(1+a1+a2) == 1 with b1=b2=0
+        b = Builder()
+        b.output(lib.biquad(b, b.const(0.1), b0, 0.0, 0.0, a1, a2))
+        out = render(b, 300)
+        self.assertAlmostEqual(out[-1], 0.1, delta=1e-3)       # DC gain 1
+        self.assertTrue(all(abs(s) < 1.0 for s in out))        # stable, in range
+
+    def test_biquad_matches_float_reference(self):
+        # The emulated biquad tracks a float reference within RAW truncation tolerance.
+        a1, a2 = -0.3, 0.02
+        b0, b1, b2 = 0.36, 0.36, 0.0
+        b = Builder()
+        b.output(lib.biquad(b, b.const(0.1), b0, b1, b2, a1, a2))
+        got = render(b, 60)
+        x1 = x2 = y1 = y2 = 0.0
+        ref = []
+        for _ in range(60):
+            y = b0 * 0.1 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            ref.append(y)
+            x2, x1 = x1, 0.1
+            y2, y1 = y1, y
+        self.assertTrue(all(abs(g - r) < 2e-3 for g, r in zip(got, ref)))
+
     def test_blocks_compose(self):
         # dc_block -> one_pole_lp chains and renders in range.
         b = Builder()
