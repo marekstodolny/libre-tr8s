@@ -61,9 +61,19 @@ y = lib.dc_block(b, y)                  # remove any DC offset
 b.output(y)
 ```
 
-Available blocks: `delay1` (one-sample delay), `one_pole_lp` / `one_pole_hp`, `dc_block`, and `fir`
-(direct-form FIR from a list of taps). They are built from the hardware-confirmed ops only, so they
-emulate exactly.
+Available blocks: `delay1` (one-sample delay), `one_pole_lp` / `one_pole_hp`, `dc_block`, `fir`
+(direct-form FIR from a list of taps), and `biquad` (a two-pole, two-zero section). They are built
+from the hardware-confirmed ops only, so they emulate exactly.
+
+For the biquad, `design` turns a cutoff and Q into coefficients (standard bilinear-transform
+sections): `design.lowpass`, `design.highpass`, `design.bandpass`, plus `design.is_stable`.
+
+```python
+import design
+
+coeffs = design.lowpass(1200.0, 96000, q=0.707)   # cutoff 1.2 kHz at 96 kHz
+y = lib.biquad(b, x, *coeffs)
+```
 
 ## 3. Compile
 
@@ -99,6 +109,15 @@ front to back. It emulates bit-identically to the hand-built `voices/phasor.py`:
 from voices import dsl_phasor
 
 samples = dsl_phasor.render(440.0, 96000)   # build -> compile -> emulate
+```
+
+`src/dsp/voices/filtered_saw.py` goes further — a sawtooth through a designed two-pole low-pass, the
+classic subtractive voice — exercising the front end, a `lib` block, `design` and the compiler at once:
+
+```python
+from voices import filtered_saw
+
+samples = filtered_saw.render(220.0, 1200.0, 96000)   # 220 Hz saw, 1.2 kHz low-pass
 ```
 
 ## Checking your work
