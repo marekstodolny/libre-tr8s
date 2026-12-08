@@ -123,23 +123,62 @@ class TestDisasm(unittest.TestCase):
 
     def test_seal_wave1_ops(self):
         # assemble -> independent disassemble -> emulate == direct emulate, for a
-        # graph exercising every Wave-1 op (rsub, min, max, abs, clamp).
+        # graph exercising every Wave-1 op (rsub, min, max, abs, clamp). abs and
+        # clamp are driven with a NEGATIVE / OUT-OF-RANGE value so neither is a
+        # pass-through no-op on this data.
         from ir import Graph  # noqa: E402
         g = Graph()
         a, b = g.const(0.75), g.const(0.25)
-        d = g.rsub(g.min(a, b), g.max(a, b))   # max - min
-        g.output(g.clamp(g.abs(d)))
+        d = g.rsub(g.max(a, b), g.min(a, b))   # min - max = 0.25 - 0.75 = -0.5 (negative)
+        g.output(g.clamp(g.abs(d)))            # abs(-0.5)=0.5 ; clamp passes 0.5
         prog = schedule(g)
         got = run_words(assemble(prog), prog.init, prog.out_cell, 3)
         self.assertEqual(got, Emulator(prog).samples(3))
-        self.assertEqual(got[0], 0.5)          # clamp(abs(0.75-0.25)) = 0.5
+        self.assertEqual(got[0], 0.5)
+
+    def test_seal_clamp_saturates(self):
+        # clamp an out-of-range value: proves clamp is not identity in the seal.
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.clamp(g.rsub(g.const(1.0), g.const(-0.5))))  # clamp(-0.5 - 1.0 = -1.5) = -1.0
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], -1.0)
+
+    def test_seal_min_max_negative(self):
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.rsub(g.min(g.const(-0.5), g.const(0.25)),
+                        g.max(g.const(-0.5), g.const(0.25))))   # max - min = 0.25 - (-0.5) = 0.75
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], 0.75)
+
+    def test_seal_fmad(self):
+        # Asymmetric operands pin the x/d/y ordering of the fmaD lowering.
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.fmad(g.const(0.9), g.const(0.2), g.const(-0.6)))  # 0.9*0.2 + (-0.6)
+        prog = schedule(g)
+        self.assertEqual(run_words(assemble(prog), prog.init, prog.out_cell, 2),
+                         Emulator(prog).samples(2))
+
+    def test_seal_fmsd(self):
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.fmsd(g.const(0.9), g.const(0.2), g.const(-0.6)))  # -0.9*0.2 + (-0.6)
+        prog = schedule(g)
+        self.assertEqual(run_words(assemble(prog), prog.init, prog.out_cell, 2),
+                         Emulator(prog).samples(2))
 
     def test_seal_wave2_fused(self):
         # Fused ops lower to copy-accumulator + in-place packet; the seal must still
         # hold against the direct 3-input emulator op.
         from ir import Graph  # noqa: E402
         g = Graph()
-        x, y, d = g.const(-0.6), g.const(0.6), g.const(0.3)
+        x, y, d = g.const(0.9), g.const(0.2), g.const(-0.6)   # asymmetric: pins x/y order
         g.output(g.macd(x, y, d))
         prog = schedule(g)
         got = run_words(assemble(prog), prog.init, prog.out_cell, 3)

@@ -11,6 +11,13 @@ class TestPrims(unittest.TestCase):
     def test_add(self):
         self.assertEqual(PRIMS['add'].semantic([raw32(2.0), raw32(3.0)]), raw32(5.0))
 
+    def test_add_truncates_to_silicon(self):
+        # HW-confirmed: A.add truncates toward zero like mul/mac. 0.1+0.2 -> 0x24cccccc,
+        # one ULP below the round-to-nearest 0x24cccccd.
+        x, y = raw32(0.1), raw32(0.2)
+        self.assertEqual(PRIMS['add'].semantic([x, y]), 0x24CCCCCC)
+        self.assertNotEqual(PRIMS['add'].semantic([x, y]), raw32(unraw32(x) + unraw32(y)))
+
     def test_wrap_inside(self):
         self.assertEqual(PRIMS['wrap'].semantic([raw32(0.5)]), raw32(0.5))
 
