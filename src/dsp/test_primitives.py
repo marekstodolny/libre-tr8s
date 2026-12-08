@@ -38,6 +38,14 @@ class TestPrims(unittest.TestCase):
         x, y = raw32(0.2), raw32(0.2)
         self.assertNotEqual(PRIMS['mul'].semantic([x, y]), raw32(unraw32(x) * unraw32(y)))
 
+    def test_mul_overflow_raises(self):
+        with self.assertRaises(ValueError):
+            PRIMS['mul'].semantic([raw32(500.0), raw32(500.0)])  # ~250000 exceeds RAW range (~512)
+
+    def test_mul_underflow_to_zero(self):
+        # a product below the finest quantum truncates to +0
+        self.assertEqual(PRIMS['mul'].semantic([raw32(2.0 ** -20), raw32(2.0 ** -20)]), 0)
+
     def test_tri_law(self):
         def tri(u):
             return unraw32(PRIMS['tri'].semantic([raw32(u)]))

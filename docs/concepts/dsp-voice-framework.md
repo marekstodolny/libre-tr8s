@@ -85,12 +85,16 @@ how the device itself makes a tone, not guessed.
   `run_words(assemble(prog)) == Emulator(prog).samples(…)` holds for the phasor and a two-state
   mixer, so the assembler's bit-level encoding now has behavioural ground truth — the one module
   that stood on its own word in Phase 1 is verified end-to-end.
-- **The hardware re-check holds (done).** A deterministic stateless program built end-to-end by the
-  framework (the IR, scheduler and assembler together) was run on a real unit through the local
-  measurement harness: the value the chip computed matched the emulator's, bit for bit and stable
-  across repeated reads. So the emulator's number model and unit semantics are confirmed against
-  silicon for the Phase-1 op set, not just against the assembler. This path stays machine-local and
-  is never a dependency of the public tests.
+- **The hardware re-check holds (done), and it caught a real emulator bug.** Framework-built programs
+  were run on a real unit through the local measurement harness and compared to the emulator, value by
+  value. A deterministic stateless program matched bit for bit immediately; re-checking the sine
+  voice's arithmetic then exposed a one-least-significant-bit disagreement in the **multiply**. The
+  cause was the emulator, not the chip: the hardware multiply **truncates** its exact product toward
+  zero, while the emulator had been rounding to nearest. With the emulator corrected to truncate, every
+  operation in the Phase-1 set — add, wrap, the triangle fold, the multiply, constants and stores —
+  now matches silicon **bit for bit**. This is exactly what a hardware re-check is for: the emulator's
+  number model is now confirmed against the real unit, not merely self-consistent. The harness stays
+  machine-local and is never a dependency of the public tests.
 - Still open:
   - broader primitive coverage and the first **multi-unit packet packing** (Phase 1 is one op per
     packet — correct but not dense).
