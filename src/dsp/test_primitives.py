@@ -114,6 +114,13 @@ class TestPrims(unittest.TestCase):
         # exact case
         self.assertEqual(PRIMS['cmac'].semantic([raw32(2.0), raw32(3.0), raw32(1.0), raw32(4.0)]), raw32(10.0))
 
+    def test_select(self):
+        # C.cond !Z select: (a != b) ? t : f. HW-confirmed (facts 3957/3967).
+        t, f = raw32(0.75), raw32(0.25)
+        self.assertEqual(PRIMS['select'].semantic([raw32(5.0), raw32(3.0), t, f]), t)   # 5 != 3 -> t
+        self.assertEqual(PRIMS['select'].semantic([raw32(3.0), raw32(3.0), t, f]), f)   # 3 == 3 -> f
+        self.assertEqual(PRIMS['select'].semantic([raw32(-1.0), raw32(7.0), t, f]), t)  # -1 != 7 -> t
+
     def test_tri_law(self):
         def tri(u):
             return unraw32(PRIMS['tri'].semantic([raw32(u)]))

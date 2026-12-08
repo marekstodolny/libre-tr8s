@@ -61,6 +61,52 @@ _A_CORE_OPBITS = {'add': 0x0c00, 'rsub': 0x0e00, 'mul': 0x0400}
 AA_HEADER = 0x1503
 
 
+# --- Conditional select (C.cond) -----------------------------------------
+# A dataflow select (a != b) ? t : f lowers to three real packets, HW-confirmed:
+#   cmp packet:   [0x1b03, cmp_core(a, b), flagword(group=1, unit=1)]   (flags of a - b)
+#   latch packet: a real no-op packet -- the 2-step flag latch needs exactly one packet
+#                 between the compare and the condition (a NOP-pad word is not counted).
+#                 We emit the measured filler `mov r7, #0`, so r7 is reserved as latch scratch.
+#   cond packet:  [0x2d04, copy(dst<-f), copy(dst<-t), condword(cc=4 !Z, skip_true=1, skip_false=2)]
+# cc=4 is group-1 !Z (a - b non-zero). Unit 1 = the first move (dst<-f), unit 2 = the second (dst<-t).
+# skip_true=1, skip_false=2: when !Z is TRUE (a != b) unit 1 is suppressed, leaving dst<-t; when FALSE
+# (a == b) unit 2 is suppressed, leaving dst<-f. That is exactly the emulator's (a != b) ? t : f, and
+# matches the HW-confirmed reg-move select (fact 3967: !Z true took the second move's source).
+SELECT_GROUP = 1
+SELECT_UNIT = 1
+SELECT_CC = 4          # group-1 !Z (result of a - b non-zero)
+LATCH_PACKET = [0x0903, 0x7050, 0x0000]   # mov r7, #0 -- the measured 2-step-latch filler
+CMP_HEADER = 0x1b03
+COND_HEADER = 0x2d04   # cls 0x168 'AAC', len 4 (header + 3 core words, no slot pool)
+
+
+def _cmp_core(ra, rb):
+    """B.cmp core word for `cmp ra, ra, -rb` (compute ra - rb, write only flags).
+    Derived from the plugout assembler over all 64 (ra, rb) pairs."""
+    return ((8 + ra) << 12) | 0x0E00 | ((ra & 4) << 6) | 8 | rb
+
+
+def _flagword(group, unit):
+    """T.flags word: latch `unit`'s flags into condition `group` (1..5)."""
+    return ((group + 8) << 12) | 0x09B0 | unit
+
+
+def _condword(cc, skip_true, skip_false, neg=0):
+    """C.cond word: cc<<9 | neg<<8 | skip_true<<4 | skip_false (unit 0 = suppress nothing)."""
+    return ((cc & 31) << 9) | ((neg & 1) << 8) | ((skip_true & 15) << 4) | (skip_false & 15)
+
+
+def _select_words(dst, a, b, t, f):
+    """Lower (a != b) ? t : f to the measured cmp + latch + predicated-move packet sequence."""
+    cmp_pkt = [CMP_HEADER, _cmp_core(a, b), _flagword(SELECT_GROUP, SELECT_UNIT)]
+    # Two moves into dst: unit 1 = copy dst<-f, unit 2 = copy dst<-t. !Z true (a != b) suppresses
+    # skip_true=unit 1 (dst<-f), leaving dst<-t; !Z false suppresses unit 2 (dst<-t), leaving dst<-f.
+    mov_f = (dst << 12) | 0x0040 | f
+    mov_t = (dst << 12) | 0x0040 | t
+    cond_pkt = [COND_HEADER, mov_f, mov_t, _condword(SELECT_CC, 1, 2)]
+    return cmp_pkt + LATCH_PACKET + cond_pkt
+
+
 def _a_core(op):
     """The single A-class core word for a packable op, or None if not packable."""
     if op.prim in _A_CORE_OPBITS:
@@ -120,14 +166,34 @@ def _emit_one(op) -> list:
         w1 = (op.dst << 12) | 0x0800 | (x << 6) | y   # op1=4 (coeff-MAC), mY=0, Y=y
         w2 = (z << 12) | (c << 6)                     # Z=z, op2=0 (register C), C=c
         return [0x0803, w1, w2]
+    if op.prim == 'select':           # (a != b) ? t : f -> cmp + latch + predicated moves
+        a, b, t, f = op.src
+        return _select_words(op.dst, a, b, t, f)
     if op.prim == 'store':
         return [0x0c03, ((8 + op.src[0]) << 12) | 0x0fe0, 0xa000 | op.dst]
     raise ValueError(f'unsupported op {op.prim!r}')
 
 
+# r7 is reserved as the select latch scratch (the measured `mov r7, #0` filler), so a program
+# that uses select may allocate at most registers 0..6.
+LATCH_SCRATCH_REG = 7
+
+
 def assemble(program, pack=False) -> list:
     if program.n_regs > MAX_REGS:
         raise ValueError(f'program needs {program.n_regs} registers; max {MAX_REGS}')
+    if any(op.prim == 'select' for op in program.ops):
+        # r7 is the select latch scratch (`mov r7, #0`): no op may read or write it. Scan the
+        # actual register operands, not just n_regs, so a hand-built Program cannot slip r7 in.
+        used = set()
+        for op in program.ops:
+            if op.prim != 'store':          # a store's dst is a memory word, not a register
+                used.add(op.dst)
+            used.update(op.src)
+        if LATCH_SCRATCH_REG in used:
+            raise ValueError(
+                f'program uses select, so r{LATCH_SCRATCH_REG} is reserved as the latch scratch, '
+                f'but an op uses r{LATCH_SCRATCH_REG}')
     ops = program.ops
     words = []
     i = 0

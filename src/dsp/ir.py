@@ -77,6 +77,11 @@ class Graph:
     def clamp(self, a: Value) -> Value:
         return self._node('clamp', (a,))
 
+    def select(self, a: Value, b: Value, t: Value, f: Value) -> Value:
+        """(a != b) ? t : f -- C.cond conditional select (!Z form). Lowers to a
+        compare + a predicated two-move packet on hardware."""
+        return self._node('select', (a, b, t, f))
+
     def state(self, init: float) -> Value:
         return self._node('state', (), init)
 

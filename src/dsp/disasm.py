@@ -61,6 +61,30 @@ def disassemble(words):
             # AA packet: two independent A-class ops, position order preserved.
             ops.append(_decode_a_core(words[i + 1]))
             ops.append(_decode_a_core(words[i + 2]))
+        elif h == 0x1b03:
+            # Conditional select: cmp packet (3 words) + a latch packet + the cond packet
+            # (0x2d04, two copy cores, condword). Recover one 'select' op (a != b) ? t : f.
+            # Validate the shape so a malformed or foreign 0x1b03 stream is rejected, not
+            # silently turned into a bogus select.
+            cmp_core = words[i + 1]
+            ra = (cmp_core >> 12) - 8
+            rb = cmp_core & 7                     # Y nibble = 8 | rb
+            latch_len = words[i + 3] & 0x1F       # the latch packet's own length
+            j = i + 3 + latch_len                 # start of the cond packet
+            if j + 3 >= n:
+                raise ValueError("select: truncated cond packet")
+            if words[j] != 0x2d04:               # AAC packet, len 4
+                raise ValueError(f"select: expected cond header 0x2d04 at {j}, got 0x{words[j]:04x}")
+            if words[j + 3] != 0x0812:           # C.cond cc=4 (!Z), skip_true=1, skip_false=2
+                raise ValueError(f"select: expected !Z condword 0x0812, got 0x{words[j + 3]:04x}")
+            mov_f, mov_t = words[j + 1], words[j + 2]
+            dst = mov_f >> 12
+            if mov_t >> 12 != dst:               # both moves must target the same register
+                raise ValueError("select: the two conditional moves target different registers")
+            f = mov_f & 15                        # unit 1 source (dst<-f)
+            t = mov_t & 15                        # unit 2 source (dst<-t)
+            ops.append(ScheduledOp("select", dst, (ra, rb, t, f), None))
+            length = 3 + latch_len + (words[j] & 0x1F)   # span cmp + latch + cond
         elif h == 0x0A02:
             core = words[i + 1]
             op = (core >> 9) & 7

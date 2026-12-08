@@ -123,6 +123,18 @@ def _sum3(words):
     return _combine([_term(w) for w in words])
 
 
+def _select(words):
+    # C.cond conditional select, !Z form: (a != b) ? t : f. On silicon the compare
+    # subtracts (a - b) and the C word reads the !Z flag (result non-zero); two moves
+    # write the destination and the condition suppresses one. Here the test is value
+    # inequality (unraw32), which agrees with !Z(a - b): equal values subtract to zero.
+    # ASSUMPTION (HW-confirmed only for well-separated operands, facts 3957/3967): the
+    # compare does not flush a tiny non-zero difference to zero, so distinct RAW values
+    # read as != here. Near-LSB-equal operands are not yet pinned on silicon.
+    a, b, t, f = words
+    return t if unraw32(a) != unraw32(b) else f
+
+
 def _wrap(words):
     x = unraw32(words[0])
     return raw32(((x + 1.0) % 2.0) - 1.0)
@@ -178,4 +190,5 @@ PRIMS = {
     'max': Primitive('max', 'B', 2, _max),
     'abs': Primitive('abs', 'B', 1, _abs),
     'clamp': Primitive('clamp', 'B', 1, _clamp),
+    'select': Primitive('select', 'C', 4, _select),
 }

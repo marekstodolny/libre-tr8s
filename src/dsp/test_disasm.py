@@ -243,6 +243,57 @@ class TestDisasm(unittest.TestCase):
         got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
         self.assertEqual(got, Emulator(prog).samples(2))
 
+    def test_select_decode(self):
+        # The lowered cmp+latch+cond word sequence decodes back to exactly one select op.
+        from asm import _select_words  # noqa: E402
+        words = _select_words(4, 0, 1, 2, 3)   # dst=4, a=0,b=1,t=2,f=3
+        ops = disassemble(words)
+        self.assertEqual(len(ops), 1)
+        self.assertEqual((ops[0].prim, ops[0].dst, ops[0].src), ("select", 4, (0, 1, 2, 3)))
+
+    def test_select_decode_high_regs(self):
+        # Exercises the (ra & 4) bit in cmp_core and rb >= 4: a=r5, b=r4.
+        from asm import _select_words  # noqa: E402
+        words = _select_words(6, 5, 4, 3, 2)   # dst=6, a=5, b=4, t=3, f=2
+        ops = disassemble(words)
+        self.assertEqual((ops[0].prim, ops[0].dst, ops[0].src), ("select", 6, (5, 4, 3, 2)))
+
+    def test_select_decode_rejects_bad_condword(self):
+        # A 0x1b03 stream whose cond packet is not the !Z select condword is rejected,
+        # not silently decoded as a bogus select.
+        from asm import _select_words  # noqa: E402
+        words = _select_words(4, 0, 1, 2, 3)
+        words[9] = 0x0000                      # clobber the condword
+        with self.assertRaises(ValueError):
+            disassemble(words)
+
+    def test_select_decode_rejects_bad_cond_header(self):
+        from asm import _select_words  # noqa: E402
+        words = _select_words(4, 0, 1, 2, 3)
+        words[6] = 0x0902                      # cond header is no longer 0x2d04
+        with self.assertRaises(ValueError):
+            disassemble(words)
+
+    def test_seal_select(self):
+        # Full graph: (5 != 3) ? 0.75 : 0.25. assemble -> independent disassemble -> emulate
+        # must match the direct emulator, and resolve to the true branch.
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.select(g.const(5.0), g.const(3.0), g.const(0.75), g.const(0.25)))
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], 0.75)
+
+    def test_seal_select_false_branch(self):
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.select(g.const(3.0), g.const(3.0), g.const(0.75), g.const(0.25)))
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], 0.25)   # 3 == 3 -> f
+
     def test_seal_phasor_packed(self):
         # The full phasor graph assembled WITH packing must still round-trip to the
         # same samples as the direct emulator (any packed pairs are independent).
