@@ -35,7 +35,6 @@ class TestSine(unittest.TestCase):
         s = Emulator(schedule(build_sine())).samples(n)
         self.assertEqual(s[0], 0.0)
         err = max(abs(s[i] - math.sin(2 * math.pi * FREQ * i / SR)) for i in range(n))
-        print("max sine err", err)
         self.assertLessEqual(err, 5e-3)
 
     def test_disasm_seal(self):

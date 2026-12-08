@@ -27,3 +27,14 @@ def build_sine(freq=440.0, sr=96000.0, coeffs=None):
     g.assign(p, np_)
     g.output(g.mul(x, P))
     return g
+
+
+if __name__ == "__main__":
+    # Render a sine to a WAV so it can be heard offline. Usage:
+    #   python3 voices/sine.py [path] [freq] [seconds]
+    path = sys.argv[1] if len(sys.argv) > 1 else "sine440.wav"
+    freq = float(sys.argv[2]) if len(sys.argv) > 2 else 440.0
+    seconds = float(sys.argv[3]) if len(sys.argv) > 3 else 2.0
+    sr = 96000
+    write_wav(path, render(build_sine(freq, sr), int(seconds * sr)), sr)
+    print(f"wrote {path}: {freq} Hz, {seconds}s @ {sr} Hz")
