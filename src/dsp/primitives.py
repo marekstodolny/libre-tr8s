@@ -29,9 +29,30 @@ def _wrap(words):
     return raw32(((x + 1.0) % 2.0) - 1.0)
 
 
+_MAG = 1 << 29  # RAW word: sign=bit31, expsel=bits29-30, mag=bits0-28
+
+
+def _decode(w):
+    return (-1 if (w >> 31) & 1 else 1), (w >> 29) & 3, w & (_MAG - 1)
+
+
 def _mul(words):
-    x, y = (unraw32(w) for w in words)
-    return raw32(x * y)
+    # A.mul is bit-exact on silicon (confirmed 35/35) as the EXACT integer product of the two
+    # RAW operands, magnitude TRUNCATED toward zero, at the finest exponent selector that fits.
+    # value = (-1)^sign * mag * 2^(-32 + 4*expsel). A float multiply + nearest-round is 1 ULP high.
+    wx, wy = words
+    sx, ex, mx = _decode(wx)
+    sy, ey, my = _decode(wy)
+    num = sx * mx * sy * my                      # exact signed integer product
+    shift = (-32 + 4 * ex) + (-32 + 4 * ey)
+    neg = num < 0
+    a = -num if neg else num
+    for e in range(4):                           # finest exponent (smallest quantum) first
+        d = shift - (-32 + 4 * e)
+        mag = (a << d) if d >= 0 else (a >> (-d))   # >> truncates toward zero
+        if mag < _MAG:
+            return (int(neg and mag != 0) << 31) | (e << 29) | mag
+    raise ValueError("mul result exceeds RAW range")
 
 
 def _tri(words):

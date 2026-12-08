@@ -21,9 +21,22 @@ class TestPrims(unittest.TestCase):
         self.assertEqual(unraw32(PRIMS['wrap'].semantic([raw32(1.0)])), -1.0)  # upper edge wraps in
         self.assertEqual(unraw32(PRIMS['wrap'].semantic([raw32(-1.0)])), -1.0)  # lower edge stays in
 
-    def test_mul(self):
-        x, y = raw32(0.5), raw32(-0.25)
-        self.assertEqual(PRIMS['mul'].semantic([x, y]), raw32(unraw32(x) * unraw32(y)))
+    def test_mul_exact(self):
+        # Exact products (no low-bit loss) are unchanged.
+        self.assertEqual(PRIMS['mul'].semantic([raw32(2.0), raw32(3.0)]), raw32(6.0))
+        self.assertEqual(PRIMS['mul'].semantic([raw32(0.5), raw32(-0.25)]), raw32(-0.125))
+
+    def test_mul_truncates_to_silicon(self):
+        # Hardware-confirmed (35/35): A.mul = exact product TRUNCATED toward zero, finest exponent.
+        cases = [((0.2, 0.2), 0x0a3d70a2),
+                 ((0.785398, 0.785398), 0x29de9e1f),
+                 ((0.9, 0.95), 0x2dae147a),
+                 ((-0.6, 0.6), 0xa5c28f5c)]
+        for (x, y), chip in cases:
+            self.assertEqual(PRIMS['mul'].semantic([raw32(x), raw32(y)]), chip)
+        # and it genuinely differs from the old float-nearest model on an inexact product
+        x, y = raw32(0.2), raw32(0.2)
+        self.assertNotEqual(PRIMS['mul'].semantic([x, y]), raw32(unraw32(x) * unraw32(y)))
 
     def test_tri_law(self):
         def tri(u):
