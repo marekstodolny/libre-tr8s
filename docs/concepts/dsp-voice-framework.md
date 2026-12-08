@@ -45,7 +45,9 @@ representation and a scheduler**, and the authoring language is a swappable fron
 5. **Assembler** — turns packed packets into the final microcode words.
 6. **Emulator** — runs a program offline so a voice can be heard and checked without hardware.
 7. **Front end (authoring language)** — how a person writes the signal graph. Deliberately swappable
-   (see "Future").
+   (see "Future"); a first one ships: a Python-expression front end where `+`/`*`/`-` build IR nodes
+   and scalars lift to constants, with the fused multiply-accumulate forms kept as explicit calls
+   (they truncate once where `*` then `+` truncates twice).
 
 Layers 1–6 are the reusable core. A hardware **loader** (to run a finished program on a real unit) is a
 small, separate stub, not part of the framework and not required to develop — the emulator validates
