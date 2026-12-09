@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from raw import raw32, unraw32  # noqa: E402
 from slots import SlotArray, SlotError, imm_bits_from_raw  # noqa: E402
+from primitives import SHIFT_MODE  # noqa: E402
 
 WINDOW_WORDS = 1378
 NOP = 0x0001
@@ -460,6 +461,13 @@ def _emit_one(op) -> list:
         return _shape_words(op.dst, op.src[0], 0x0ed0, False)
     if op.prim == 'clamp':
         return _shape_words(op.dst, op.src[0], 0x0ed0, True)
+    if op.prim in SHIFT_MODE:         # B-class shift rD = rX*2^k; emit in-place (the measured form)
+        words = []
+        if op.dst != op.src[0]:
+            words += [0x0902, (op.dst << 12) | 0x0040 | op.src[0]]   # A.mov.r src -> dst
+        mode = SHIFT_MODE[op.prim]
+        words += [0x0a02, ((8 + op.dst) << 12) | 0x0c00 | ((op.dst & 7) << 6) | (mode << 4) | (op.y & 0xF)]
+        return words
     if op.prim == 'cmac':             # M-class x*y + c*z ; args (x, y, c, z) ; writes rD directly
         x, y, c, z = op.src
         w1 = (op.dst << 12) | 0x0800 | (x << 6) | y   # op1=4 (coeff-MAC), mY=0, Y=y

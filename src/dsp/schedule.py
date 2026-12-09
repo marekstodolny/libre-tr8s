@@ -170,6 +170,9 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
             ph = reg_of[id(v.args[0])]
             ops.append(ScheduledOp('hset', 6, (ph,), None))
             ops.append(ScheduledOp('ldidx', dst, (), None, bank=graph.bank_of[id(v)], y=0))
+        elif v.op in ('shl', 'shr', 'shrn'):
+            # native B-class shift: one src, the 4-bit shift amount carried in the node's const.
+            ops.append(ScheduledOp(v.op, dst, (reg_of[id(v.args[0])],), None, y=int(v.const)))
         else:
             assert v.op in PRIMS, f'unknown op {v.op}'
             assert v.op not in ('cond', 'flag'), 'conditional ops unsupported in Phase 1'

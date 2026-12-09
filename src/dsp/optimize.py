@@ -95,6 +95,28 @@ def optimize(graph: Graph) -> Graph:
             mapping[id(v)] = nv
             continue
 
+        if v.op in ('shl', 'shr', 'shrn'):
+            # native shift: the amount rides in `const`; fold a constant input, else carry the amount
+            # and key CSE on (op, src, amount) so two different shifts of one value never merge.
+            from primitives import shift_word, SHIFT_MODE  # noqa: E402
+            k = int(v.const)
+            if nargs[0].op == 'const':
+                try:
+                    w = shift_word(raw32(nargs[0].const), SHIFT_MODE[v.op], k)
+                except ValueError:
+                    w = None
+                if w is not None and raw32(unraw32(w)) == w:
+                    mapping[id(v)] = const_node(w)
+                    continue
+            key = (v.op, id(nargs[0]), k)
+            if key in cse:
+                mapping[id(v)] = cse[key]
+                continue
+            nv = new._node(v.op, nargs, float(k))
+            cse[key] = nv
+            mapping[id(v)] = nv
+            continue
+
         # Constant folding: every operand already a constant -> evaluate exactly.
         # Guards keep optimize() strictly behaviour-preserving: an unknown op is left
         # for the scheduler's own check; a RAW-overflow (ValueError) is NOT raised here

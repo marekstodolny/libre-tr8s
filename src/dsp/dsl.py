@@ -78,6 +78,18 @@ class Builder:
     def tri(self, a: Node) -> Node:
         return self._wrap(self.graph.tri(self._lift(a)))
 
+    def shl(self, a: Node, k: int) -> Node:
+        """a * 2**k via the native B-class shift (k in 0..15)."""
+        return self._wrap(self.graph.shl(self._lift(a), k))
+
+    def shr(self, a: Node, k: int) -> Node:
+        """a * 2**-k via the native B-class shift (k in 0..15)."""
+        return self._wrap(self.graph.shr(self._lift(a), k))
+
+    def shrn(self, a: Node, k: int) -> Node:
+        """a * 2**-(16+k) via the native B-class shift (k in 0..15)."""
+        return self._wrap(self.graph.shrn(self._lift(a), k))
+
     def abs(self, a: Node) -> Node:
         return self._wrap(self.graph.abs(self._lift(a)))
 

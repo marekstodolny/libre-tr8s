@@ -74,6 +74,21 @@ class Graph:
     def tri(self, a: Value) -> Value:
         return self._node('tri', (a,))
 
+    def shl(self, a: Value, k: int) -> Value:
+        """a * 2**k, native B-class shift (k in 0..15). The shift amount rides in `const`."""
+        assert 0 <= int(k) <= 15, 'shl amount must be 0..15'
+        return self._node('shl', (a,), float(int(k)))
+
+    def shr(self, a: Value, k: int) -> Value:
+        """a * 2**-k, native B-class shift (k in 0..15)."""
+        assert 0 <= int(k) <= 15, 'shr amount must be 0..15'
+        return self._node('shr', (a,), float(int(k)))
+
+    def shrn(self, a: Value, k: int) -> Value:
+        """a * 2**-(16+k), native B-class shift (k in 0..15), the far-down range."""
+        assert 0 <= int(k) <= 15, 'shrn amount must be 0..15'
+        return self._node('shrn', (a,), float(int(k)))
+
     def min(self, a: Value, b: Value) -> Value:
         return self._node('min', (a, b))
 

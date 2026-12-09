@@ -10,7 +10,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from primitives import PRIMS  # noqa: E402
+from primitives import PRIMS, SHIFT_MODE, shift_word  # noqa: E402
 from raw import raw32, unraw32  # noqa: E402
 
 
@@ -47,6 +47,8 @@ class Emulator:
                 self.banks.setdefault(op.bank, {})[self._bank_index(op.bank, op.y)] = regs[op.src[0]]
             elif op.prim == 'ldidx':
                 regs[op.dst] = self.banks.get(op.bank, {}).get(self._bank_index(op.bank, op.y), 0)
+            elif op.prim in SHIFT_MODE:
+                regs[op.dst] = shift_word(regs[op.src[0]], SHIFT_MODE[op.prim], op.y)
             elif op.prim == 'newton':
                 # A.newton: Newton-Raphson reciprocal step, 3 coupled writes. src = (D, D+1, Y);
                 # all three reads come from the pre-op register file (parallel commit), then

@@ -62,6 +62,12 @@ def _decode_b_core(core):
         if name is None:
             raise ValueError(f"unsupported B-shape selector {sel} in 0x{core:04x}")
         return ScheduledOp(name, d, (d,), None)
+    if op == 6:
+        # SFU shift family: mode (bits 5-4) selects shl/shr/shrn, Y (bits 3-0) is the shift amount.
+        name = {1: "shl", 2: "shr", 3: "shrn"}.get((core >> 4) & 3)
+        if name is None:
+            raise ValueError(f"unsupported B-SFU mode in 0x{core:04x}")
+        return ScheduledOp(name, d, ((core >> 6) & 7,), None, y=core & 0xF)
     raise ValueError(f"unsupported B op {op} in core 0x{core:04x}")
 
 

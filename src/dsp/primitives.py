@@ -175,6 +175,27 @@ def _clamp(words):
     return w
 
 
+SHIFT_MODE = {'shl': 1, 'shr': 2, 'shrn': 3}   # B-class SFU selector (isa.json, measured 2026-10-17)
+
+
+def shift_word(w, mode, y):
+    """B-class shift: rD = rX * 2^k, a pure block-float exponent adjust.
+    mode 1 (shl) k=+y ; 2 (shr) k=-y ; 3 (shrn) k=-(16+y). Truncates/overflows exactly as the
+    other ops (device-confirmed bit-exact on the 3.0e unit, shl/shr/shrn 7/7). y is a 4-bit field."""
+    sign, mag, sh = _parts(w)
+    k = y if mode == 1 else (-y if mode == 2 else -(16 + y))
+    return _encode(sign < 0, mag, sh + k)
+
+
+def frexp_parts(w):
+    """B-class frexp: returns (mantissa_word, exponent_word) with w = mantissa * 2^exponent,
+    mantissa in [0.5, 1). Device-confirmed on 3.0e (0.1->(0.8,-3), 0.3->(0.6,-1), 0.75->(0.75,0)).
+    This is math.frexp on the decoded value, re-encoded; exponent 0 for a zero input."""
+    import math
+    m, e = math.frexp(unraw32(w))
+    return raw32(m), raw32(float(e))
+
+
 PRIMS = {
     'add': Primitive('add', 'A', 2, _add),
     'rsub': Primitive('rsub', 'A', 2, _rsub),

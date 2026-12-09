@@ -68,13 +68,14 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    appends its samples and folds its base into the read's index with one fused op (exact power-of-two
    scaling, so bit-exact and sealed). A single-table program is unchanged. A hand-built program naming
    two *different* indexed banks is still refused rather than miscompiled.
-4. **Remaining bit/shape operations** — *the composable subset is shipped.* `negate(x)` (one measured
-   reverse-subtract) and `scale_pow2(x, k)` (power-of-two scaling: one multiply by the exact constant
-   `2**k` when attenuating, k self-adds when amplifying) are built from measured ops only and sealed.
-   What is **not** shipped is a native **barrel shift** and **exponent-extract**: these are genuine ISA
-   instructions, absent from the measured corpus, and encoding them on a guess is refused (the same rule
-   as the modulated-delay tap). Scaling by a power of two already covers the common need; a true bitwise
-   shift and a normalise/exponent primitive wait on silicon measurement.
+4. **Bit/shape operations** — *shipped and hardware-confirmed.* Two layers: the composable `negate(x)`
+   (one reverse-subtract) and `scale_pow2(x, k)` (power-of-two scaling from measured arithmetic); and the
+   **native B-class shift ops** `shl`/`shr`/`shrn` (rD = rX·2^k, one 16-bit packet), confirmed
+   **bit-exact on the 3.0e unit** (device word == toolkit word, 7/7 vectors) and sealed. The shift amount
+   is a 4-bit immediate (the ISA has no register-variable barrel shift). The native **exponent-extract
+   `frexp`** (x = mantissa·2^exponent, mantissa ∈ [0.5, 1)) is likewise **measured bit-exact** on the
+   unit (mantissa and exponent words both match `math.frexp`); its two-output microcode integration is
+   the next step. No guessed encodings — every op here was read back from silicon.
 
 ## Future — bigger bets (not scheduled)
 
