@@ -4,6 +4,10 @@
 (reference-slot transfers and immediate-overlay const co-packing), sealed against the
 independent decoder+emulator and the naive emulation. Seeded, so fully deterministic.
 
+Known limitation: the seal runs ops sequentially on both sides, so a wrongly-packed
+*dependent pair within one packet* is invisible here; that is guarded instead by the
+register-independence checks in asm.py.
+
 Generator constraints (so the assembler never rejects by design): <= 6 registers, no
 `select` (r7 reservation), a single indexed bank (bank0) always preceded by `hset`.
 """
@@ -28,6 +32,25 @@ NOP = 0x0001
 
 def _nn(words):
     return len([w for w in words if w != NOP])
+
+
+def count_packets(words):
+    """Walk packet headers by position (low 5 bits = total length incl. header; words < 32
+    are padding). Returns (reference packets, immediate packets). Never matches data words."""
+    ref = imm = 0
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w < 32:
+            i += 1
+            continue
+        cls, ln = w >> 5, w & 0x1F
+        if cls in (0x0F0, 0x0C0):
+            ref += 1
+        elif cls == 0xA8 and ln >= 4:
+            imm += 1
+        i += ln
+    return ref, imm
 
 
 def gen_program(rng):
@@ -74,13 +97,12 @@ class TestSealFuzz(unittest.TestCase):
             self.assertLessEqual(_nn(packed), _nn(plain), f'program {n}')
             if _nn(packed) < _nn(plain):
                 n_packed += 1
-            if 0x1e05 in packed or 0x1804 in packed:
-                n_ref += 1
-            if 0x1505 in packed:
-                n_imm += 1
+            r, m = count_packets(packed)
+            n_ref += r > 0
+            n_imm += m > 0
         self.assertGreater(n_packed, N_PROGRAMS // 4, 'fuzz stopped exercising packing')
-        self.assertGreater(n_ref, 0, 'no reference-slot packet generated')
-        self.assertGreater(n_imm, 0, 'no immediate-overlay packet generated')
+        self.assertGreater(n_ref, N_PROGRAMS // 10, 'no reference-slot packet generated')
+        self.assertGreater(n_imm, N_PROGRAMS // 10, 'no immediate-overlay packet generated')
 
 
 if __name__ == '__main__':
