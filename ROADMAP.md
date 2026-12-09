@@ -31,14 +31,16 @@ The public host-side toolkit for authoring voices is **built and substantially c
 for the authoritative status. Done and hardware-confirmed bit-exact: the whole pipeline (IR,
 optimizer, scheduler/allocator with register spilling, assembler, emulator, independent disassembler,
 Python front end), the single-operation arithmetic set, the multi-operation ops (conditional select,
-coefficient multiply-accumulate, Newton reciprocal), slot-free AA/AB packing, filter blocks + biquad
-design, and **runtime-indexed memory with wavetable voices** (sealed on silicon).
+coefficient multiply-accumulate, Newton reciprocal), packet packing (AA/AB + AT + immediate overlay),
+filter blocks + biquad design, and **runtime-indexed memory with wavetable voices** (sealed on silicon).
 
 What remains:
 
-- [ ] **General multi-unit packing** — a slot-array encoder for packets whose second op needs an
-  immediate or a compare/multiply operand (beyond the slot-free AA/AB forms). Additive, not a
-  rewrite; payoff is density → headroom. Best done demand-driven, when a voice needs it
+- [x] **General multi-unit packing** — a slot-array encoder for packets whose transfer names its data
+  through a slot reference, or whose op folds in an immediate. Built, sealed, and (for the AT and
+  immediate-overlay shapes) hardware-confirmed to commit in parallel; enabled. Payoff is density →
+  headroom. The two-transfer **TTRR** shape is encoded and sealed but **gated off** pending a clean
+  parallel-commit measurement (two stores sharing a packet was inconclusive on silicon)
 - [ ] **Modulated delay** (`tapreq`) — needs the multi-tap delay behaviour measured on silicon
   before it can be encoded; a ring-buffer delay on the sealed indexed-memory ops is the fallback
 - [ ] **Multiple wavetables per program** — the indexed transfer addresses one bank today (a second

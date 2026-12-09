@@ -20,8 +20,10 @@ stage description of what is built, see [the toolkit](toolkit.md).
   multiply, the fused multiply-add family, three-input sum, min/max/abs/clamp, wrap and triangle fold.
 - **Multi-operation operations** the chip delivers only inside packets: conditional **select**, the
   coefficient multiply-accumulate (**cmac**), the **Newton-Raphson reciprocal** step.
-- **Slot-free packing**: two independent arithmetic ops ("AA"), and an arithmetic op with a min/max op
-  ("AB"), both parallel-commit-confirmed on hardware.
+- **Packet packing**: two independent arithmetic ops ("AA"), an arithmetic op with a min/max op ("AB"),
+  an arithmetic op beside a slot-reference transfer ("AT"), and a constant folded into a co-packed op's
+  immediate ("immediate overlay") — all parallel-commit-confirmed on hardware. The two-transfer slot-
+  array shape (TTRR) is encoded and sealed but gated off pending hardware confirmation.
 - **Register spilling** to state-cell scratch, lifting the register-count ceiling on a voice.
 - **Filter blocks and design**: one-pole low/high-pass, DC blocker, FIR, biquad, one-sample delay, with
   a bilinear-transform coefficient designer.
@@ -35,18 +37,19 @@ stage description of what is built, see [the toolkit](toolkit.md).
 
 These are understood but not shipped, each for a concrete reason, not merely unfinished:
 
-1. **General multi-unit packing** (the big remaining subsystem). Beyond the slot-free AA/AB forms, a
-   packet whose second op needs an **immediate** or a compare/multiply operand must carry that operand
-   in a **slot-array bit-stream** appended to the packet — a small constraint-layout encoder (the
-   layout is specified by [`roland-plugout-reveng`](../similar-projects.md); see [prior work &amp;
-   credit](index.md#prior-work-and-credit)). It is **additive**, not a rewrite: a new slot allocator
-   plus extensions to the assembler and disassembler; the emulator, IR and semantics are untouched. Its
-   payoff is **density → headroom** (fewer packets per sample means more voices, higher rates, or more
-   processing per voice, and larger patches fit the install window). Nothing built so far strains those
-   limits, so it is best done **demand-driven** — the first voice that overflows the window or the
-   cycle budget is its natural test case. The correctness risk is real: the [seal](toolkit.md#the-seal)
-   cannot catch a wrongly-packed dependent pair, so it needs careful hardware-reasoned independence
-   guards.
+1. **General multi-unit packing** — *mostly shipped.* Beyond the slot-free AA/AB forms, a packet whose
+   second op needs an **immediate** or whose transfer names its data address through a **slot-array
+   reference** is now encoded, decoded and sealed: a slot-array model plus assembler and disassembler
+   extensions (the layout is specified by [`roland-plugout-reveng`](../similar-projects.md); see [prior
+   work &amp; credit](index.md#prior-work-and-credit)). The **AT** (arithmetic + reference transfer) and
+   **immediate-overlay** shapes are **hardware-confirmed** to commit in parallel and are enabled; the
+   payoff is **density → headroom** (fewer packets per sample → more voices, higher rates, or more
+   processing per voice). The one piece left is the **two-transfer TTRR** shape (two slot-reference
+   transfers in one packet): fully encoded and sealed offline but gated off by default, because a clean
+   parallel-commit measurement of two stores sharing a packet was **inconclusive** on silicon — the
+   [seal](toolkit.md#the-seal) cannot catch a wrongly-packed dependent pair or a silicon commit
+   limitation, so it awaits a dedicated measurement campaign (load+store vs store+store, timing-robust
+   reads) before it is enabled.
 2. **Modulated delay (`tapreq`)** — the native fractional-delay read. Its multi-tap result behaviour
    must be **measured on silicon** before it can be encoded; building it on a guess is refused. A ring-
    buffer delay built on the already-sealed indexed-memory ops is the fallback once the tap semantics

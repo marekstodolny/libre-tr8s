@@ -59,10 +59,24 @@ hardware-measured facts shape it:
   bounded by the register count.
 
 **Assembler** (`asm.py`) — lowers packets to microcode words, padding to the install window. It also
-does **look-ahead packet packing**: two independent arithmetic ops ride one packet ("AA"), and an
-arithmetic op plus a min/max op ride one packet ("AB"), both slot-free with register operands and
-both hardware-confirmed to commit in parallel. Packing is opt-in and changes **density only, never
-results** — guarded by the register-independence test that the seal cannot check for it.
+does **look-ahead packet packing**, fusing independent ops into one packet to raise density without
+changing results. Several packet shapes are supported:
+
+- **AA / AB** — two independent arithmetic ops, or an arithmetic op plus a min/max op, both slot-free
+  with register operands.
+- **AT** — an arithmetic op beside a memory transfer that names its data address through a
+  **slot-array reference** (the general multi-unit packet layout, where transfers and immediate
+  operands share one slot array).
+- **Immediate overlay** — a constant folded into a co-packed arithmetic op's immediate field, read
+  from a bitstream laid over the slot array.
+
+AA, AB, AT and immediate packing are all **hardware-confirmed** to commit in parallel on the unit, and
+are on when packing is requested. The two-transfer shape (**TTRR**, two slot-reference transfers in one
+packet) is fully encoded, decoded and sealed offline but **not yet hardware-confirmed** — a clean
+parallel-commit measurement of two stores sharing a packet was inconclusive — so it is gated off by
+default (an `allow_ttrr` opt-in) pending a dedicated measurement campaign. Packing is opt-in overall and
+changes **density only, never results** — guarded by the register-independence and alias-safety tests
+that the seal cannot check for it.
 
 **Emulator** (`emu.py`) — runs a scheduled program offline, tick by tick, over raw words. It is the
 behavioural ground truth: a voice can be heard and checked with no hardware. Registers, feedback
@@ -92,7 +106,10 @@ the indexed-memory path. The one thing the seal **cannot** catch is a wrongly-pa
 
 - The **single-operation arithmetic set**, hardware-confirmed bit-for-bit.
 - The **multi-operation operations** the chip delivers only inside packets — conditional select, the
-  coefficient multiply-accumulate, the Newton reciprocal step — plus slot-free **AA/AB packing**.
+  coefficient multiply-accumulate, the Newton reciprocal step — plus **AA / AB / AT / immediate**
+  packing (hardware-confirmed) and the **slot-array encoder** that packs transfers and immediates into
+  one multi-unit packet (two-transfer TTRR encoded + sealed offline, gated off pending hardware
+  confirmation).
 - **Register spilling** to state-cell scratch slots.
 - A **block library** (`lib.py`): one-pole low/high-pass, DC blocker, FIR, biquad, one-sample delay —
   built only from confirmed ops, so they emulate exactly — with **biquad coefficient design**
