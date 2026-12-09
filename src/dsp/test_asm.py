@@ -448,6 +448,15 @@ class TestTransferPacking(unittest.TestCase):
         self.assertNotIn(0x1e05, assemble(prog, pack=True))
         self.assertIn(0x1e05, assemble(prog, pack=True, allow_ttrr=True))
 
+    def test_two_stores_to_same_cell_not_ttrr_packed(self):
+        # Intra-packet alias guard: two register-independent stores to the SAME cell must NOT co-pack
+        # as TTRR -- on silicon two stores to one cell commit in undefined order. The seal cannot catch
+        # this (both sides emulate sequentially and match), so only this test guards it. Exercised with
+        # allow_ttrr=True because the default gate would hide the alias guard behind the gate.
+        prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
+                                         ScheduledOp('store', 0, (1,), None)], {}, 0, 2, {})
+        self.assertNotIn(0x1e05, assemble(prog, pack=True, allow_ttrr=True))
+
     def test_pack_seal_transfers(self):
         ops = self._consts() + [
             ScheduledOp('store_state', 5, (0,), None), ScheduledOp('store', 6, (1,), None),
