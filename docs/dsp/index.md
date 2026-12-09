@@ -45,16 +45,20 @@ direction](../concepts/dsp-voice-framework.md).
 
 ## Prior work and credit
 
-This work stands on independent open reverse-engineering of the same BMC-DSP silicon, which we
-cross-check our measurements against:
+This toolkit is built on independent open reverse-engineering of the same BMC-DSP silicon, and reuses
+one piece of it directly:
 
+- **[RolandRevEng](../similar-projects.md)** (`oscairn`, MIT) — the **reference basis** for this
+  package. The raw-word codec (`src/dsp/raw.py`) is **adopted from its `tools/bmc_dsp.py` and kept
+  verbatim** apart from thin wrappers, under the MIT licence with the original copyright retained (see
+  `src/dsp/NOTICE` and `REUSE.toml`). We also run it to verify instruction encodings.
 - **[roland-plugout-reveng](../similar-projects.md)** (`enorrmann`, MIT) — the best public
-  documentation of the BMC SoC and the DSP ISA, and the slot-array packet layout the future
-  [packing work](roadmap.md) will follow.
-- **[RolandRevEng](../similar-projects.md)** (`oscairn`) — a cross-model view of the same DSP family,
-  used to verify instruction encodings.
+  documentation of the BMC SoC and the DSP ISA, and the **slot-array packet layout** the future
+  [packing work](roadmap.md) will follow; several encodings were pinned by running its assembler as an
+  oracle.
 
-We **copy no code, text, or firmware**: our primitives are re-derived and every behaviour is pinned on
-hardware; their documentation is the reference we confirm against. See [similar
-projects](../similar-projects.md) for what each project offers, its licence, and exactly how we use
-it.
+**What is ours:** everything else under `src/dsp` is clean-room code (GPL-3.0-or-later) — the
+primitives, IR, optimizer, scheduler, assembler, emulator and front end are re-derived, and every
+behaviour is pinned on hardware. Beyond the attributed `raw.py`, we vendor **no** other project's code,
+and never any firmware bytes or keys. See [similar projects](../similar-projects.md) for each project's
+licence and exactly how we use it.

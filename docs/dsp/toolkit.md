@@ -28,6 +28,9 @@ raw codec → primitives → dataflow IR → optimizer → scheduler/allocator
 **Raw codec** (`raw.py`) — the DSP works in a non-IEEE 32-bit word format (sign, exponent selector,
 magnitude). The codec converts to and from it exactly. Everything downstream carries **raw words as
 integers**; a float appears only at the final `samples()` boundary, so there is no hidden rounding.
+This one file is **adopted from RolandRevEng** (`tools/bmc_dsp.py`, MIT, kept verbatim apart from thin
+wrappers — see [prior work and credit](index.md#prior-work-and-credit)); the rest of the pipeline is
+our own clean-room code.
 
 **Primitives** (`primitives.py`) — each hardware operation as a function over raw words, computed in
 exact integer arithmetic and truncated the way the silicon was measured to truncate. This is where the
