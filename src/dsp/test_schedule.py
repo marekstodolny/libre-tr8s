@@ -28,8 +28,11 @@ class TestSchedule(unittest.TestCase):
         (cell,) = prog.state_cells.values()
         self.assertEqual(prog.init[cell], 0.0)
         self.assertNotEqual(cell, prog.out_cell)
-        stores = [o for o in prog.ops if o.prim == 'store']
-        self.assertEqual({o.dst for o in stores}, {cell, prog.out_cell})
+        # state feedback cell is written via store_state (0x0ff0 port); the output via store (0x0fe0)
+        state_stores = [o for o in prog.ops if o.prim == 'store_state']
+        out_stores = [o for o in prog.ops if o.prim == 'store']
+        self.assertEqual({o.dst for o in state_stores}, {cell})
+        self.assertEqual({o.dst for o in out_stores}, {prog.out_cell})
 
     def test_register_reuse(self):
         from ir import Graph
@@ -44,7 +47,7 @@ class TestSchedule(unittest.TestCase):
         for o in prog.ops:  # no op may read a register before it is written
             for s in o.src:
                 self.assertIn(s, live)
-            if o.prim != 'store':
+            if o.prim not in ('store', 'store_state'):
                 live.add(o.dst)
 
 

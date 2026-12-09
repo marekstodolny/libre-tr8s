@@ -11,7 +11,7 @@ from schedule import schedule, Program, ScheduledOp  # noqa: E402
 from test_util import build_test_phasor_graph  # noqa: E402
 
 MNEMONIC = {'const': 'mov', 'load_state': 'load', 'add': 'add',
-            'wrap': 'wrap', 'store': 'store'}
+            'wrap': 'wrap', 'store': 'store', 'store_state': 'store'}
 
 
 def decode(words):
@@ -260,6 +260,21 @@ class TestAsm(unittest.TestCase):
         # The valid forms still assemble: in-place (dst==acc) and dst distinct from all src.
         assemble(Program([ScheduledOp('macd', 1, (0, 2, 1), None)], {}, 0, 3, {}))   # d==dst
         assemble(Program([ScheduledOp('macd', 3, (0, 2, 1), None)], {}, 0, 4, {}))   # dst∉src
+
+    def test_state_store_uses_0x0ff0_output_uses_0x0fe0(self):
+        # HW: load_state (0x0ff0 port) only reads back a store_state (0x0ff0) write, never a data
+        # store (0x0fe0). So a state feedback write must emit 0x0ff0; the host-readable output 0x0fe0.
+        prog = Program([ScheduledOp('const', 0, (), 0.5),
+                        ScheduledOp('store_state', 5, (0,), None),     # feedback cell
+                        ScheduledOp('store', 0x101, (0,), None)], {}, 0x101, 1, {})
+        w = assemble(prog)
+        self.assertIn((8 << 12) | 0x0FF0, w)    # state write on the 0x0ff0 port
+        self.assertIn((8 << 12) | 0x0FE0, w)    # output write on the 0x0fe0 port
+        # disasm round-trips the two ports back to distinct ops
+        from disasm import disassemble  # noqa: E402
+        prims = [o.prim for o in disassemble(w)]
+        self.assertIn('store_state', prims)
+        self.assertIn('store', prims)
 
     def test_pack_seal_fuzz(self):
         # Seeded differential fuzz: for many random scheduled Programs, the packed-then-

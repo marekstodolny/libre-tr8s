@@ -112,8 +112,10 @@ def disassemble(words):
             core = words[i + 1]
             k = words[i + 2] & 0x0FFF
             d = core >> 12
+            port = core & 0x0FF0            # 0x0fe0 = data/output, 0x0ff0 = state
             if d >= 8:
-                ops.append(ScheduledOp("store", k, (d - 8,), None))
+                prim = "store" if port == 0x0FE0 else "store_state"
+                ops.append(ScheduledOp(prim, k, (d - 8,), None))
             else:
                 ops.append(ScheduledOp("load_state", d, (), None, cell=k))
         elif h == 0x0803:
@@ -136,7 +138,7 @@ def run_words(words, init, out_cell, ticks):
     # Seed with -1 so a program with no registers yields n_regs = 0.
     regs = [-1]
     for op in ops:
-        if op.prim != "store":
+        if op.prim not in ("store", "store_state"):
             regs.append(op.dst)
         regs.extend(op.src)
     prog = Program(ops=ops, state_cells={}, out_cell=out_cell,

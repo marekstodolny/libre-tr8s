@@ -148,7 +148,7 @@ def _reg_rw(op):
     when one is hoisted past a store. `newton` writes three registers; `select` also
     consumes the r7 latch scratch.
     """
-    if op.prim == 'store':
+    if op.prim in ('store', 'store_state'):
         return set(op.src), set()
     if op.prim in ('const', 'load_state'):
         return set(), {op.dst}
@@ -225,8 +225,12 @@ def _emit_one(op) -> list:
     if op.prim == 'select':           # (a != b) ? t : f -> cmp + latch + predicated moves
         a, b, t, f = op.src
         return _select_words(op.dst, a, b, t, f)
-    if op.prim == 'store':
+    if op.prim == 'store':             # output / data RAM (host-peekable), port 0x0fe0
         return [0x0c03, ((8 + op.src[0]) << 12) | 0x0fe0, 0xa000 | op.dst]
+    if op.prim == 'store_state':        # feedback state cell, port 0x0ff0 (HW-measured: a program
+        # store on 0x0fe0 is NOT read back by load_state (0x0ff0); the state read/write share the
+        # 0x0ff0 port -- see measure_scratch. Output store stays on 0x0fe0.)
+        return [0x0c03, ((8 + op.src[0]) << 12) | 0x0ff0, 0xa000 | op.dst]
     raise ValueError(f'unsupported op {op.prim!r}')
 
 
@@ -243,7 +247,7 @@ def assemble(program, pack=False) -> list:
         # actual register operands, not just n_regs, so a hand-built Program cannot slip r7 in.
         used = set()
         for op in program.ops:
-            if op.prim != 'store':          # a store's dst is a memory word, not a register
+            if op.prim not in ('store', 'store_state'):   # a store's dst is a memory word, not a register
                 used.add(op.dst)
             used.update(op.src)
         if LATCH_SCRATCH_REG in used:

@@ -28,7 +28,7 @@ class Emulator:
                 regs[op.dst] = mem.get(op.cell, 0)
             elif op.prim == 'copy':
                 regs[op.dst] = regs[op.src[0]]
-            elif op.prim == 'store':
+            elif op.prim in ('store', 'store_state'):
                 mem[op.dst] = regs[op.src[0]]
             elif op.prim == 'newton':
                 # A.newton: Newton-Raphson reciprocal step, 3 coupled writes. src = (D, D+1, Y);

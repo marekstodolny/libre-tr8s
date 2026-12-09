@@ -114,7 +114,9 @@ def schedule(graph: Graph) -> Program:
             free.sort()
 
     for k, (s, v) in enumerate(graph.assignments):
-        ops.append(ScheduledOp('store', state_cells[s], (reg_of[id(v)],), None))
+        # state feedback cell uses the 0x0ff0 port (store_state); the output below uses the
+        # 0x0fe0 data port. HW: load_state only reads back a store_state write, never a store.
+        ops.append(ScheduledOp('store_state', state_cells[s], (reg_of[id(v)],), None))
         release_after(len(order) + k, (v,))
     ops.append(ScheduledOp('store', out_cell, (reg_of[id(graph.out)],), None))
 
