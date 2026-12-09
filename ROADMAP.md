@@ -45,8 +45,8 @@ What remains:
   "collapse" was a probe bug (writing and reading cells through mismatched data ports), not silicon
 - [ ] **Modulated delay** (`tapreq`) — needs the multi-tap delay behaviour measured on silicon
   before it can be encoded; a ring-buffer delay on the sealed indexed-memory ops is the fallback
-- [ ] **Multiple wavetables per program** — the indexed transfer addresses one bank today (a second
-  is rejected, not miscompiled); packing tables into one bank at offsets is a follow-up
+- [x] **Multiple wavetables per program** — tables now share bank0 at distinct base offsets, the base
+  folded into each read's index with one fused op (exact power-of-2 scaling, so bit-exact and sealed)
 - [ ] Remaining bit/shape ops (negate, shift, exponent-extract) — low value, not blocking
   (reverse-subtract already covers negation; a couple of shaping encodings need re-measuring)
 

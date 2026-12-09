@@ -405,15 +405,27 @@ class TestIndexedMemory(unittest.TestCase):
         with self.assertRaises(ValueError):
             assemble(Program(ops, {}, 0, 1, {}))
 
-    def test_two_wavetables_rejected(self):
-        # the DSL assigns a fresh bank per wavetable(); two of them cannot be encoded yet.
+    def test_dsl_two_wavetables_share_bank0(self):
+        # The DSL now packs multiple wavetables into bank0 at distinct base offsets, so two of them
+        # assemble cleanly (indexed ops all name bank0). Behaviour is covered in test_wavetable.
         from dsl import Builder                 # noqa: E402
         from compiler import compile_graph      # noqa: E402
         b = Builder()
         ph = b.const(0.5)
         b.output(b.wavetable([0.0, 0.25, 0.5, 0.75], ph) + b.wavetable([-1.0, -0.5, 0.0, 0.5], ph))
+        prog = compile_graph(b)
+        self.assertEqual({op.bank for op in prog.ops if op.prim in ('stidx', 'ldidx')}, {0})
+        assemble(prog)      # does not raise
+
+    def test_raw_multi_bank_still_rejected(self):
+        # The asm-level guard stays: a hand-built program naming two DIFFERENT indexed banks cannot be
+        # encoded (the indexed transfer has no bank field) and is refused rather than miscompiled.
+        ops = [ScheduledOp('hset', 6, (), 0.0),
+               ScheduledOp('ldidx', 0, (), None, bank=0, y=0),
+               ScheduledOp('ldidx', 1, (), None, bank=1, y=0),
+               ScheduledOp('store', 0, (0,), None)]
         with self.assertRaises(ValueError):
-            assemble(compile_graph(b))
+            assemble(Program(ops, {}, 0, 2, {}, {0: {0: 0}, 1: {0: 0}}, {0: 1, 1: 1}))
 
     def test_memory_seal_roundtrip(self):
         # register-form hset + stidx/ldidx round-trip: run_words(assemble) == Emulator, bit-exact.

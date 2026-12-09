@@ -57,9 +57,11 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    must be **measured on silicon** before it can be encoded; building it on a guess is refused. A ring-
    buffer delay built on the already-sealed indexed-memory ops is the fallback once the tap semantics
    are pinned.
-3. **Multiple wavetables in one program** — the indexed transfer addresses a single bank, so today a
-   program uses one wavetable (the assembler **rejects a second loudly** rather than miscompile).
-   Packing several tables into that bank at distinct offsets is a follow-up.
+3. **Multiple wavetables in one program** — *done.* The indexed transfer addresses a single bank
+   (bank0, no bank field), so tables now **share bank0 at distinct base offsets**: each `wavetable()`
+   appends its samples and folds its base into the read's index with one fused op (exact power-of-two
+   scaling, so bit-exact and sealed). A single-table program is unchanged. A hand-built program naming
+   two *different* indexed banks is still refused rather than miscompiled.
 4. **Remaining bit/shape operations** (negate, shift, exponent-extract) — low value, and a couple of
    shaping encodings need **re-measurement** before they are trustworthy. Reverse-subtract already
    covers negation.

@@ -94,21 +94,31 @@ class Graph:
         """Read `table` at a runtime phase in [0, 1): table[floor(phase*len)].
 
         The silicon indexes bank0 as floor(h6*16384)+Y, so the phase is pre-scaled by
-        len/16384 (one A.mul) and the table is preloaded into its own bank of `len` slots;
-        the scheduler lowers this to `hset h6 <- scaled` + `ldidx`. Clamped at the table end.
+        len/16384 and the table preloaded into bank0; the scheduler lowers this to
+        `hset h6 <- scaled` + `ldidx`.
 
-        NOTE: the indexed transfer encodes no bank field, so only ONE wavetable bank is
-        encodable per program today (assemble() rejects a second). Packing several tables into
-        bank0 at distinct offsets is a follow-up; for now a program uses a single wavetable.
+        MULTIPLE tables per program share bank0 (the indexed transfer encodes no bank field):
+        each wavetable() call appends its samples at the next free base offset, and that base is
+        folded into the read's index (index = base + floor(phase*len)) with one fused `fmad`. The
+        first table sits at base 0 and lowers to a plain `mul`, so a single-wavetable program is
+        unchanged. Phase must stay in [0, 1); an out-of-range phase reads past the table (into the
+        next table's slots), the caller's responsibility, as with filter headroom.
         """
         table = tuple(table)
         assert table, 'wavetable needs at least one sample'
-        bank = len(self.banks)
-        self.banks[bank] = {i: raw32(v) for i, v in enumerate(table)}
-        self.bank_sizes[bank] = len(table)
-        scaled = self.mul(phase, self.const(len(table) / 16384.0))
+        bank0 = self.banks.setdefault(0, {})
+        base = self.bank_sizes.get(0, 0)          # next free slot in the shared bank0
+        for i, v in enumerate(table):
+            bank0[base + i] = raw32(v)
+        self.bank_sizes[0] = base + len(table)
+        scale = self.const(len(table) / 16384.0)
+        if base:
+            # index = base + floor(phase*len): fold base/16384 into the scale with one fused op.
+            scaled = self.fmad(phase, scale, self.const(base / 16384.0))
+        else:
+            scaled = self.mul(phase, scale)
         v = self._node('idx_read', (scaled,))
-        self.bank_of[id(v)] = bank
+        self.bank_of[id(v)] = 0
         return v
 
     def state(self, init: float) -> Value:
