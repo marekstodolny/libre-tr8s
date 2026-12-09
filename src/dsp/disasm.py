@@ -47,6 +47,24 @@ def _decode_a_core(core):
     raise ValueError(f"unsupported ALU op {op} in A-class core 0x{core:04x}")
 
 
+def _decode_b_core(core):
+    """Decode one B-class core word (min/max/shape, header 0x0a02 family) to a ScheduledOp."""
+    op = (core >> 9) & 7
+    d = (core >> 12) - 8
+    if op == 0:
+        return ScheduledOp("min", d, ((core >> 6) & 7, core & 7), None)
+    if op == 2:
+        return ScheduledOp("max", d, ((core >> 6) & 7, core & 7), None)
+    if op == 7:
+        # Unary shape family: selector 2*mY + (Y>>3).
+        sel = 2 * ((core >> 4) & 3) + ((core >> 3) & 1)
+        name = {4: "wrap", 5: "tri", 2: "abs", 3: "clamp"}.get(sel)
+        if name is None:
+            raise ValueError(f"unsupported B-shape selector {sel} in 0x{core:04x}")
+        return ScheduledOp(name, d, (d,), None)
+    raise ValueError(f"unsupported B op {op} in core 0x{core:04x}")
+
+
 def disassemble(words):
     ops = []
     i = 0
@@ -67,6 +85,11 @@ def disassemble(words):
             # AA packet: two independent A-class ops, position order preserved.
             ops.append(_decode_a_core(words[i + 1]))
             ops.append(_decode_a_core(words[i + 2]))
+        elif h == 0x1603:
+            # AB packet: an independent A-class op then a B-class op (min/max). The measured
+            # class layout is A word first, then B word.
+            ops.append(_decode_a_core(words[i + 1]))
+            ops.append(_decode_b_core(words[i + 2]))
         elif h == 0x1b03:
             # Conditional select: cmp packet (3 words) + a latch packet + the cond packet
             # (0x2d04, two copy cores, condword). Recover one 'select' op (a != b) ? t : f.
@@ -92,22 +115,7 @@ def disassemble(words):
             ops.append(ScheduledOp("select", dst, (ra, rb, t, f), None))
             length = 3 + latch_len + (words[j] & 0x1F)   # span cmp + latch + cond
         elif h == 0x0A02:
-            core = words[i + 1]
-            op = (core >> 9) & 7
-            d = (core >> 12) - 8
-            if op == 0:
-                ops.append(ScheduledOp("min", d, ((core >> 6) & 7, core & 7), None))
-            elif op == 2:
-                ops.append(ScheduledOp("max", d, ((core >> 6) & 7, core & 7), None))
-            elif op == 7:
-                # Unary shape family: selector 2*mY + (Y>>3).
-                sel = 2 * ((core >> 4) & 3) + ((core >> 3) & 1)
-                name = {4: "wrap", 5: "tri", 2: "abs", 3: "clamp"}.get(sel)
-                if name is None:
-                    raise ValueError(f"unsupported B-shape selector {sel} in 0x{core:04x}")
-                ops.append(ScheduledOp(name, d, (d,), None))
-            else:
-                raise ValueError(f"unsupported B op {op} in packet 0x{h:04x}")
+            ops.append(_decode_b_core(words[i + 1]))
         elif h == 0x0C03:
             core = words[i + 1]
             k = words[i + 2] & 0x0FFF
