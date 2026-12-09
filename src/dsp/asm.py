@@ -255,22 +255,25 @@ _MEM_PRIMS = frozenset({'store', 'store_state', 'load_state', 'stidx', 'ldidx'})
 # operands). So an independent A-op fused with a slot-reference transfer is sound on silicon, under
 # the same register-independence guard as AA/AB. AT packing is therefore enabled.
 #
-# REFUTED on silicon (controller campaign, v3.00: measure_slotpack --readback/--regtest, Dec 2026):
-# the TWO-transfer store+store form (TTRR) does NOT behave as the emulator models, and the divergence
-# is NOT fixable by encoding. A timing-robust readback (each store routed through a data cell, read
-# back via the DSP's own load_state, confound-free unique sentinels) found two silicon facts:
-#   1. The reference word's top nibble is a memory-region tag (0x0=data, 0x2=I/O, 0xc=coeff). Our
-#      0xa000|cell is undefined; a lone transfer / AT tolerates it (the single-transfer path ignores
-#      the nibble), but the slot-array path honours it, so 0xa refs are dropped. 0x0/0x2 refs commit.
-#   2. With valid refs, each transfer still lands at its correct DISTINCT address, but both stores
-#      source the SAME value -- the LAST transfer word's register. Tested r0/r4 (corpus-exact words
-#      0x8fe0/0xcfe2), r0/r1, r2/r5: all three put transfer1's register into BOTH cells. So on this
-#      silicon the two store units in one packet share a single store-data register-select (last-wins);
-#      address decode is per-transfer, data-register select is not. The sister emulator stores distinct
-#      registers (r0->ref0, r4->ref1), so emulator and hardware DISAGREE here -- a pinned divergence.
-# No ISA word is missing ([header, 2xT, 2xR] is complete). The fix is not more words: it is to keep
-# two-store TTRR OFF and emit independent stores as two single 0x0c03 packets (what pack=False does).
-# The encoder/decoder/seal for TTRR stay behind this gate, offline-verified, for study only.
+# NOT hardware-confirmed: the TWO-transfer form (TTRR). A controller measurement campaign (v3.00,
+# measure_slotpack, Dec 2026) left this UNRESOLVED, with conflicting evidence -- so it stays gated off,
+# but is NOT claimed refuted:
+#   - Our TR-8S probe repeatedly showed a two-transfer packet "collapse" (both transfers appear to take
+#     the second transfer's operand). BUT a late control (rb_validate: two plain single stores + our
+#     readback, NO TTRR at all) reproduced the same wrong reading -- so our dual-cell readback method is
+#     itself unreliable (reading two result cells 0x100/0x102 in one run corrupts the first; the rig was
+#     only ever validated for ONE result cell). That taints most of the campaign's "collapse" readings.
+#   - Independently, the reference word's top nibble is a memory-region tag (0x0=data, 0x2=I/O,
+#     0xc=coeff); our 0xa000|cell is undefined. A lone transfer / AT tolerates it, but the slot-array
+#     path likely honours it -- so TTRR refs probably need 0x0/0x2, not 0xa. (This does NOT affect AT or
+#     single stores, which are hardware-confirmed working as-is.)
+#   - Against our probe: the sister SYSTEM-8 firmware (same BMC DSP family) uses distinct-register
+#     store+store TTRR pervasively (201 instances; st r0+st r1 stereo-output writes). If two distinct
+#     stores truly collapsed, every stereo output would be mono -- so on that silicon they must work.
+# Net: either the TR-8S DSP variant genuinely differs, or (more likely) our minimal-window probe / rig
+# does not reproduce the firmware's working context. Until a cleaner single-result-cell rig settles it,
+# TTRR is OFF by default; independent stores are emitted as two single 0x0c03 packets regardless. The
+# encoder/decoder/seal for TTRR stay behind this gate, offline-verified.
 _TTRR_HW_CONFIRMED = False
 
 

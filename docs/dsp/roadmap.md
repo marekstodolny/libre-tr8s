@@ -23,8 +23,8 @@ stage description of what is built, see [the toolkit](toolkit.md).
 - **Packet packing**: two independent arithmetic ops ("AA"), an arithmetic op with a min/max op ("AB"),
   an arithmetic op beside a slot-reference transfer ("AT"), and a constant folded into a co-packed op's
   immediate ("immediate overlay") — all parallel-commit-confirmed on hardware. The two-transfer slot-
-  array shape (TTRR) is encoded and sealed but refuted on the unit (hardware shares one store-data
-  register across two stores — an emulator divergence), so it is gated off.
+  array shape (TTRR) is encoded and sealed but not yet hardware-confirmed (a device campaign was
+  inconclusive — the probe's read-back method proved unreliable), so it is gated off.
 - **Register spilling** to state-cell scratch, lifting the register-count ceiling on a voice.
 - **Filter blocks and design**: one-pole low/high-pass, DC blocker, FIR, biquad, one-sample delay, with
   a bilinear-transform coefficient designer.
@@ -46,14 +46,13 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    **immediate-overlay** shapes are **hardware-confirmed** to commit in parallel and are enabled; the
    payoff is **density → headroom** (fewer packets per sample → more voices, higher rates, or more
    processing per voice). The **two-transfer TTRR** shape (two slot-reference transfers in one packet)
-   is fully encoded and sealed offline but was **refuted on the unit** by a dedicated campaign and stays
-   gated off: measuring two independent stores sharing a packet (each routed through a scratch cell and
-   read back through the chip's own load) showed each store reaches its correct address but **both store
-   the same value** — the hardware shares one store-data register-select across the two transfers, where
-   the emulator models them as independent. An **emulator-vs-hardware divergence**, not an encoding gap;
-   two independent stores are emitted as two single-transfer packets instead. The [seal](toolkit.md#the-seal)
-   cannot catch this (it is bit-exact against the emulator, which is the side that diverges), which is
-   why hardware measurement, not the seal, settled it.
+   is fully encoded and sealed offline but is **not yet hardware-confirmed** and stays gated off. A device
+   campaign was **inconclusive**: our probe appeared to show two transfers in a packet collapsing onto the
+   second, but a control reproduced the same wrong reading with no packing at all — exposing a flaw in the
+   probe's multi-cell read-back, so that result is untrustworthy. And the prior-art firmware for this DSP
+   family uses two-register stores in one packet pervasively (stereo output), which rules out a simple
+   collapse. So TTRR is parked pending a cleaner single-result-cell rig; independent stores are emitted as
+   two single-transfer packets meanwhile.
 2. **Modulated delay (`tapreq`)** — the native fractional-delay read. Its multi-tap result behaviour
    must be **measured on silicon** before it can be encoded; building it on a guess is refused. A ring-
    buffer delay built on the already-sealed indexed-memory ops is the fallback once the tap semantics

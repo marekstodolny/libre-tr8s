@@ -72,15 +72,16 @@ changing results. Several packet shapes are supported:
 
 AA, AB, AT and immediate packing are all **hardware-confirmed** to commit in parallel on the unit, and
 are on when packing is requested. The two-transfer shape (**TTRR**, two slot-reference transfers in one
-packet) is fully encoded, decoded and sealed offline but was **refuted on the unit** by a dedicated
-measurement campaign and is **gated off** (an `allow_ttrr` opt-in, off by default). Measuring two
-independent stores sharing one packet — each routed through a scratch cell and read back through the
-chip's own load — showed that while each store reaches its own correct address, **both stores write the
-same value** (the second transfer's register): the hardware shares one store-data register-select across
-the two transfers, where the behavioural emulator models them as independent. That is an
-**emulator-vs-hardware divergence**, not an encoding gap, so two independent stores are emitted instead
-as two single-transfer packets. Packing is opt-in overall and changes **density only, never results** —
-guarded by the register-independence and alias-safety tests that the seal cannot check for it.
+packet) is fully encoded, decoded and sealed offline but is **not yet hardware-confirmed** and is **gated
+off** (an `allow_ttrr` opt-in, off by default). A measurement campaign on the unit left it **unresolved**:
+our probe repeatedly showed two transfers in one packet appearing to collapse onto the second, but a
+control run reproduced the same wrong reading *without any packing at all*, exposing a flaw in the probe's
+multi-cell read-back method — so the "collapse" is not trustworthy. Against the probe, the prior-art
+firmware for the same DSP family uses two-register stores in one packet pervasively (it is how stereo
+output is written), which could not work if they truly collapsed. So the shape is left off pending a
+cleaner measurement, not because it is known broken. Packing is opt-in overall and changes **density
+only, never results** — guarded by the register-independence and alias-safety tests that the seal cannot
+check for it.
 
 **Emulator** (`emu.py`) — runs a scheduled program offline, tick by tick, over raw words. It is the
 behavioural ground truth: a voice can be heard and checked with no hardware. Registers, feedback
@@ -112,8 +113,8 @@ the indexed-memory path. The one thing the seal **cannot** catch is a wrongly-pa
 - The **multi-operation operations** the chip delivers only inside packets — conditional select, the
   coefficient multiply-accumulate, the Newton reciprocal step — plus **AA / AB / AT / immediate**
   packing (hardware-confirmed) and the **slot-array encoder** that packs transfers and immediates into
-  one multi-unit packet (two-transfer TTRR encoded + sealed offline, but refuted on the unit — the
-  hardware shares one store-data register across two stores — so it is gated off).
+  one multi-unit packet (two-transfer TTRR encoded + sealed offline, but not yet hardware-confirmed —
+  a device campaign was inconclusive after the probe's read-back method proved unreliable — so gated off).
 - **Register spilling** to state-cell scratch slots.
 - A **block library** (`lib.py`): one-pole low/high-pass, DC blocker, FIR, biquad, one-sample delay —
   built only from confirmed ops, so they emulate exactly — with **biquad coefficient design**

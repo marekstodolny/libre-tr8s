@@ -23,7 +23,7 @@ no longer ships updates.
 | Running our own code on the unit — live USB-MIDI [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek / poke / call) | 🟢 Done |
 | Decoding the DSP synthesis [instruction set](docs/analysis/internals/dsp-instruction-set.md) — behaviour measured on silicon | 🟢 Done |
 | A DSP [voice toolkit](docs/dsp/index.md) — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices | 🟢 Done |
-| DSP packet-packing — denser packets for throughput headroom (AA/AB/AT + immediate overlay hardware-confirmed; two-transfer TTRR sealed but refuted on the unit and gated) ([DSP roadmap](docs/dsp/roadmap.md)) | 🟡 Mostly done |
+| DSP packet-packing — denser packets for throughput headroom (AA/AB/AT + immediate overlay hardware-confirmed; two-transfer TTRR sealed but not yet hardware-confirmed and gated) ([DSP roadmap](docs/dsp/roadmap.md)) | 🟡 Mostly done |
 | Remaining DSP ops — modulated delay, multi-wavetable, bit/shape ops ([DSP roadmap](docs/dsp/roadmap.md)) | 🔴 Not yet |
 | First real bug fix or owner feature on the unit | 🟡 In progress |
 | Settling open hardware questions with the live monitor | 🟡 In progress |
@@ -150,7 +150,7 @@ manufacturer's key or ciphertext — never enters the repo. Its layout is docume
 | Running your own code on the unit | worked: a code-cave insertion runs a live [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek/poke/call) |
 | Decoding the DSP synthesis instruction set | done: behaviour measured on silicon, written up clean-room ([DSP instruction set](docs/analysis/internals/dsp-instruction-set.md)) |
 | A DSP voice toolkit | done — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices ([DSP section](docs/dsp/index.md)) |
-| DSP packet-packing | mostly done — AA/AB/AT + immediate-overlay packing hardware-confirmed and enabled; two-transfer TTRR encoded + sealed but refuted on the unit (hardware shares one store-data register across two stores) and gated off ([DSP roadmap](docs/dsp/roadmap.md)) |
+| DSP packet-packing | mostly done — AA/AB/AT + immediate-overlay packing hardware-confirmed and enabled; two-transfer TTRR encoded + sealed but not yet hardware-confirmed (device campaign inconclusive; probe read-back proved unreliable) and gated off ([DSP roadmap](docs/dsp/roadmap.md)) |
 | Remaining DSP ops | not yet — modulated delay, multi-wavetable, bit/shape ops ([DSP roadmap](docs/dsp/roadmap.md)) |
 | Shipping a real bug fix / owner feature | **in progress** — the current focus |
 
