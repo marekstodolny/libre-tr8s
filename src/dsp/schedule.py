@@ -156,6 +156,11 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
             ops.append(ScheduledOp('const', dst, (), v.const))
         elif v.op == 'state':
             ops.append(ScheduledOp('load_state', dst, (), v.const, state_cells[v]))
+        elif v.op == 'idx_read':
+            # wavetable read: set h6 from the (pre-scaled) phase register, then ldidx the sample.
+            ph = reg_of[id(v.args[0])]
+            ops.append(ScheduledOp('hset', 6, (ph,), None))
+            ops.append(ScheduledOp('ldidx', dst, (), None, bank=graph.bank_of[id(v)], y=0))
         else:
             assert v.op in PRIMS, f'unknown op {v.op}'
             assert v.op not in ('cond', 'flag'), 'conditional ops unsupported in Phase 1'
@@ -176,4 +181,5 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
     ensure(id(graph.out), set())
     ops.append(ScheduledOp('store', out_cell, (reg_of[id(graph.out)],), None))
 
-    return Program(ops, state_cells, out_cell, n_regs, init)
+    return Program(ops, state_cells, out_cell, n_regs, init,
+                   dict(graph.banks), dict(graph.bank_sizes))

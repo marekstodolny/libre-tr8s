@@ -155,7 +155,7 @@ def disassemble(words):
     return ops
 
 
-def run_words(words, init, out_cell, ticks):
+def run_words(words, init, out_cell, ticks, banks=None, bank_sizes=None):
     ops = disassemble(words)
     # Size the register file from the highest register index used. A store's
     # dst is a MEMORY WORD, not a register, so skip it (but keep its src reg).
@@ -167,6 +167,9 @@ def run_words(words, init, out_cell, ticks):
         if op.prim not in ("store", "store_state", "hset", "stidx"):
             regs.append(op.dst)
         regs.extend(op.src)
+    # Bank table data and init memory are not encoded in the word stream (like init, they are
+    # separate memory inputs), so the caller supplies them for the seal.
     prog = Program(ops=ops, state_cells={}, out_cell=out_cell,
-                   n_regs=max(regs) + 1, init=init)
+                   n_regs=max(regs) + 1, init=init,
+                   banks=banks or {}, bank_sizes=bank_sizes or {})
     return Emulator(prog).samples(ticks)
