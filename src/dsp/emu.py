@@ -18,6 +18,8 @@ class Emulator:
         self.program = program
         self.mem = {w: raw32(v) for w, v in program.init.items()}
         self.regs = [0] * program.n_regs
+        self.hidden = {4: 0, 5: 0, 6: 0, 7: 0}   # runtime index registers h4-h7
+        self.banks = {b: dict(d) for b, d in program.banks.items()}   # deep copy of bank data
 
     def _tick(self) -> int:
         mem, regs = self.mem, self.regs

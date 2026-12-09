@@ -13,7 +13,7 @@ Op kinds (ScheduledOp.prim):
 """
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ir import Graph, Value  # noqa: E402
@@ -27,6 +27,8 @@ class ScheduledOp:
     src: tuple
     imm: float | None
     cell: int | None = None   # memory word, for 'load_state' only
+    bank: int | None = None   # indexed bank id, for 'stidx'/'ldidx'/'tapreq'
+    y: int = 0                # Y offset added to the runtime index
 
 
 @dataclass
@@ -36,6 +38,7 @@ class Program:
     out_cell: int
     n_regs: int
     init: dict          # memory word -> initial value
+    banks: dict = field(default_factory=dict)   # bank id -> {index: initial raw word}
 
 
 def _topo(graph: Graph) -> list:

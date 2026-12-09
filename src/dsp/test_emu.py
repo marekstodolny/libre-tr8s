@@ -60,6 +60,17 @@ class TestEmu(unittest.TestCase):
     def test_zero_ticks(self):
         self.assertEqual(Emulator(schedule(build_test_phasor_graph())).samples(0), [])
 
+    def test_emulator_has_hidden_and_banks(self):
+        # Runtime-indexed memory state: hidden index registers h4-h7 default 0; banks seed
+        # from Program.banks (index -> raw word), copied so a tick cannot mutate the program.
+        prog = Program([ScheduledOp('const', 0, (), 0.0), ScheduledOp('store', 0, (0,), None)],
+                       {}, 0, 1, {}, {5: {3: raw32(0.5)}})
+        emu = Emulator(prog)
+        self.assertEqual(emu.hidden, {4: 0, 5: 0, 6: 0, 7: 0})
+        self.assertEqual(emu.banks, {5: {3: raw32(0.5)}})
+        emu.banks[5][3] = 0
+        self.assertEqual(prog.banks[5][3], raw32(0.5))   # program bank unchanged (deep copy)
+
 
 if __name__ == '__main__':
     unittest.main()
