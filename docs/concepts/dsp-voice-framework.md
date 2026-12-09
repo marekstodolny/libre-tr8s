@@ -42,7 +42,14 @@ representation and a scheduler**, and the authoring language is a swappable fron
    op), common-subexpression elimination, and dead-code elimination. Folding is applied only when the
    folded value re-encodes exactly, so the assemble↔emulate seal stays bit-exact.
 4. **Scheduler + allocator** — packs IR nodes into the unit slots of each packet, assigns registers and
-   memory cells, honours the processor's timing and memory rules. This is the core engineering.
+   memory cells, honours the processor's timing and memory rules. This is the core engineering. Two
+   memory facts here were measured on hardware, not assumed: feedback **state cells live on their own
+   memory port**, separate from the port that writes a program's host-readable output — a value written
+   to the output port is never read back by the state read, so the generated code keeps the two apart.
+   That same state cell reads back a value written to it earlier in the same tick, which is exactly what
+   a spill slot needs, so when a graph has more simultaneously-live values than the register file the
+   allocator **spills** the least-soon-needed one to a scratch state cell and reloads it before use —
+   graphs are no longer bounded by the register count.
 5. **Assembler** — turns packed packets into the final microcode words.
 6. **Emulator** — runs a program offline so a voice can be heard and checked without hardware.
 7. **Front end (authoring language)** — how a person writes the signal graph. Deliberately swappable
@@ -188,3 +195,11 @@ primitives: multi-unit packet packing, and the conditional-execution and coeffic
 operations that the device only delivers as multi-operation packets. Deferred to later milestones:
 the Rust/WASM port and browser playground, and higher-level language front ends (FAUST, Cmajor, Vult,
 bespoke, LLVM).
+
+**Since then:** a composable block library (one-pole and biquad filters, a DC blocker, FIR, a sample
+delay) and biquad coefficient design, with a worked filtered-saw voice and an authoring how-to;
+look-ahead packing of independent arithmetic ops into shared packets; and **register spilling**, so a
+voice is no longer limited to the register count. A hardware re-check of the **feedback path** proved
+decisive: on silicon a state cell is written and read on a port distinct from the output port, which
+the emulator alone could not reveal — the generated code now uses the correct port, and a one-pole
+filter was confirmed running bit-identical to the emulator on a real unit.
