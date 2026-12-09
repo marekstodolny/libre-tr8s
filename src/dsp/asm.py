@@ -23,6 +23,12 @@ def _fuse_words(dst, acc, opbits, x, y):
     # then the in-place fused packet. opbits selects macD/fmaD/fmsD.
     words = []
     if dst != acc:
+        # The copy clobbers dst before the fuse reads x and y; if dst aliased x or y the
+        # multiply would use the copied accumulator, not the intended operand. The
+        # scheduler never allocates such a dst, so this is a guard against a bad caller.
+        if dst == x or dst == y:
+            raise ValueError('fused op: dst aliases a multiply operand while differing from '
+                             'the accumulator; the copy would clobber it')
         words += [0x0902, (dst << 12) | 0x0040 | acc]   # A.mov.r dst <- acc
     words += [0x0902, (dst << 12) | opbits | (x << 6) | y]
     return words
@@ -38,55 +44,263 @@ def _shape_words(dst, src, base, yb3):
     return words
 
 
-def assemble(program) -> list:
+# --- Multi-unit packet packing (opt-in) -----------------------------------
+# The single-word A-class ALU ops (add/rsub/mul/sum3) each lower to one 16-bit
+# core word inside a header-0x0902 packet. Two such INDEPENDENT ops can ride one
+# AA packet (header 0x1503 = (cls 0xa8 'AA')<<5 | len 3; two A-class core words,
+# verified against the sister bmc_isa.py decoder). Packing is opt-in and off by
+# default: it changes density only, never results, and only for register-
+# independent pairs, so the emulator's sequential execution stays bit-identical to
+# a parallel commit (no op in the pair reads or overwrites the other's register).
+#
+# HARDWARE-CONFIRMED (controller live measurement, v3.00): a two-op AA packet
+# commits in PARALLEL -- each op reads the PRE-packet register file and the writes
+# land after, with no intra-packet forwarding. So for a register-independent pair
+# the emulator's sequential tick is bit-identical to silicon. Measured: an add+add
+# packet (the second op read the first's OLD destination), and an independent
+# mul+mul packet (both products matched their stand-alone values, so two multiplies
+# in one packet do not perturb each other through a shared datapath). `_packable_pair`
+# reasons about the register file only; that is the sufficient condition confirmed
+# here. Packing is still opt-in and the scheduler leaves it off by default (density
+# is a later concern); the codec is proven by the seal, the model by hardware.
+_A_CORE_OPBITS = {'add': 0x0c00, 'rsub': 0x0e00, 'mul': 0x0400}
+AA_HEADER = 0x1503
+
+
+# --- Conditional select (C.cond) -----------------------------------------
+# A dataflow select (a != b) ? t : f lowers to three real packets, HW-confirmed:
+#   cmp packet:   [0x1b03, cmp_core(a, b), flagword(group=1, unit=1)]   (flags of a - b)
+#   latch packet: a real no-op packet -- the 2-step flag latch needs exactly one packet
+#                 between the compare and the condition (a NOP-pad word is not counted).
+#                 We emit the measured filler `mov r7, #0`, so r7 is reserved as latch scratch.
+#   cond packet:  [0x2d04, copy(dst<-f), copy(dst<-t), condword(cc=4 !Z, skip_true=1, skip_false=2)]
+# cc=4 is group-1 !Z (a - b non-zero). Unit 1 = the first move (dst<-f), unit 2 = the second (dst<-t).
+# skip_true=1, skip_false=2: when !Z is TRUE (a != b) unit 1 is suppressed, leaving dst<-t; when FALSE
+# (a == b) unit 2 is suppressed, leaving dst<-f. That is exactly the emulator's (a != b) ? t : f, and
+# matches the HW-confirmed reg-move select (fact 3967: !Z true took the second move's source).
+SELECT_GROUP = 1
+SELECT_UNIT = 1
+SELECT_CC = 4          # group-1 !Z (result of a - b non-zero)
+LATCH_PACKET = [0x0903, 0x7050, 0x0000]   # mov r7, #0 -- the measured 2-step-latch filler
+CMP_HEADER = 0x1b03
+COND_HEADER = 0x2d04   # cls 0x168 'AAC', len 4 (header + 3 core words, no slot pool)
+
+
+def _cmp_core(ra, rb):
+    """B.cmp core word for `cmp ra, ra, -rb` (compute ra - rb, write only flags).
+    Derived from the plugout assembler over all 64 (ra, rb) pairs."""
+    return ((8 + ra) << 12) | 0x0E00 | ((ra & 4) << 6) | 8 | rb
+
+
+def _flagword(group, unit):
+    """T.flags word: latch `unit`'s flags into condition `group` (1..5)."""
+    return ((group + 8) << 12) | 0x09B0 | unit
+
+
+def _condword(cc, skip_true, skip_false, neg=0):
+    """C.cond word: cc<<9 | neg<<8 | skip_true<<4 | skip_false (unit 0 = suppress nothing)."""
+    return ((cc & 31) << 9) | ((neg & 1) << 8) | ((skip_true & 15) << 4) | (skip_false & 15)
+
+
+def _select_words(dst, a, b, t, f):
+    """Lower (a != b) ? t : f to the measured cmp + latch + predicated-move packet sequence."""
+    cmp_pkt = [CMP_HEADER, _cmp_core(a, b), _flagword(SELECT_GROUP, SELECT_UNIT)]
+    # Two moves into dst: unit 1 = copy dst<-f, unit 2 = copy dst<-t. !Z true (a != b) suppresses
+    # skip_true=unit 1 (dst<-f), leaving dst<-t; !Z false suppresses unit 2 (dst<-t), leaving dst<-f.
+    mov_f = (dst << 12) | 0x0040 | f
+    mov_t = (dst << 12) | 0x0040 | t
+    cond_pkt = [COND_HEADER, mov_f, mov_t, _condword(SELECT_CC, 1, 2)]
+    return cmp_pkt + LATCH_PACKET + cond_pkt
+
+
+def _a_core(op):
+    """The single A-class core word for a packable op, or None if not packable."""
+    if op.prim in _A_CORE_OPBITS:
+        x, y = op.src
+        return (op.dst << 12) | _A_CORE_OPBITS[op.prim] | (x << 6) | y
+    if op.prim == 'sum3':            # rX + rY + rZ, writes r(dst); D>=8 form
+        x, y, z = op.src
+        return ((8 + op.dst) << 12) | (z << 9) | (x << 6) | y
+    return None
+
+
+def _packable_pair(a, b):
+    """True if A-class ops a,b can share one packet: both single-word A-class and
+    register-independent (no read-after-write, write-after-write, or write-after-read
+    between them), so order of commit cannot matter.
+
+    This check is the SOLE guard for the hardware's parallel-commit contract, and it is
+    not covered by the assemble<->emulate seal: `run_words(assemble(...))` and the
+    emulator both run sequentially, so a wrongly-packed *dependent* pair would still
+    produce matching samples on both sides and pass every fuzz test while being wrong on
+    silicon (where the two ops read the pre-packet register file, with no intra-packet
+    forwarding). Change this independence test only with hardware reasoning, never on the
+    strength of green tests.
+    """
+    if _a_core(a) is None or _a_core(b) is None:
+        return False
+    return (a.dst != b.dst
+            and a.dst not in b.src      # b does not read a's result (RAW)
+            and b.dst not in a.src)      # a does not read b's result (WAR)
+
+
+# Ops a packable A-op must never be hoisted across: `select` spans several packets and
+# carries flag state and the r7 latch scratch, so reordering around it is not modelled.
+_HOIST_BARRIERS = frozenset({'select'})
+
+
+def _reg_rw(op):
+    """Register (reads, writes) sets of a scheduled op, for hoist hazard analysis.
+
+    A `store` writes a MEMORY word, not a register, so its write set is empty (it only
+    reads a register); a pure A-op is never itself a store, so memory order is untouched
+    when one is hoisted past a store. `newton` writes three registers; `select` also
+    consumes the r7 latch scratch.
+    """
+    if op.prim in ('store', 'store_state'):
+        return set(op.src), set()
+    if op.prim in ('const', 'load_state'):
+        return set(), {op.dst}
+    if op.prim == 'newton':
+        return set(op.src), set(op.src)              # reads and writes D, D+1, Y
+    if op.prim == 'select':
+        return set(op.src), {op.dst, LATCH_SCRATCH_REG}
+    return set(op.src), {op.dst}                     # generic: reads src, writes dst
+
+
+def _can_hoist(mover, spanned):
+    """True if the pure A-op `mover` may execute before each op in `spanned` without
+    changing any value: no hazard in either direction across the registers it touches."""
+    mr, mw = _reg_rw(mover)
+    for op in spanned:
+        kr, kw = _reg_rw(op)
+        if (mw & kr) or (mw & kw) or (mr & kw):      # WAR, WAW, RAW across the move
+            return False
+    return True
+
+
+def _emit_one(op) -> list:
+    """Lower a single scheduled op to its own packet's words."""
+    if op.prim == 'const':
+        r = raw32(op.imm)
+        return [0x0904, (op.dst << 12) | 0x0070, (r >> 16) & 0xffff, r & 0xffff]
+    if op.prim == 'load_state':
+        return [0x0c03, (op.dst << 12) | 0x0ff0, 0xa000 | op.cell]
+    if op.prim in _A_CORE_OPBITS or op.prim == 'sum3':   # add/rsub/mul/sum3: one A-class core word
+        return [0x0902, _a_core(op)]
+    if op.prim == 'macd':             # rX*rY + rD ; args (x, y, d)
+        x, y, d = op.src
+        return _fuse_words(op.dst, d, 0x0600, x, y)
+    if op.prim == 'fmad':             # rX*rD + rY ; args (x, d, y)
+        x, d, y = op.src
+        return _fuse_words(op.dst, d, 0x0800, x, y)
+    if op.prim == 'fmsd':             # -rX*rD + rY ; args (x, d, y)
+        x, d, y = op.src
+        return _fuse_words(op.dst, d, 0x0a00, x, y)
+    if op.prim == 'min':
+        x, y = op.src
+        return [0x0a02, ((8 + op.dst) << 12) | 0x0000 | (x << 6) | y]
+    if op.prim == 'max':
+        x, y = op.src
+        return [0x0a02, ((8 + op.dst) << 12) | 0x0400 | (x << 6) | y]
+    if op.prim == 'wrap':
+        return _shape_words(op.dst, op.src[0], 0x0ee0, False)
+    if op.prim == 'tri':
+        return _shape_words(op.dst, op.src[0], 0x0ee0, True)
+    if op.prim == 'abs':
+        return _shape_words(op.dst, op.src[0], 0x0ed0, False)
+    if op.prim == 'clamp':
+        return _shape_words(op.dst, op.src[0], 0x0ed0, True)
+    if op.prim == 'cmac':             # M-class x*y + c*z ; args (x, y, c, z) ; writes rD directly
+        x, y, c, z = op.src
+        w1 = (op.dst << 12) | 0x0800 | (x << 6) | y   # op1=4 (coeff-MAC), mY=0, Y=y
+        w2 = (z << 12) | (c << 6)                     # Z=z, op2=0 (register C), C=c
+        return [0x0803, w1, w2]
+    if op.prim == 'newton':           # Newton reciprocal step, 3 writes to rD, r(D+1), rY
+        d, d1, y = op.src             # src = (D, D+1, Y)
+        if op.dst != d:
+            raise ValueError('newton: dst must equal the first source register (D)')
+        if d1 != d + 1:
+            raise ValueError('newton: sources must be (D, D+1, Y) with D+1 consecutive to D')
+        if d1 >= MAX_REGS:
+            raise ValueError(f'newton: writes r{d1} (D+1) beyond the {MAX_REGS}-register file')
+        if y >= MAX_REGS:
+            raise ValueError(f'newton: rY (r{y}) beyond the {MAX_REGS}-register file')
+        if y in (d, d1):
+            # Y overlapping D or D+1 makes two of the three writes collide; the hardware's
+            # behaviour for that is unmeasured, so refuse rather than emit an unverified packet.
+            raise ValueError('newton: rY must differ from D and D+1 (overlap behaviour unmeasured)')
+        return [0x0902, (d << 12) | 0x0080 | y]   # op=0, X=2 (newton), mY=0, Y = rY
+    if op.prim == 'select':           # (a != b) ? t : f -> cmp + latch + predicated moves
+        a, b, t, f = op.src
+        return _select_words(op.dst, a, b, t, f)
+    if op.prim == 'store':             # output / data RAM (host-peekable), port 0x0fe0
+        return [0x0c03, ((8 + op.src[0]) << 12) | 0x0fe0, 0xa000 | op.dst]
+    if op.prim == 'store_state':        # feedback state cell, port 0x0ff0 (HW-measured: a program
+        # store on 0x0fe0 is NOT read back by load_state (0x0ff0); the state read/write share the
+        # 0x0ff0 port -- see measure_scratch. Output store stays on 0x0fe0.)
+        return [0x0c03, ((8 + op.src[0]) << 12) | 0x0ff0, 0xa000 | op.dst]
+    raise ValueError(f'unsupported op {op.prim!r}')
+
+
+# r7 is reserved as the select latch scratch (the measured `mov r7, #0` filler), so a program
+# that uses select may allocate at most registers 0..6.
+LATCH_SCRATCH_REG = 7
+
+
+def assemble(program, pack=False) -> list:
     if program.n_regs > MAX_REGS:
         raise ValueError(f'program needs {program.n_regs} registers; max {MAX_REGS}')
+    if any(op.prim == 'select' for op in program.ops):
+        # r7 is the select latch scratch (`mov r7, #0`): no op may read or write it. Scan the
+        # actual register operands, not just n_regs, so a hand-built Program cannot slip r7 in.
+        used = set()
+        for op in program.ops:
+            if op.prim not in ('store', 'store_state'):   # a store's dst is a memory word, not a register
+                used.add(op.dst)
+            used.update(op.src)
+        if LATCH_SCRATCH_REG in used:
+            raise ValueError(
+                f'program uses select, so r{LATCH_SCRATCH_REG} is reserved as the latch scratch, '
+                f'but an op uses r{LATCH_SCRATCH_REG}')
+    ops = program.ops
     words = []
-    for op in program.ops:
-        if op.prim == 'const':
-            r = raw32(op.imm)
-            words += [0x0904, (op.dst << 12) | 0x0070, (r >> 16) & 0xffff, r & 0xffff]
-        elif op.prim == 'load_state':
-            words += [0x0c03, (op.dst << 12) | 0x0ff0, 0xa000 | op.cell]
-        elif op.prim == 'add':
-            x, y = op.src
-            words += [0x0902, (op.dst << 12) | 0x0c00 | (x << 6) | y]
-        elif op.prim == 'rsub':
-            x, y = op.src
-            words += [0x0902, (op.dst << 12) | 0x0e00 | (x << 6) | y]
-        elif op.prim == 'mul':
-            x, y = op.src
-            words += [0x0902, (op.dst << 12) | 0x0400 | (x << 6) | y]
-        elif op.prim == 'macd':       # rX*rY + rD ; args (x, y, d)
-            x, y, d = op.src
-            words += _fuse_words(op.dst, d, 0x0600, x, y)
-        elif op.prim == 'fmad':       # rX*rD + rY ; args (x, d, y)
-            x, d, y = op.src
-            words += _fuse_words(op.dst, d, 0x0800, x, y)
-        elif op.prim == 'fmsd':       # -rX*rD + rY ; args (x, d, y)
-            x, d, y = op.src
-            words += _fuse_words(op.dst, d, 0x0a00, x, y)
-        elif op.prim == 'sum3':       # rX + rY + rZ ; writes r(dst)
-            x, y, z = op.src
-            words += [0x0902, ((8 + op.dst) << 12) | (z << 9) | (x << 6) | y]
-        elif op.prim == 'min':
-            x, y = op.src
-            words += [0x0a02, ((8 + op.dst) << 12) | 0x0000 | (x << 6) | y]
-        elif op.prim == 'max':
-            x, y = op.src
-            words += [0x0a02, ((8 + op.dst) << 12) | 0x0400 | (x << 6) | y]
-        elif op.prim == 'wrap':
-            words += _shape_words(op.dst, op.src[0], 0x0ee0, False)
-        elif op.prim == 'tri':
-            words += _shape_words(op.dst, op.src[0], 0x0ee0, True)
-        elif op.prim == 'abs':
-            words += _shape_words(op.dst, op.src[0], 0x0ed0, False)
-        elif op.prim == 'clamp':
-            words += _shape_words(op.dst, op.src[0], 0x0ed0, True)
-        elif op.prim == 'store':
-            words += [0x0c03, ((8 + op.src[0]) << 12) | 0x0fe0, 0xa000 | op.dst]
+    consumed = set()         # indices already emitted as a hoisted AA partner
+    i = 0
+    while i < len(ops):
+        if i in consumed:
+            i += 1
+            continue
+        partner = _find_partner(ops, i, consumed) if pack else None
+        if partner is not None:
+            # ops[i] and the (possibly non-adjacent) ops[partner] share one AA packet;
+            # the partner is hoisted back to here, proven independent of all it crosses.
+            words += [AA_HEADER, _a_core(ops[i]), _a_core(ops[partner])]
+            consumed.add(partner)
         else:
-            raise ValueError(f'unsupported op {op.prim!r}')
+            words += _emit_one(ops[i])
+        i += 1
     if len(words) > WINDOW_WORDS:
         raise ValueError('program exceeds install window')
     return words + [NOP] * (WINDOW_WORDS - len(words))
+
+
+def _find_partner(ops, i, consumed):
+    """Index of the nearest later op that can share ops[i]'s AA packet, or None.
+
+    The partner must form a packable pair with ops[i] and be hoistable past every
+    not-yet-consumed op between them. The scan stops at a hoist barrier (e.g. select).
+    """
+    if _a_core(ops[i]) is None:
+        return None
+    spanned = []
+    for j in range(i + 1, len(ops)):
+        if j in consumed:
+            continue
+        if ops[j].prim in _HOIST_BARRIERS:
+            break
+        if _a_core(ops[j]) is not None and _packable_pair(ops[i], ops[j]) \
+                and _can_hoist(ops[j], spanned):
+            return j
+        spanned.append(ops[j])
+    return None

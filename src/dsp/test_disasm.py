@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from asm import assemble  # noqa: E402
 from disasm import disassemble, run_words  # noqa: E402
 from emu import Emulator  # noqa: E402
-from schedule import schedule  # noqa: E402
+from schedule import schedule, Program, ScheduledOp  # noqa: E402
+from asm import AA_HEADER  # noqa: E402
 from test_util import build_test_mixer_graph, build_test_phasor_graph  # noqa: E402
 from raw import raw32, unraw32  # noqa: E402
 
@@ -88,6 +89,87 @@ class TestDisasm(unittest.TestCase):
     def test_sum3(self):
         op = self.one([0x0902, ((8 + 3) << 12) | (2 << 9) | (0 << 6) | 1])
         self.assertEqual((op.prim, op.dst, op.src), ("sum3", 3, (0, 1, 2)))
+
+    def test_cmac(self):
+        # M-class packet [0x0803, w1, w2]: w1=D,op1=4,X,Y ; w2=Z,C. src order (x,y,c,z).
+        w1 = (6 << 12) | 0x0800 | (2 << 6) | 3   # D=6, op1=4, X=2, Y=3
+        w2 = (5 << 12) | (0 << 6)                 # Z=5, C=0
+        op = self.one([0x0803, w1, w2])
+        self.assertEqual((op.prim, op.dst, op.src), ("cmac", 6, (2, 3, 0, 5)))
+
+    def test_seal_cmac(self):
+        # Coefficient MAC through the whole chain. DISTINCT operands pin the cross-operand order
+        # independently in asm.py: x*y + c*z = 6.125, whereas an x<->c (or y<->z) swap in the
+        # encoder would give 0.5*3 + 2*0.25 = 2.0 and fail the value assert. (Within-product and
+        # whole-pair swaps are commutative, so they are not order bugs.) The fused semantics are
+        # pinned separately in test_primitives.test_cmac_fused.
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.cmac(g.const(2.0), g.const(3.0), g.const(0.5), g.const(0.25)))
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], 6.125)   # x*y + c*z = 6 + 0.125
+
+    def test_aa_packet(self):
+        # AA packet [0x1503, a0, a1]: two independent A-class ops, position order preserved.
+        a0 = (3 << 12) | 0xC00 | (1 << 6) | 2    # add r3 = r1 + r2
+        a1 = (4 << 12) | 0x400 | (0 << 6) | 1    # mul r4 = r0 * r1
+        ops = disassemble([0x1503, a0, a1])
+        self.assertEqual(len(ops), 2)
+        self.assertEqual((ops[0].prim, ops[0].dst, ops[0].src), ("add", 3, (1, 2)))
+        self.assertEqual((ops[1].prim, ops[1].dst, ops[1].src), ("mul", 4, (0, 1)))
+
+    def test_seal_packed_aa(self):
+        # Two independent, ADJACENT A-class ops: pack=True folds them into one AA
+        # packet; the independent disassemble + emulate must still match the direct
+        # (unpacked) emulator -- proving packing changes density, not semantics.
+        # BOTH packed results feed the output (r4 = r2 + r3), so a disasm bug that
+        # dropped or miscoded the SECOND slot (r3) would change got[0] and fail here.
+        ops = [ScheduledOp('const', 0, (), 0.5),
+               ScheduledOp('const', 1, (), 0.25),
+               ScheduledOp('add', 2, (0, 1), None),    # r2 = 0.75   (slot 0)
+               ScheduledOp('mul', 3, (0, 1), None),    # r3 = 0.125  (slot 1 -- independent)
+               ScheduledOp('add', 4, (2, 3), None),    # r4 = 0.875  (reads both; separate packet)
+               ScheduledOp('store', 0x100, (4,), None)]
+        prog = Program(ops=ops, state_cells={}, out_cell=0x100, n_regs=5, init={})
+        packed = assemble(prog, pack=True)
+        # The AA packet sits right after the two 4-word const packets: index 8.
+        self.assertEqual(packed[8], AA_HEADER)
+        got = run_words(packed, prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], 0.875)               # 0.75 + 0.125, both slots observed
+
+    def test_newton_decode(self):
+        # op0 X2 -> newton; src = (D, D+1, Y). [0x0902, 0x0084] -> newton r0, (0,1,4).
+        op = self.one([0x0902, 0x0084])
+        self.assertEqual((op.prim, op.dst, op.src), ("newton", 0, (0, 1, 4)))
+
+    def test_copy_still_decodes_op0_x1(self):
+        # The op0 X-dispatch must keep decoding A.mov.r (X=1) as copy.
+        op = self.one([0x0902, 0x2041])          # copy r2 <- r1 (X=1)
+        self.assertEqual((op.prim, op.dst, op.src), ("copy", 2, (1,)))
+
+    def test_op0_unknown_x_raises(self):
+        # op0 with an X the toolchain does not emit (X=3) is rejected, not silently decoded.
+        with self.assertRaises(ValueError):
+            disassemble([0x0902, (0 << 12) | (3 << 6)])   # op0, X=3
+
+    def test_newton_decode_high_d(self):
+        # D=6, D+1=7, Y=4 -> core 0x6084.
+        op = self.one([0x0902, 0x6084])
+        self.assertEqual((op.prim, op.dst, op.src), ("newton", 6, (6, 7, 4)))
+
+    def test_seal_newton(self):
+        # Full round-trip of the multi-output newton op: assemble -> independent disassemble ->
+        # emulate must match the direct emulator. r0=2,r1=3,r4=5 ; store r(D+1) = 2 - b*c = -13.
+        ops = [ScheduledOp('const', 0, (), 2.0), ScheduledOp('const', 1, (), 3.0),
+               ScheduledOp('const', 4, (), 5.0), ScheduledOp('newton', 0, (0, 1, 4), None),
+               ScheduledOp('store', 0x100, (1,), None)]
+        prog = Program(ops, {}, 0x100, 5, {})
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], -13.0)
 
     def test_load_state(self):
         op = self.one([0x0c03, 0x0ff0, 0xa100])
@@ -191,6 +273,69 @@ class TestDisasm(unittest.TestCase):
         prog = schedule(g)
         got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
         self.assertEqual(got, Emulator(prog).samples(2))
+
+    def test_select_decode(self):
+        # The lowered cmp+latch+cond word sequence decodes back to exactly one select op.
+        from asm import _select_words  # noqa: E402
+        words = _select_words(4, 0, 1, 2, 3)   # dst=4, a=0,b=1,t=2,f=3
+        ops = disassemble(words)
+        self.assertEqual(len(ops), 1)
+        self.assertEqual((ops[0].prim, ops[0].dst, ops[0].src), ("select", 4, (0, 1, 2, 3)))
+
+    def test_select_decode_high_regs(self):
+        # Exercises the (ra & 4) bit in cmp_core and rb >= 4: a=r5, b=r4.
+        from asm import _select_words  # noqa: E402
+        words = _select_words(6, 5, 4, 3, 2)   # dst=6, a=5, b=4, t=3, f=2
+        ops = disassemble(words)
+        self.assertEqual((ops[0].prim, ops[0].dst, ops[0].src), ("select", 6, (5, 4, 3, 2)))
+
+    def test_select_decode_rejects_bad_condword(self):
+        # A 0x1b03 stream whose cond packet is not the !Z select condword is rejected,
+        # not silently decoded as a bogus select.
+        from asm import _select_words  # noqa: E402
+        words = _select_words(4, 0, 1, 2, 3)
+        words[9] = 0x0000                      # clobber the condword
+        with self.assertRaises(ValueError):
+            disassemble(words)
+
+    def test_select_decode_rejects_bad_cond_header(self):
+        from asm import _select_words  # noqa: E402
+        words = _select_words(4, 0, 1, 2, 3)
+        words[6] = 0x0902                      # cond header is no longer 0x2d04
+        with self.assertRaises(ValueError):
+            disassemble(words)
+
+    def test_seal_select(self):
+        # Full graph: (5 != 3) ? 0.75 : 0.25. assemble -> independent disassemble -> emulate
+        # must match the direct emulator, and resolve to the true branch.
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.select(g.const(5.0), g.const(3.0), g.const(0.75), g.const(0.25)))
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], 0.75)
+
+    def test_seal_select_false_branch(self):
+        from ir import Graph  # noqa: E402
+        g = Graph()
+        g.output(g.select(g.const(3.0), g.const(3.0), g.const(0.75), g.const(0.25)))
+        prog = schedule(g)
+        got = run_words(assemble(prog), prog.init, prog.out_cell, 2)
+        self.assertEqual(got, Emulator(prog).samples(2))
+        self.assertEqual(got[0], 0.25)   # 3 == 3 -> f
+
+    def test_seal_phasor_packed(self):
+        # The full phasor graph assembled WITH packing must still round-trip to the
+        # same samples as the direct emulator (any packed pairs are independent).
+        prog = schedule(build_test_phasor_graph())
+        got = run_words(assemble(prog, pack=True), prog.init, prog.out_cell, 6)
+        self.assertEqual(got, Emulator(prog).samples(6))
+
+    def test_seal_mixer_packed(self):
+        prog = schedule(build_test_mixer_graph())
+        got = run_words(assemble(prog, pack=True), prog.init, prog.out_cell, 6)
+        self.assertEqual(got, Emulator(prog).samples(6))
 
     def test_run_words_zero_ticks(self):
         prog = schedule(build_test_phasor_graph())

@@ -10,7 +10,8 @@ status: draft
 
 This is the plan for a **reusable, public toolchain for writing voices for the TR-8S's BMC DSP** —
 for the community and for this project to develop in. It stands on the measured instruction behaviour
-in [DSP instruction set](../analysis/internals/dsp-instruction-set.md).
+in [DSP instruction set](../analysis/internals/dsp-instruction-set.md). For the hands-on path — writing
+a voice, compiling it and rendering a WAV — see [Authoring a voice](../guides/authoring-a-voice.md).
 
 **What it is:** host-side developer tooling that takes a signal description and produces DSP
 microcode, with an emulator to hear and check it offline. **What it is not:** it is *not* a flasher
@@ -36,14 +37,27 @@ representation and a scheduler**, and the authoring language is a swappable fron
    a known meaning.
 2. **Dataflow IR** — nodes are primitives, edges are values. Chip-shaped but language-agnostic; this is
    the asset every front end lowers into.
-3. **Scheduler + allocator** — packs IR nodes into the unit slots of each packet, assigns registers and
-   memory cells, honours the processor's timing and memory rules. This is the core engineering.
-4. **Assembler** — turns packed packets into the final microcode words.
-5. **Emulator** — runs a program offline so a voice can be heard and checked without hardware.
-6. **Front end (authoring language)** — how a person writes the signal graph. Deliberately swappable
-   (see "Future").
+3. **Optimizer** — a behaviour-preserving pass over the IR before lowering: constant folding (evaluated
+   with the emulator's own exact number semantics, so a folded constant is bit-identical to running the
+   op), common-subexpression elimination, and dead-code elimination. Folding is applied only when the
+   folded value re-encodes exactly, so the assemble↔emulate seal stays bit-exact.
+4. **Scheduler + allocator** — packs IR nodes into the unit slots of each packet, assigns registers and
+   memory cells, honours the processor's timing and memory rules. This is the core engineering. Two
+   memory facts here were measured on hardware, not assumed: feedback **state cells live on their own
+   memory port**, separate from the port that writes a program's host-readable output — a value written
+   to the output port is never read back by the state read, so the generated code keeps the two apart.
+   That same state cell reads back a value written to it earlier in the same tick, which is exactly what
+   a spill slot needs, so when a graph has more simultaneously-live values than the register file the
+   allocator **spills** the least-soon-needed one to a scratch state cell and reloads it before use —
+   graphs are no longer bounded by the register count.
+5. **Assembler** — turns packed packets into the final microcode words.
+6. **Emulator** — runs a program offline so a voice can be heard and checked without hardware.
+7. **Front end (authoring language)** — how a person writes the signal graph. Deliberately swappable
+   (see "Future"); a first one ships: a Python-expression front end where `+`/`*`/`-` build IR nodes
+   and scalars lift to constants, with the fused multiply-accumulate forms kept as explicit calls
+   (they truncate once where `*` then `+` truncates twice).
 
-Layers 1–5 are the reusable core. A hardware **loader** (to run a finished program on a real unit) is a
+Layers 1–6 are the reusable core. A hardware **loader** (to run a finished program on a real unit) is a
 small, separate stub, not part of the framework and not required to develop — the emulator validates
 everything offline.
 
@@ -106,33 +120,34 @@ how the device itself makes a tone, not guessed.
   product and rounds once, so it is offered as its own primitive rather than being synthesised from
   two. All of this is modelled in the same exact-integer number model, so there is a single, tested
   re-encoding path shared by sums and products.
+- **The multi-operation operations have landed (done).** The four operations the device delivers
+  *only* inside multi-op packets are now built and hardware-confirmed: a **conditional select**
+  (compare then a predicated two-move), the **coefficient multiply-accumulate** (`cmac`), and the
+  **Newton-Raphson reciprocal step** (a multi-output op, which drove the small emulator change for
+  ops that write more than one value). The scheduler also packs **two independent A-class operations**
+  into one parallel-commit packet (look-ahead "AA" packing), so the already-working arithmetic is no
+  longer strictly one-op-per-packet.
 - Still open — the remaining work is **structural, not more primitives**.
 
 #### Near-term next steps (in order)
 
-The single-operation arithmetic set is complete and hardware-confirmed. What is left is ranked by
-weight; the first item unblocks the two that follow it.
+The single-operation arithmetic set, the first multi-operation operations (select, `cmac`, the
+reciprocal step) and register spilling are all complete and hardware-confirmed. What is left is
+ranked by weight.
 
-1. **Multi-unit packet packing** — the biggest piece, and the prerequisite for items 2 and 3. Phase 1
-   places one operation per packet: correct, but not dense. The device delivers the conditional and
-   coefficient operations *only* as multi-operation packets, so no amount of extra primitives reaches
-   them until the scheduler can pack several unit slots into one packet. This is the core scheduling
-   work the framework was built around.
-2. **Conditional execution** — the device predicates whether an operation runs on the result of a
-   comparison. Two sub-problems: the assembler/emulator side (a multi-unit conditional packet plus a
-   flags model), and a **front-end design decision — how a branch or a select appears in a dataflow
-   graph**. That design choice shapes the permanent public core and is hard to reverse, so it is made
-   deliberately and recorded, then built on a branch and reviewed before it lands.
-3. **Coefficient multiply-accumulate** (a product plus a separately-scaled term in one packet) —
-   needs a short **hardware-measurement campaign** to pin the coefficient word encoding, then folds
-   in once multi-unit packets (item 1) exist.
-4. **Reciprocal step** (a Newton-Raphson refinement) — a multi-output operation (one op writes more
-   than one value), so it needs a small emulator change. Folds neatly into a voice once item 1 exists.
-5. **Transfer / special forms** — still unmapped. Needs further analysis of the on-device transfer
+1. **General multi-unit packet packing** — the biggest remaining piece. The scheduler already packs
+   two independent A-class ops into one packet, but that "AA" form is the *only* multi-op packet that
+   needs no operand slot array. A mixed packet (A with a B/compare/multiply/transfer op) carries its
+   second op's operands in a **post-body slot bit-stream**, so packing those classes together needs a
+   slot-array encoder subsystem (the layout is known from the sister project's spec). Until it exists,
+   mixed-class work is emitted one op per packet — correct, just not dense. This is the core
+   scheduling work the framework was built around, and it is a sizable new subsystem rather than an
+   increment.
+2. **Transfer / special forms** — still unmapped. Needs further analysis of the on-device transfer
    path before the behaviour can be measured and modelled; tracked as an open investigation.
-6. **Remaining bit/shape operations** (negate, shift, exponent-extract) — low value and not blocking:
+3. **Remaining bit/shape operations** (negate, shift, exponent-extract) — low value and not blocking:
    reverse-subtract already covers negation, and a couple of the shaping encodings need re-measuring
-   before they are trustworthy. Deferred until the structural items above are done.
+   before they are trustworthy. Deferred until the structural item above is done.
 
 ### Future — to consider (deferred)
 
@@ -181,3 +196,15 @@ primitives: multi-unit packet packing, and the conditional-execution and coeffic
 operations that the device only delivers as multi-operation packets. Deferred to later milestones:
 the Rust/WASM port and browser playground, and higher-level language front ends (FAUST, Cmajor, Vult,
 bespoke, LLVM).
+
+**Since then:** the first **multi-operation operations** landed and were hardware-confirmed — a
+conditional select, the coefficient multiply-accumulate, and the Newton-Raphson reciprocal step
+(a multi-output op) — alongside **look-ahead "AA" packing** of two independent arithmetic ops into one
+parallel-commit packet. A composable block library (one-pole and biquad filters, a DC blocker, FIR, a
+sample delay) and biquad coefficient design followed, with a worked filtered-saw voice and an
+authoring how-to; and **register spilling**, so a voice is no longer limited to the register count. A
+hardware re-check of the **feedback path** proved decisive: on silicon a state cell is written and read
+on a port distinct from the output port, which the emulator alone could not reveal — the generated code
+now uses the correct port, and a one-pole filter was confirmed running bit-identical to the emulator on
+a real unit. The remaining structural piece is **general multi-unit packing** beyond the slot-free AA
+form — a slot-array encoder for packets that mix an A-class op with a compare, multiply or transfer op.

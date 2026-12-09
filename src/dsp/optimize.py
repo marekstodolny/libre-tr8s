@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>
+"""IR optimization pass: a naive value graph -> an equivalent, smaller graph.
+
+Three bit-exact-preserving transforms, applied in one topological sweep:
+
+  * constant folding  -- a primitive whose every operand is a constant is replaced
+    by a single constant, computed with the SAME exact RAW semantics the emulator
+    uses. Folding is applied only when the folded RAW word survives re-encoding
+    (raw32(unraw32(w)) == w); otherwise the node is left for the scheduler, so the
+    disasm<->emu seal stays exact.
+  * common-subexpression elimination -- structurally identical nodes (same op and
+    same canonical operands, or same constant RAW word) collapse to one.
+  * dead-code elimination -- nodes not reachable from the output or any state
+    assignment are dropped.
+
+State nodes are never merged (each owns a distinct memory cell) and never folded.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ir import Graph, Value  # noqa: E402
+from primitives import PRIMS  # noqa: E402
+from raw import raw32, unraw32  # noqa: E402
+
+
+def _topo(graph):
+    order, seen = [], set()
+
+    def visit(v):
+        if id(v) in seen:
+            return
+        seen.add(id(v))
+        for a in v.args:
+            visit(a)
+        order.append(v)
+
+    for v in graph.nodes:
+        visit(v)
+    return order
+
+
+def _reachable(roots):
+    seen = set()
+    stack = list(roots)
+    while stack:
+        v = stack.pop()
+        if v is None or id(v) in seen:
+            continue
+        seen.add(id(v))
+        stack.extend(v.args)
+    return seen
+
+
+def optimize(graph: Graph) -> Graph:
+    """Return a new Graph equivalent to `graph` but const-folded, CSE'd and DCE'd."""
+    assert graph.out is not None, 'graph has no output'
+    new = Graph()
+    cse: dict = {}          # canonical key -> new Value
+    mapping: dict = {}      # id(old Value) -> new Value
+
+    def const_node(raw_word: int) -> Value:
+        key = ('const', raw_word)
+        if key in cse:
+            return cse[key]
+        nv = new.const(unraw32(raw_word))
+        cse[key] = nv
+        return nv
+
+    for v in _topo(graph):
+        if v.op == 'state':
+            mapping[id(v)] = new.state(v.const)     # never merged, never folded
+            continue
+        if v.op == 'const':
+            mapping[id(v)] = const_node(raw32(v.const))
+            continue
+
+        nargs = tuple(mapping[id(a)] for a in v.args)
+
+        # Constant folding: every operand already a constant -> evaluate exactly.
+        # Guards keep optimize() strictly behaviour-preserving: an unknown op is left
+        # for the scheduler's own check; a RAW-overflow (ValueError) is NOT raised here
+        # because the naive path defers it to emulation and never raises for a dead node;
+        # an inexactly-re-encodable result is left as an op so the seal stays exact.
+        if nargs and all(a.op == 'const' for a in nargs) and v.op in PRIMS:
+            try:
+                w = PRIMS[v.op].semantic([raw32(a.const) for a in nargs])
+            except ValueError:
+                w = None
+            if w is not None and raw32(unraw32(w)) == w:
+                mapping[id(v)] = const_node(w)
+                continue
+            # not folded: fall through to CSE
+
+        key = (v.op, tuple(id(a) for a in nargs))
+        if key in cse:
+            mapping[id(v)] = cse[key]
+            continue
+        nv = new._node(v.op, nargs)
+        cse[key] = nv
+        mapping[id(v)] = nv
+
+    for s, val in graph.assignments:
+        new.assign(mapping[id(s)], mapping[id(val)])
+    new.output(mapping[id(graph.out)])
+
+    roots = [new.out] + [s for s, _ in new.assignments] + [val for _, val in new.assignments]
+    keep = _reachable(roots)
+    new.nodes = [v for v in new.nodes if id(v) in keep]
+    return new

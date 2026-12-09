@@ -54,8 +54,14 @@ def _topo(graph: Graph) -> list:
     return order
 
 
-def schedule(graph: Graph) -> Program:
+def schedule(graph: Graph, max_regs: int = 8) -> Program:
     assert graph.out is not None, 'graph has no output'
+    assert max_regs >= 5, 'register budget must exceed the largest op arity (cmac=4) plus a result'
+    if any(v.op == 'select' for v in graph.nodes):
+        # asm reserves r7 as the select latch scratch, so a spilling program that also uses
+        # select must keep the budget at 7 or the allocator would hand out r7 and assemble would
+        # reject it. Cap here rather than fail loudly at assemble time.
+        max_regs = min(max_regs, 7)
     order = _topo(graph)
     stored = [v for _, v in graph.assignments] + [graph.out]
     assert len({id(s) for s, _ in graph.assignments}) == len(graph.assignments), \
@@ -80,25 +86,68 @@ def schedule(graph: Graph) -> Program:
 
     ops, reg_of = [], {}
     free, n_regs = [], 0
+    spilled = {}                 # id(v) -> scratch cell holding v (v is NOT in a register)
+    live = set()                 # id(v) for values currently in a register
+    scratch_free, scratch_next = [], out_cell + 1
 
-    def alloc():
+    def new_scratch():
+        nonlocal scratch_next
+        if scratch_free:
+            return scratch_free.pop(0)
+        c = scratch_next
+        # the cell index rides in `0xa000 | cell` (asm), a 12-bit field; keep cells clear of it.
+        assert c < 0x1000, 'program needs too many scratch cells for the 12-bit cell field'
+        scratch_next += 1
+        return c
+
+    def alloc(protect):
+        # a free register, spilling the live value with the furthest last use (never one in
+        # `protect`, the sources of the op being built) to a scratch state cell when the budget
+        # is full. The 0x0ff0 state port forwards within a tick, so store_state then a later
+        # load_state reloads the exact value (measured on HW).
         nonlocal n_regs
         if free:
-            return free.pop(0)   # lowest-numbered freed register first
-        n_regs += 1
-        return n_regs - 1
+            return free.pop(0)
+        if n_regs < max_regs:
+            n_regs += 1
+            return n_regs - 1
+        cand = [i for i in live if i not in protect]
+        assert cand, 'register budget too small for this op'
+        victim = max(cand, key=lambda i: last_use.get(i, -1))
+        cell = new_scratch()
+        ops.append(ScheduledOp('store_state', cell, (reg_of[victim],), None))
+        r = reg_of.pop(victim)
+        live.discard(victim)
+        spilled[victim] = cell
+        return r
+
+    def ensure(vid, protect):
+        # reload `vid` into a register if it was spilled; else it is already live.
+        if vid in spilled:
+            cell = spilled.pop(vid)
+            r = alloc(protect)
+            ops.append(ScheduledOp('load_state', r, (), None, cell))
+            reg_of[vid] = r
+            live.add(vid)
+            scratch_free.append(cell)
 
     def release_after(pos, regs_read):
-        # free registers whose last consumer is the op at `pos`
+        # every source is reloaded before its last use, so a value is always in a register here;
+        # the `vid in reg_of` guard is defensive and the `not in free` guard makes duplicate args safe.
         for v in regs_read:
-            if last_use[id(v)] == pos and reg_of[id(v)] not in free:
-                free.append(reg_of[id(v)])
+            vid = id(v)
+            if last_use[vid] == pos and vid in reg_of and reg_of[vid] not in free:
+                free.append(reg_of[vid])
+                live.discard(vid)
         free.sort()
 
     for i, v in enumerate(order):
-        # dst allocated BEFORE sources are released: dst never aliases a src.
-        dst = alloc()
+        arg_ids = {id(a) for a in v.args}
+        for a in v.args:                 # reload any spilled source first, protecting the rest
+            ensure(id(a), arg_ids)
+        dst = alloc(arg_ids)             # dst must not evict a source of this op
         reg_of[id(v)] = dst
+        live.add(id(v))
         if v.op == 'const':
             ops.append(ScheduledOp('const', dst, (), v.const))
         elif v.op == 'state':
@@ -112,10 +161,15 @@ def schedule(graph: Graph) -> Program:
         if id(v) not in last_use:        # dead value: free immediately
             free.append(dst)
             free.sort()
+            live.discard(id(v))
 
     for k, (s, v) in enumerate(graph.assignments):
-        ops.append(ScheduledOp('store', state_cells[s], (reg_of[id(v)],), None))
+        # state feedback cell uses the 0x0ff0 port (store_state); the output below uses the
+        # 0x0fe0 data port. HW: load_state only reads back a store_state write, never a store.
+        ensure(id(v), set())
+        ops.append(ScheduledOp('store_state', state_cells[s], (reg_of[id(v)],), None))
         release_after(len(order) + k, (v,))
+    ensure(id(graph.out), set())
     ops.append(ScheduledOp('store', out_cell, (reg_of[id(graph.out)],), None))
 
     return Program(ops, state_cells, out_cell, n_regs, init)

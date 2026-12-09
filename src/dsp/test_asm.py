@@ -5,13 +5,13 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from asm import assemble, WINDOW_WORDS  # noqa: E402
+from asm import assemble, WINDOW_WORDS, AA_HEADER, _a_core  # noqa: E402
 from raw import unraw32  # noqa: E402
 from schedule import schedule, Program, ScheduledOp  # noqa: E402
 from test_util import build_test_phasor_graph  # noqa: E402
 
 MNEMONIC = {'const': 'mov', 'load_state': 'load', 'add': 'add',
-            'wrap': 'wrap', 'store': 'store'}
+            'wrap': 'wrap', 'store': 'store', 'store_state': 'store'}
 
 
 def decode(words):
@@ -82,6 +82,248 @@ class TestAsm(unittest.TestCase):
     def test_reg_ceiling(self):
         with self.assertRaises(ValueError):
             assemble(Program([], {}, 0, 9, {}))
+
+    def test_pack_off_by_default(self):
+        # Two independent adds stay as two separate 0x0902 packets unless pack=True.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('add', 3, (0, 1), None)], {}, 0, 4, {})
+        w = assemble(prog)
+        self.assertEqual(w[:4], [0x0902, _a_core(prog.ops[0]),
+                                 0x0902, _a_core(prog.ops[1])])
+        self.assertNotIn(AA_HEADER, w)
+
+    def test_pack_fuses_independent_pair(self):
+        # pack=True folds two independent A-class ops into one AA packet (header 0x1503).
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('mul', 3, (0, 1), None)], {}, 0, 4, {})
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[:3], [AA_HEADER, _a_core(prog.ops[0]), _a_core(prog.ops[1])])
+
+    def test_pack_refuses_raw_dependency(self):
+        # op1 reads op0's result (r2): NOT independent, must stay unpacked even with pack=True.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('add', 3, (2, 1), None)], {}, 0, 4, {})
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[0], 0x0902)
+        self.assertNotIn(AA_HEADER, w)
+
+    def test_pack_refuses_war_and_waw(self):
+        # WAR: op0 reads r3, op1 writes r3 -> unsafe. WAW: same dst -> unsafe.
+        war = Program([ScheduledOp('add', 2, (3, 1), None),
+                       ScheduledOp('add', 3, (0, 1), None)], {}, 0, 4, {})
+        waw = Program([ScheduledOp('add', 2, (0, 1), None),
+                       ScheduledOp('mul', 2, (1, 0), None)], {}, 0, 3, {})
+        self.assertNotIn(AA_HEADER, assemble(war, pack=True))
+        self.assertNotIn(AA_HEADER, assemble(waw, pack=True))
+
+    def test_pack_noop_is_byte_identical(self):
+        # pack=True on a program with no packable pair must equal pack=False byte-for-byte.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('add', 3, (2, 1), None)], {}, 0, 4, {})  # dependent
+        self.assertEqual(assemble(prog, pack=True), assemble(prog, pack=False))
+
+    def test_pack_refuses_sum3_z_hazard(self):
+        # sum3 reads its Z operand (r3); the next op writes r3 -> WAR via the Z slot, must refuse.
+        prog = Program([ScheduledOp('sum3', 2, (0, 1, 3), None),   # reads r0,r1,r3
+                        ScheduledOp('add', 3, (0, 1), None)], {}, 0, 4, {})  # writes r3
+        self.assertNotIn(AA_HEADER, assemble(prog, pack=True))
+
+    def test_pack_sum3_rsub_pair(self):
+        # Two independent single-word A-class ops that are NOT add/mul (sum3 + rsub) still pack.
+        prog = Program([ScheduledOp('sum3', 2, (0, 1, 1), None),
+                        ScheduledOp('rsub', 3, (0, 1), None)], {}, 0, 4, {})
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[:3], [AA_HEADER, _a_core(prog.ops[0]), _a_core(prog.ops[1])])
+
+    def test_pack_refuses_non_a_neighbor(self):
+        # A non-A-class neighbour (min) is never packable, even if register-independent.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('min', 3, (0, 1), None)], {}, 0, 4, {})
+        self.assertNotIn(AA_HEADER, assemble(prog, pack=True))
+
+    def test_select_lowers_to_cmp_latch_cond(self):
+        # select(a,b,t,f) with src=(a=0,b=1,t=2,f=3), dst=4 -> cmp + latch + predicated moves.
+        from asm import (_cmp_core, _flagword, _condword, LATCH_PACKET,  # noqa: E402
+                         CMP_HEADER, COND_HEADER)
+        prog = Program([ScheduledOp('select', 4, (0, 1, 2, 3), None)], {}, 0, 5, {})
+        w = assemble(prog)
+        expect = ([CMP_HEADER, _cmp_core(0, 1), _flagword(1, 1)] + LATCH_PACKET +
+                  [COND_HEADER, (4 << 12) | 0x0040 | 3,     # unit 1: dst <- f (r3)
+                   (4 << 12) | 0x0040 | 2,                  # unit 2: dst <- t (r2)
+                   _condword(4, 1, 2)])
+        self.assertEqual(w[:len(expect)], expect)
+
+    def test_select_reserves_r7(self):
+        # r7 is the latch scratch; a select program needing reg 7 is refused.
+        prog = Program([ScheduledOp('select', 7, (0, 1, 2, 3), None)], {}, 0, 8, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_newton_lowers(self):
+        # newton D=0, D+1=1, Y=4 -> [0x0902, (0<<12)|0x0080|4] = [0x0902, 0x0084].
+        prog = Program([ScheduledOp('newton', 0, (0, 1, 4), None)], {}, 0, 5, {})
+        self.assertEqual(assemble(prog)[:2], [0x0902, 0x0084])
+
+    def test_newton_rejects_nonconsecutive(self):
+        prog = Program([ScheduledOp('newton', 0, (0, 2, 4), None)], {}, 0, 5, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_newton_rejects_dst_mismatch(self):
+        prog = Program([ScheduledOp('newton', 1, (0, 1, 4), None)], {}, 0, 5, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_newton_rejects_dplus1_overflow(self):
+        # D=7 would write r8 (D+1) -- beyond the 8-register file.
+        prog = Program([ScheduledOp('newton', 7, (7, 8, 4), None)], {}, 0, 8, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_newton_rejects_y_out_of_range(self):
+        prog = Program([ScheduledOp('newton', 0, (0, 1, 9), None)], {}, 0, 8, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_newton_rejects_y_aliasing(self):
+        # rY overlapping D or D+1 collides two writes; HW behaviour unmeasured -> refuse.
+        for y in (0, 1):
+            prog = Program([ScheduledOp('newton', 0, (0, 1, y), None)], {}, 0, 5, {})
+            with self.assertRaises(ValueError):
+                assemble(prog)
+
+    def test_newton_d6_boundary(self):
+        # Positive boundary: D=6, D+1=7, Y=4 assembles (core (6<<12)|0x0080|4 = 0x6084).
+        prog = Program([ScheduledOp('newton', 6, (6, 7, 4), None)], {}, 0, 8, {})
+        self.assertEqual(assemble(prog)[:2], [0x0902, 0x6084])
+
+    def test_select_n_regs_7_assembles(self):
+        # Positive guard case: a select program that stays within r0..r6 assembles fine.
+        prog = Program([ScheduledOp('select', 6, (0, 1, 2, 3), None)], {}, 0, 7, {})
+        w = assemble(prog)
+        self.assertEqual(w[0], 0x1b03)
+
+    def test_non_select_8_regs_assembles(self):
+        # Without select, r7 is a normal register: an 8-register program still assembles.
+        prog = Program([ScheduledOp('add', 7, (0, 1), None)], {}, 0, 8, {})
+        self.assertEqual(assemble(prog)[:2], [0x0902, (7 << 12) | 0x0c00 | (0 << 6) | 1])
+
+    def test_pack_hoists_nonadjacent_independent(self):
+        # add r2 and mul r4 are independent but separated by an independent const r3.
+        # Look-ahead packing hoists the mul back to share the add's AA packet.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('const', 3, (), 0.3),
+                        ScheduledOp('mul', 4, (0, 1), None)], {}, 0, 5, {})
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[:3], [AA_HEADER, _a_core(prog.ops[0]), _a_core(prog.ops[2])])
+        self.assertEqual(w.count(AA_HEADER), 1)
+
+    def test_pack_no_hoist_across_raw_dependency(self):
+        # The const between writes r0, which the mul reads: hoisting the mul before it
+        # would change the mul's r0 input, so it must NOT be hoisted.
+        prog = Program([ScheduledOp('add', 2, (3, 1), None),
+                        ScheduledOp('const', 0, (), 0.3),
+                        ScheduledOp('mul', 4, (0, 1), None)], {}, 0, 5, {})
+        self.assertNotIn(AA_HEADER, assemble(prog, pack=True))
+
+    def test_pack_no_hoist_across_select_barrier(self):
+        # A select sits between two independent A-ops; packing must not cross it.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('select', 3, (0, 1, 4, 5), None),
+                        ScheduledOp('mul', 6, (0, 1), None)], {}, 0, 7, {})
+        self.assertNotIn(AA_HEADER, assemble(prog, pack=True))
+
+    def test_pack_hoist_seal_matches_emulation(self):
+        # The strong check: a packed program with a hoisted partner, disassembled and
+        # emulated, equals the naive emulation of the same program.
+        from disasm import run_words  # noqa: E402
+        from emu import Emulator  # noqa: E402
+        prog = Program([ScheduledOp('const', 0, (), 0.1),
+                        ScheduledOp('const', 1, (), 0.2),
+                        ScheduledOp('add', 2, (0, 1), None),      # -> 0.3
+                        ScheduledOp('const', 3, (), 0.9),         # independent filler
+                        ScheduledOp('mul', 4, (0, 1), None),      # independent, hoistable
+                        ScheduledOp('store', 0, (2, ), None)], {}, 0, 5, {})
+        packed = assemble(prog, pack=True)
+        self.assertEqual(packed.count(AA_HEADER), 1)              # the add+mul fused
+        self.assertEqual(run_words(packed, {}, 0, 1), Emulator(prog).samples(1))
+
+    def test_fused_dst_aliasing_operand_rejected(self):
+        # Guard: a macd whose dst differs from the accumulator but aliases a multiply
+        # operand would be clobbered by the copy; assembling it must fail loudly rather
+        # than emit silently wrong words. (The scheduler never allocates such a dst.)
+        prog = Program([ScheduledOp('macd', 1, (1, 0, 2), None)], {}, 0, 3, {})
+        with self.assertRaises(ValueError):
+            assemble(prog)
+
+    def test_fused_inplace_and_distinct_ok(self):
+        # The valid forms still assemble: in-place (dst==acc) and dst distinct from all src.
+        assemble(Program([ScheduledOp('macd', 1, (0, 2, 1), None)], {}, 0, 3, {}))   # d==dst
+        assemble(Program([ScheduledOp('macd', 3, (0, 2, 1), None)], {}, 0, 4, {}))   # dst∉src
+
+    def test_state_store_uses_0x0ff0_output_uses_0x0fe0(self):
+        # HW: load_state (0x0ff0 port) only reads back a store_state (0x0ff0) write, never a data
+        # store (0x0fe0). So a state feedback write must emit 0x0ff0; the host-readable output 0x0fe0.
+        prog = Program([ScheduledOp('const', 0, (), 0.5),
+                        ScheduledOp('store_state', 5, (0,), None),     # feedback cell
+                        ScheduledOp('store', 0x101, (0,), None)], {}, 0x101, 1, {})
+        w = assemble(prog)
+        self.assertIn((8 << 12) | 0x0FF0, w)    # state write on the 0x0ff0 port
+        self.assertIn((8 << 12) | 0x0FE0, w)    # output write on the 0x0fe0 port
+        # disasm round-trips the two ports back to distinct ops
+        from disasm import disassemble  # noqa: E402
+        prims = [o.prim for o in disassemble(w)]
+        self.assertIn('store_state', prims)
+        self.assertIn('store', prims)
+
+    def test_pack_seal_fuzz(self):
+        # Seeded differential fuzz: for many random scheduled Programs, the packed-then-
+        # disassembled-then-emulated result must equal the naive emulation. This guards the
+        # hoist hazard analysis (and _reg_rw) against future weakening. (Reviewer-derived.)
+        import random
+        from disasm import run_words  # noqa: E402
+        from emu import Emulator  # noqa: E402
+        A2 = ['add', 'rsub', 'mul']
+        rng = random.Random(20261208)
+        checked = packed_seen = 0
+        for _ in range(1500):
+            nconst = rng.randint(2, 4)
+            ops = [ScheduledOp('const', r, (), round(rng.uniform(-0.5, 0.5), 3))
+                   for r in range(nconst)]
+            live = list(range(nconst))
+            for _ in range(rng.randint(2, 6)):
+                kind = rng.choice(A2 + ['sum3', 'macd'])
+                n = 3 if kind in ('sum3', 'macd') else 2
+                src = tuple(rng.choice(live) for _ in range(n))
+                # The scheduler allocates a dst that is never one of the sources (dst is
+                # allocated before the sources are released), so mirror that here: a fused
+                # op whose dst aliased a source would clobber it in the copy+fuse lowering.
+                free = [r for r in range(7) if r not in src]
+                dst = rng.choice(free)
+                ops.append(ScheduledOp(kind, dst, src, None))
+                if dst not in live:
+                    live.append(dst)
+            ops.append(ScheduledOp('store', 0, (rng.choice(live),), None))
+            prog = Program(ops, {}, 0, max(live) + 1, {})
+            try:
+                naive = Emulator(prog).samples(3)
+                words = assemble(prog, pack=True)
+            except ValueError:
+                continue                       # RAW overflow or unencodable: skip
+            if AA_HEADER in words:
+                packed_seen += 1
+            self.assertEqual(run_words(words, {}, 0, 3), naive)
+            checked += 1
+        self.assertGreater(packed_seen, 50)    # packing was actually exercised
+
+    def test_select_matches_hw_confirmed_words(self):
+        # The lowering reproduces the exact silicon-confirmed reg-move select (fact 3967):
+        # cmp r3,r1 | latch | cond 4,1,2 | mov r0<-r5 | mov r0<-r6.
+        # select dst=r0, a=r3, b=r1, t=r6, f=r5.
+        from asm import _select_words  # noqa: E402
+        self.assertEqual(
+            _select_words(0, 3, 1, 6, 5),
+            [0x1b03, 0xbe09, 0x99b1, 0x0903, 0x7050, 0x0000, 0x2d04, 0x0045, 0x0046, 0x0812])
 
 
 if __name__ == '__main__':

@@ -14,6 +14,39 @@ from schedule import Program, ScheduledOp  # noqa: E402
 from emu import Emulator  # noqa: E402
 
 
+def _decode_a_core(core):
+    """Decode one A-class core word (header 0x0902 family) to a ScheduledOp."""
+    d = core >> 12
+    x, y = (core >> 6) & 7, core & 15
+    if d >= 8:
+        # A.sum8 (D>=8): rX + rY + rZ, Z = the op field, writes r(d-8).
+        z = (core >> 9) & 7
+        return ScheduledOp("sum3", d - 8, (x, y, z), None)
+    op = (core >> 9) & 7
+    # Fused ops read the dst as the accumulator operand (in-place form).
+    if op == 0:
+        # op 0 is X-dispatched: X=1 is A.mov.r (copy), X=2 is A.newton (reciprocal step).
+        x = (core >> 6) & 7
+        if x == 1:
+            return ScheduledOp("copy", d, (core & 15,), None)
+        if x == 2:
+            return ScheduledOp("newton", d, (d, d + 1, core & 15), None)   # src = (D, D+1, Y)
+        raise ValueError(f"unsupported op0 sub-op X={x} in A-class core 0x{core:04x}")
+    if op == 2:
+        return ScheduledOp("mul", d, (x, y), None)
+    if op == 3:
+        return ScheduledOp("macd", d, (x, y, d), None)   # rX*rY + rD
+    if op == 4:
+        return ScheduledOp("fmad", d, (x, d, y), None)   # rX*rD + rY
+    if op == 5:
+        return ScheduledOp("fmsd", d, (x, d, y), None)   # -rX*rD + rY
+    if op == 6:
+        return ScheduledOp("add", d, (x, y), None)
+    if op == 7:
+        return ScheduledOp("rsub", d, (x, y), None)
+    raise ValueError(f"unsupported ALU op {op} in A-class core 0x{core:04x}")
+
+
 def disassemble(words):
     ops = []
     i = 0
@@ -29,32 +62,35 @@ def disassemble(words):
             imm = unraw32((words[i + 2] << 16) | words[i + 3])
             ops.append(ScheduledOp("const", core >> 12, (), imm))
         elif h == 0x0902:
-            core = words[i + 1]
-            d = core >> 12
-            x, y = (core >> 6) & 7, core & 15
-            if d >= 8:
-                # A.sum8 (D>=8): rX + rY + rZ, Z = the op field, writes r(d-8).
-                z = (core >> 9) & 7
-                ops.append(ScheduledOp("sum3", d - 8, (x, y, z), None))
-            else:
-                op = (core >> 9) & 7
-                # Fused ops read the dst as the accumulator operand (in-place form).
-                if op == 0:
-                    ops.append(ScheduledOp("copy", d, (core & 15,), None))
-                elif op == 2:
-                    ops.append(ScheduledOp("mul", d, (x, y), None))
-                elif op == 3:
-                    ops.append(ScheduledOp("macd", d, (x, y, d), None))   # rX*rY + rD
-                elif op == 4:
-                    ops.append(ScheduledOp("fmad", d, (x, d, y), None))   # rX*rD + rY
-                elif op == 5:
-                    ops.append(ScheduledOp("fmsd", d, (x, d, y), None))   # -rX*rD + rY
-                elif op == 6:
-                    ops.append(ScheduledOp("add", d, (x, y), None))
-                elif op == 7:
-                    ops.append(ScheduledOp("rsub", d, (x, y), None))
-                else:
-                    raise ValueError(f"unsupported ALU op {op} in packet 0x{h:04x}")
+            ops.append(_decode_a_core(words[i + 1]))
+        elif h == 0x1503:
+            # AA packet: two independent A-class ops, position order preserved.
+            ops.append(_decode_a_core(words[i + 1]))
+            ops.append(_decode_a_core(words[i + 2]))
+        elif h == 0x1b03:
+            # Conditional select: cmp packet (3 words) + a latch packet + the cond packet
+            # (0x2d04, two copy cores, condword). Recover one 'select' op (a != b) ? t : f.
+            # Validate the shape so a malformed or foreign 0x1b03 stream is rejected, not
+            # silently turned into a bogus select.
+            cmp_core = words[i + 1]
+            ra = (cmp_core >> 12) - 8
+            rb = cmp_core & 7                     # Y nibble = 8 | rb
+            latch_len = words[i + 3] & 0x1F       # the latch packet's own length
+            j = i + 3 + latch_len                 # start of the cond packet
+            if j + 3 >= n:
+                raise ValueError("select: truncated cond packet")
+            if words[j] != 0x2d04:               # AAC packet, len 4
+                raise ValueError(f"select: expected cond header 0x2d04 at {j}, got 0x{words[j]:04x}")
+            if words[j + 3] != 0x0812:           # C.cond cc=4 (!Z), skip_true=1, skip_false=2
+                raise ValueError(f"select: expected !Z condword 0x0812, got 0x{words[j + 3]:04x}")
+            mov_f, mov_t = words[j + 1], words[j + 2]
+            dst = mov_f >> 12
+            if mov_t >> 12 != dst:               # both moves must target the same register
+                raise ValueError("select: the two conditional moves target different registers")
+            f = mov_f & 15                        # unit 1 source (dst<-f)
+            t = mov_t & 15                        # unit 2 source (dst<-t)
+            ops.append(ScheduledOp("select", dst, (ra, rb, t, f), None))
+            length = 3 + latch_len + (words[j] & 0x1F)   # span cmp + latch + cond
         elif h == 0x0A02:
             core = words[i + 1]
             op = (core >> 9) & 7
@@ -76,10 +112,19 @@ def disassemble(words):
             core = words[i + 1]
             k = words[i + 2] & 0x0FFF
             d = core >> 12
+            port = core & 0x0FF0            # 0x0fe0 = data/output, 0x0ff0 = state
             if d >= 8:
-                ops.append(ScheduledOp("store", k, (d - 8,), None))
+                prim = "store" if port == 0x0FE0 else "store_state"
+                ops.append(ScheduledOp(prim, k, (d - 8,), None))
             else:
                 ops.append(ScheduledOp("load_state", d, (), None, cell=k))
+        elif h == 0x0803:
+            # M-class coefficient MAC: x*y + c*z. w1 = D,op1,X,Y ; w2 = Z,op2,C.
+            w1, w2 = words[i + 1], words[i + 2]
+            d = w1 >> 12
+            x, y = (w1 >> 6) & 7, w1 & 15
+            z, c = w2 >> 12, (w2 >> 6) & 7
+            ops.append(ScheduledOp("cmac", d, (x, y, c, z), None))
         else:
             raise ValueError(f"unknown packet header 0x{h:04x}")
         i += length
@@ -93,7 +138,7 @@ def run_words(words, init, out_cell, ticks):
     # Seed with -1 so a program with no registers yields n_regs = 0.
     regs = [-1]
     for op in ops:
-        if op.prim != "store":
+        if op.prim not in ("store", "store_state"):
             regs.append(op.dst)
         regs.extend(op.src)
     prog = Program(ops=ops, state_cells={}, out_cell=out_cell,

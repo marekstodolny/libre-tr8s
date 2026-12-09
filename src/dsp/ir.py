@@ -58,6 +58,10 @@ class Graph:
         """x + y + z (three-input sum) -- A.sum8."""
         return self._node('sum3', (x, y, z))
 
+    def cmac(self, x: Value, y: Value, c: Value, z: Value) -> Value:
+        """x*y + c*z, fused (one truncation) -- M-class coefficient multiply-accumulate."""
+        return self._node('cmac', (x, y, c, z))
+
     def tri(self, a: Value) -> Value:
         return self._node('tri', (a,))
 
@@ -72,6 +76,11 @@ class Graph:
 
     def clamp(self, a: Value) -> Value:
         return self._node('clamp', (a,))
+
+    def select(self, a: Value, b: Value, t: Value, f: Value) -> Value:
+        """(a != b) ? t : f -- C.cond conditional select (!Z form). Lowers to a
+        compare + a predicated two-move packet on hardware."""
+        return self._node('select', (a, b, t, f))
 
     def state(self, init: float) -> Value:
         return self._node('state', (), init)

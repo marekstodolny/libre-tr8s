@@ -109,6 +109,33 @@ class IngestTest(unittest.TestCase):
             facts.ingest_reply(self.conn, self.tid, {"summary": "s"}, author_role="explorer")
         self.assertEqual(self.count("facts"), 0)
 
+    def test_string_dead_ends_are_coerced_not_rejected(self):
+        # Flaky workers emit dead_ends as bare strings. The reply must still ingest
+        # (facts included), with each string becoming its {subject, body} object.
+        r = full_reply()
+        r["dead_ends"] = ["the bank-5 view is not the operand memory", "x"]
+        out = facts.ingest_reply(self.conn, self.tid, r, author_role="explorer")
+        self.assertEqual(out["dead_ends"], 2)
+        self.assertEqual(out["facts"], 1)  # the finding survived alongside the coerced dead-ends
+        bodies = [row[0] for row in self.conn.execute(
+            "SELECT body FROM facts WHERE kind='dead-end'").fetchall()]
+        self.assertIn("the bank-5 view is not the operand memory", bodies)
+
+    def test_string_leads_are_coerced(self):
+        r = full_reply()
+        r["leads"] = ["decode the conditional packet"]
+        out = facts.ingest_reply(self.conn, self.tid, r, author_role="explorer")
+        self.assertEqual(out["leads"], 1)
+
+    def test_missing_list_section_defaults_to_empty(self):
+        # A reply that omits dead_ends entirely still ingests its facts/leads,
+        # rather than being rejected for the missing key.
+        r = full_reply()
+        del r["dead_ends"]
+        out = facts.ingest_reply(self.conn, self.tid, r, author_role="explorer")
+        self.assertEqual(out["dead_ends"], 0)
+        self.assertEqual(out["facts"], 1)
+
     def test_tool_without_usage_or_test_cmd_ingests(self):
         # reply.schema.json requires only name+path on a tool; usage/test_cmd are optional
         # (an incidental tool like rizin/objdump has no registered test). A tool that omits

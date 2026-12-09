@@ -96,6 +96,15 @@ def _macd(words):
     return _combine([_prod_term(x, y), _term(d)])
 
 
+def _cmac(words):
+    # M.coeff-MAC = x*y + c*z (a product plus a separately-scaled term). Fused on
+    # silicon (confirmed): both exact products are summed and truncated ONCE, not
+    # product-by-product. cmac(0.9,0.9,0.1,0.1) -> 0x2d1eb851, one ULP above the
+    # product-then-product model 0x2d1eb850.
+    x, y, c, z = words
+    return _combine([_prod_term(x, y), _prod_term(c, z)])
+
+
 def _fmad(words):
     # A.fmaD = rX*rD + rY. args = (x, d, y).
     x, d, y = words
@@ -112,6 +121,18 @@ def _fmsd(words):
 def _sum3(words):
     # A.sum8 = rX + rY + rZ (three-input sum, exact + single truncate).
     return _combine([_term(w) for w in words])
+
+
+def _select(words):
+    # C.cond conditional select, !Z form: (a != b) ? t : f. On silicon the compare
+    # subtracts (a - b) and the C word reads the !Z flag (result non-zero); two moves
+    # write the destination and the condition suppresses one. Here the test is value
+    # inequality (unraw32), which agrees with !Z(a - b): equal values subtract to zero.
+    # ASSUMPTION (HW-confirmed only for well-separated operands, facts 3957/3967): the
+    # compare does not flush a tiny non-zero difference to zero, so distinct RAW values
+    # read as != here. Near-LSB-equal operands are not yet pinned on silicon.
+    a, b, t, f = words
+    return t if unraw32(a) != unraw32(b) else f
 
 
 def _wrap(words):
@@ -162,10 +183,12 @@ PRIMS = {
     'fmad': Primitive('fmad', 'A', 3, _fmad),
     'fmsd': Primitive('fmsd', 'A', 3, _fmsd),
     'sum3': Primitive('sum3', 'A', 3, _sum3),
+    'cmac': Primitive('cmac', 'M', 4, _cmac),
     'wrap': Primitive('wrap', 'B', 1, _wrap),
     'tri': Primitive('tri', 'B', 1, _tri),
     'min': Primitive('min', 'B', 2, _min),
     'max': Primitive('max', 'B', 2, _max),
     'abs': Primitive('abs', 'B', 1, _abs),
     'clamp': Primitive('clamp', 'B', 1, _clamp),
+    'select': Primitive('select', 'C', 4, _select),
 }

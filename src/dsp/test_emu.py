@@ -32,6 +32,31 @@ class TestEmu(unittest.TestCase):
         prog = Program(ops, {}, 0, 2, {})
         self.assertEqual(Emulator(prog).run(1), [raw32(0.25)])
 
+    def test_newton_three_outputs(self):
+        # A.newton writes three registers from the pre-op values (HW-confirmed, fact 3969):
+        # rD := a*b, rY := b*c, r(D+1) := 2 - b*c. With r0=2, r1=3, r4=5 -> 6, -13, 15.
+        ops = [
+            ScheduledOp('const', 0, (), 2.0),
+            ScheduledOp('const', 1, (), 3.0),
+            ScheduledOp('const', 4, (), 5.0),
+            ScheduledOp('newton', 0, (0, 1, 4), None),   # D=0, D+1=1, Y=4
+        ]
+        emu = Emulator(Program(ops, {}, 0, 5, {}))
+        emu.samples(1)
+        self.assertEqual(emu.regs[0], raw32(6.0))     # a*b
+        self.assertEqual(emu.regs[1], raw32(-13.0))   # 2 - b*c
+        self.assertEqual(emu.regs[4], raw32(15.0))    # b*c
+
+    def test_newton_write_order_hazard(self):
+        # rY := b*c is written, and r(D+1) := 2 - b*c must use the CAPTURED product, not re-read
+        # the freshly-written rY. A bug computing r(D+1) from the new rY would give 2 - b*(b*c)
+        # = 2 - 3*15 = -43 here, not -13. r0=2, r1=3, r4=5, D=0.
+        ops = [ScheduledOp('const', 0, (), 2.0), ScheduledOp('const', 1, (), 3.0),
+               ScheduledOp('const', 4, (), 5.0), ScheduledOp('newton', 0, (0, 1, 4), None)]
+        emu = Emulator(Program(ops, {}, 0, 5, {}))
+        emu.samples(1)
+        self.assertEqual(emu.regs[1], raw32(-13.0))   # 2 - b*c, NOT 2 - b*(b*c)
+
     def test_zero_ticks(self):
         self.assertEqual(Emulator(schedule(build_test_phasor_graph())).samples(0), [])
 
