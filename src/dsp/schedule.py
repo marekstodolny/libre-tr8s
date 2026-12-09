@@ -68,18 +68,26 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
         # reject it. Cap here rather than fail loudly at assemble time.
         max_regs = min(max_regs, 7)
     order = _topo(graph)
-    stored = [v for _, v in graph.assignments] + [graph.out]
     assert len({id(s) for s, _ in graph.assignments}) == len(graph.assignments), \
         'state assigned more than once'
 
-    # Last-use index per value, in terms of op position. Node ops come first
-    # (position == index in order); stores come after, at len(order)+k.
+    # Tick-end side effects, in emission order: indexed stores (read-before-write for a delay),
+    # then state assignments, then the output store. Each reads one or two values that must stay
+    # live until its position.
+    side = ([('idx', idx, data) for (idx, data) in graph.idx_stores]
+            + [('assign', s, v) for (s, v) in graph.assignments]
+            + [('out', graph.out, None)])
+
+    # Last-use index per value, in terms of op position. Node ops come first (position == index in
+    # order); side effects come after, at len(order)+pos, taking the MAX over all uses.
     last_use = {}
     for i, v in enumerate(order):
         for a in v.args:
             last_use[id(a)] = i
-    for k, v in enumerate(stored):
-        last_use[id(v)] = len(order) + k
+    for pos, item in enumerate(side):
+        for val in item[1:]:
+            if isinstance(val, Value):
+                last_use[id(val)] = max(last_use.get(id(val), -1), len(order) + pos)
 
     state_cells, init, nxt = {}, {}, 0
     for v in order:
@@ -173,14 +181,27 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
             free.sort()
             live.discard(id(v))
 
-    for k, (s, v) in enumerate(graph.assignments):
-        # state feedback cell uses the 0x0ff0 port (store_state); the output below uses the
-        # 0x0fe0 data port. HW: load_state only reads back a store_state write, never a store.
-        ensure(id(v), set())
-        ops.append(ScheduledOp('store_state', state_cells[s], (reg_of[id(v)],), None))
-        release_after(len(order) + k, (v,))
-    ensure(id(graph.out), set())
-    ops.append(ScheduledOp('store', out_cell, (reg_of[id(graph.out)],), None))
+    for pos, item in enumerate(side):
+        if item[0] == 'idx':
+            # indexed write: hset h6 <- index register, then stidx bank0 <- data register. Each
+            # indexed access carries its own hset immediately before it, so sharing h6 with a
+            # wavetable/buffer read in the same tick is safe (set-use, set-use).
+            _, idx_val, data_val = item
+            ensure(id(idx_val), {id(data_val)})
+            ensure(id(data_val), {id(idx_val)})
+            ops.append(ScheduledOp('hset', 6, (reg_of[id(idx_val)],), None))
+            ops.append(ScheduledOp('stidx', 0, (reg_of[id(data_val)],), None, bank=0, y=0))
+            release_after(len(order) + pos, (idx_val, data_val))
+        elif item[0] == 'assign':
+            # state feedback cell uses the 0x0ff0 port (store_state); the output below uses the
+            # 0x0fe0 data port. HW: load_state only reads back a store_state write, never a store.
+            _, s, v = item
+            ensure(id(v), set())
+            ops.append(ScheduledOp('store_state', state_cells[s], (reg_of[id(v)],), None))
+            release_after(len(order) + pos, (v,))
+        else:   # 'out'
+            ensure(id(graph.out), set())
+            ops.append(ScheduledOp('store', out_cell, (reg_of[id(graph.out)],), None))
 
     return Program(ops, state_cells, out_cell, n_regs, init,
                    dict(graph.banks), dict(graph.bank_sizes))

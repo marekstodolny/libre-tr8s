@@ -32,6 +32,56 @@ class TestLib(unittest.TestCase):
         self.assertTrue(all(out[i] <= out[i + 1] + TOL for i in range(len(out) - 1)))
         self.assertAlmostEqual(out[-1], 0.5, delta=1e-2)
 
+    def test_ring_delay_constant(self):
+        # a 3-sample ring-buffer delay of a constant: 0 while the buffer (init 0) drains, then 0.5.
+        b = Builder()
+        b.output(lib.delay(b, b.const(0.5), 3))
+        self.assertEqual(render(b, 7), [0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 0.5])
+
+    def _ramp_delay_graph(self, D, delayed):
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.1))
+        b.assign(ph, nxt)
+        b.output(lib.delay(b, nxt, D) if delayed else nxt)
+        return b
+
+    def test_ring_delay_matches_shift(self):
+        # delay(signal, D)[t] == signal[t-D] (0 before the signal reaches the tap).
+        D = 2
+        plain = render(self._ramp_delay_graph(D, False), 12)
+        delayed = render(self._ramp_delay_graph(D, True), 12)
+        for t in range(D):
+            self.assertAlmostEqual(delayed[t], 0.0, places=4)
+        for t in range(D, 12):
+            self.assertAlmostEqual(delayed[t], plain[t - D], places=4)
+
+    def test_ring_delay_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        b.output(lib.delay(b, nxt, 5, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
+    def test_ring_delay_coexists_with_wavetable(self):
+        # a delay buffer and a wavetable share bank0 at distinct offsets.
+        b = Builder()
+        wt = b.wavetable([0.0, 0.25, 0.5, 0.75], b.const(0.5))   # -> 0.5
+        d = lib.delay(b, wt, 2)
+        b.output(d)
+        out = render(b, 5)
+        self.assertEqual(out[:2], [0.0, 0.0])
+        self.assertAlmostEqual(out[2], 0.5, places=4)
+
     def test_one_pole_lp_k1_passthrough(self):
         # k=1 passes the input straight through (y = y_prev + 1*(x - y_prev) = x).
         b = Builder()

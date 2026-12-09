@@ -122,7 +122,17 @@ def optimize(graph: Graph) -> Graph:
         new.assign(mapping[id(s)], mapping[id(val)])
     new.output(mapping[id(graph.out)])
 
-    roots = [new.out] + [s for s, _ in new.assignments] + [val for _, val in new.assignments]
+    # Carry indexed stores (side effects): remap their index and data values. They are DCE roots
+    # (not reachable from the output), and the bank0 buffer they write must survive even if no
+    # idx_read above happened to carry it.
+    for scaled, data in graph.idx_stores:
+        new.idx_stores.append((mapping[id(scaled)], mapping[id(data)]))
+    if graph.idx_stores and 0 in graph.banks:
+        new.banks.setdefault(0, dict(graph.banks[0]))
+        new.bank_sizes.setdefault(0, graph.bank_sizes[0])
+
+    roots = ([new.out] + [s for s, _ in new.assignments] + [val for _, val in new.assignments]
+             + [idx for idx, _ in new.idx_stores] + [data for _, data in new.idx_stores])
     keep = _reachable(roots)
     new.nodes = [v for v in new.nodes if id(v) in keep]
     return new

@@ -43,8 +43,10 @@ What remains:
   both transfers in a packet commit their own value to their own cell (measured for the store and
   state-store port forms) — so it is **enabled** alongside AT and immediate overlay. An earlier apparent
   "collapse" was a probe bug (writing and reading cells through mismatched data ports), not silicon
-- [ ] **Modulated delay** (`tapreq`) — needs the multi-tap delay behaviour measured on silicon
-  before it can be encoded; a ring-buffer delay on the sealed indexed-memory ops is the fallback
+- [x] **Ring-buffer delay** — `delay(x, delay_samples, max_delay=…)`, a fixed-tap delay line on the
+  sealed indexed-memory ops: signed-phasor write pointer, read tap folded by `wrap` to (write−D) mod N,
+  power-of-two buffer + half-slot bias for exact fixed-point addressing. Sealed; no new measurement.
+  Still open: the modulated (runtime-variable) tap `tapreq`, which needs silicon measurement first
 - [x] **Multiple wavetables per program** — tables now share bank0 at distinct base offsets, the base
   folded into each read's index with one fused op (exact power-of-2 scaling, so bit-exact and sealed)
 - [ ] Remaining bit/shape ops (negate, shift, exponent-extract) — low value, not blocking

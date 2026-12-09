@@ -53,10 +53,16 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    stored cells. Pairing the ports resolved it. TTRR is therefore **enabled** alongside AT and immediate
    overlay (`allow_ttrr=False` still forces two single-transfer packets), guarded by the register- and
    alias-independence checks the [seal](toolkit.md#the-seal) cannot provide.
-2. **Modulated delay (`tapreq`)** — the native fractional-delay read. Its multi-tap result behaviour
-   must be **measured on silicon** before it can be encoded; building it on a guess is refused. A ring-
-   buffer delay built on the already-sealed indexed-memory ops is the fallback once the tap semantics
-   are pinned.
+2. **Ring-buffer delay** — *shipped.* `delay(x, delay_samples, max_delay=…)` is a fixed-tap delay line
+   built entirely on already-sealed, hardware-confirmed ops: a bank0 ring buffer, a signed-phasor write
+   pointer stepping one slot per tick (the DSP's native `wrap` folds to [-1, 1), so the pointer is a
+   signed phasor remapped exactly as the wavetable voice remaps its phase), and a read tap at a constant
+   phase offset that `wrap` folds to (write − D) mod N. The buffer is a power of two so the step and the
+   tap offset are exact in the fixed-point grid, and a half-slot bias keeps the on-a-boundary pointer off
+   the floor edge. Sealed bit-exact; no new silicon measurement needed. The still-open piece is a
+   **modulated (runtime-variable) tap** — the native fractional-delay read `tapreq`, whose multi-tap
+   result behaviour must be **measured on silicon** before it can be encoded; building it on a guess is
+   refused. (`max_delay` already sizes the buffer for a later variable tap.)
 3. **Multiple wavetables in one program** — *done.* The indexed transfer addresses a single bank
    (bank0, no bank field), so tables now **share bank0 at distinct base offsets**: each `wavetable()`
    appends its samples and folds its base into the read's index with one fused op (exact power-of-two

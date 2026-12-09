@@ -28,6 +28,7 @@ class Graph:
         self.banks: dict = {}        # bank id -> {index: raw word} (preloaded table data)
         self.bank_sizes: dict = {}   # bank id -> slot count (clamps the runtime index)
         self.bank_of: dict = {}      # id(idx_read node) -> bank id it reads
+        self.idx_stores: list = []   # (scaled_index Value, data Value): runtime indexed writes to bank0
 
     def _node(self, op: str, args: tuple = (), const: float | None = None) -> Value:
         v = Value(op, args, const)
@@ -106,18 +107,54 @@ class Graph:
         """
         table = tuple(table)
         assert table, 'wavetable needs at least one sample'
+        base = self._alloc_bank0(len(table), [raw32(v) for v in table])
+        return self._idx_read(base, len(table), phase)
+
+    def _alloc_bank0(self, size: int, words=None) -> int:
+        """Reserve `size` slots in the shared bank0 (the only indexed bank), preloaded from `words`
+        (zero-filled if omitted). Returns the base offset. Used by wavetable() and delay buffers."""
         bank0 = self.banks.setdefault(0, {})
-        base = self.bank_sizes.get(0, 0)          # next free slot in the shared bank0
-        for i, v in enumerate(table):
-            bank0[base + i] = raw32(v)
-        self.bank_sizes[0] = base + len(table)
-        scale = self.const(len(table) / 16384.0)
+        base = self.bank_sizes.get(0, 0)
+        for i in range(size):
+            bank0[base + i] = words[i] if words is not None else raw32(0.0)
+        self.bank_sizes[0] = base + size
+        return base
+
+    def _scaled_index(self, base: int, size: int, phase: Value) -> Value:
+        """Phase in [0,1) -> h6 value whose floor(h6*16384) is base + floor(phase*size). The base
+        fold is exact (base,size <= 16384 = 2^14, so base/16384 and size/16384 are exact in f32)."""
+        scale = self.const(size / 16384.0)
         if base:
-            # index = base + floor(phase*len): fold base/16384 into the scale with one fused op.
-            scaled = self.fmad(phase, scale, self.const(base / 16384.0))
-        else:
-            scaled = self.mul(phase, scale)
-        v = self._node('idx_read', (scaled,))
+            return self.fmad(phase, scale, self.const(base / 16384.0))   # phase*size/16384 + base/16384
+        return self.mul(phase, scale)
+
+    def _idx_read(self, base: int, size: int, phase: Value) -> Value:
+        v = self._node('idx_read', (self._scaled_index(base, size, phase),))
+        self.bank_of[id(v)] = 0
+        return v
+
+    def alloc_buffer(self, size: int, init: float = 0.0) -> int:
+        """Reserve a writable `size`-slot region in bank0 (init-filled); written via idx_store,
+        read via idx_load. Returns the base offset."""
+        return self._alloc_bank0(size, [raw32(init)] * size)
+
+    def _buf_h6(self, base: int, size: int, p_signed: Value) -> Value:
+        """Signed ring pointer `p` in [-1,1) -> an h6 value whose floor(h6*16384) is
+        base + floor((p*0.5+0.5)*size), with a +0.5 slot-centre bias. The bias matters because a
+        ring pointer sits exactly on a slot boundary every tick, where a bare floor is one LSB from
+        dropping to the slot below; +0.5 keeps the fixed-point index mid-slot. One fused op."""
+        coef = 0.5 * size / 16384.0                          # p contributes p*0.5*size slots
+        off = (0.5 * size + base + 0.5) / 16384.0            # +0.5*size (unipolar), +base, +0.5 centre
+        return self.fmad(p_signed, self.const(coef), self.const(off))
+
+    def idx_store(self, base: int, size: int, p_signed: Value, data: Value) -> None:
+        """Store `data` into the bank0 ring [base, base+size) at the slot named by signed pointer
+        `p_signed`. A side effect, applied once per tick (after reads), like a state assignment."""
+        self.idx_stores.append((self._buf_h6(base, size, p_signed), data))
+
+    def idx_load(self, base: int, size: int, p_signed: Value) -> Value:
+        """Read the bank0 ring [base, base+size) at the slot named by signed pointer `p_signed`."""
+        v = self._node('idx_read', (self._buf_h6(base, size, p_signed),))
         self.bank_of[id(v)] = 0
         return v
 

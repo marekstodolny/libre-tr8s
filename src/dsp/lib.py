@@ -23,6 +23,45 @@ def delay1(b: Builder, x: Node, init: float = 0.0) -> Node:
     return s
 
 
+def delay(b: Builder, x: Node, delay_samples: int, max_delay: int | None = None) -> Node:
+    """Ring-buffer delay: returns `x` delayed by `delay_samples` (>= 1) samples, in O(1) state.
+
+    A single bank0 buffer, sized to the next power of two >= (max_delay or delay_samples) + 1, holds
+    the history; a normalized write phase advances one slot per tick. The power-of-two size makes the
+    phase step 1/N and the tap offset (N-D)/N exact in float32, so the pointer never drifts. The read
+    happens before the write each tick, so the tap reads the sample stored D ticks ago (D >= 1 keeps
+    the read and write slots distinct). Max buffer is 16384 slots (one bank0). `max_delay` sizes the
+    buffer when you intend to modulate the tap later; today the tap is the fixed `delay_samples`.
+    """
+    D = int(delay_samples)
+    if D < 1:
+        raise ValueError("delay_samples must be >= 1")
+    need = int(max_delay if max_delay is not None else D) + 1
+    if need <= D:
+        raise ValueError("max_delay must be >= delay_samples")
+    n = 1
+    while n < need:
+        n <<= 1
+    if n > 16384:
+        raise ValueError(f"delay buffer of {n} slots exceeds bank0 (16384)")
+    g = b.graph
+    base = g.alloc_buffer(n, 0.0)
+    # The pointer is a signed phasor in [-1, 1) (the DSP's native wrap folds to [-1, 1), not [0, 1)),
+    # stepping 2/n per tick so one sweep of the range visits all n slots exactly once. The read tap
+    # is a constant phase offset c = -D*(2/n) reduced into [-1, 1); wrap(p + c) lands D slots behind
+    # (wrap folds the full [-2, 2) of p+c), i.e. the sample written D ticks ago. n a power of two keeps
+    # the step and offset exact in f32. Read happens before the write each tick, and D >= 1 keeps the
+    # read and write slots distinct.
+    step = 2.0 / n
+    p = b.state(0.0)
+    g.idx_store(base, n, p._v, b._lift(x))             # write x at the pointer's slot (tick-end)
+    c = ((-step * D) + 1.0) % 2.0 - 1.0                # read-tap offset, D slots back, folded to [-1,1)
+    rp = b.wrap(p + b.const(c))
+    y = b._wrap(g.idx_load(base, n, rp._v))            # read slot (write_ptr - D) mod n
+    b.assign(p, b.wrap(p + b.const(step)))             # advance one slot
+    return y
+
+
 def one_pole_lp(b: Builder, x: Node, k: float, init: float = 0.0) -> Node:
     """One-pole low-pass: y[n] = y[n-1] + k*(x[n] - y[n-1]), 0 < k <= 1.
 
