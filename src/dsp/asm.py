@@ -318,6 +318,17 @@ LATCH_SCRATCH_REG = 7
 def assemble(program, pack=False) -> list:
     if program.n_regs > MAX_REGS:
         raise ValueError(f'program needs {program.n_regs} registers; max {MAX_REGS}')
+    # The indexed transfer (stidx/ldidx) encodes no bank field: on silicon there is a single
+    # indexed bank (bank0). The IR assigns one bank id per wavetable(), so a program with two or
+    # more indexed banks cannot be encoded and would otherwise all read bank0 -- refuse it loudly
+    # rather than miscompile. Packing several tables into bank0 at distinct offsets is a follow-up.
+    idx_banks = {op.bank for op in program.ops if op.prim in ('stidx', 'ldidx')}
+    idx_banks.discard(0)
+    idx_banks.discard(None)
+    if idx_banks:
+        raise ValueError(
+            'indexed memory currently supports a single bank (bank0); this program uses banks '
+            f'{sorted(idx_banks)} -- pack tables into bank0 at distinct offsets, or use one wavetable')
     if any(op.prim == 'select' for op in program.ops):
         # r7 is the select latch scratch (`mov r7, #0`): no op may read or write it. Scan the
         # actual register operands, not just n_regs, so a hand-built Program cannot slip r7 in.

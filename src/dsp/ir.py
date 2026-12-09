@@ -96,6 +96,10 @@ class Graph:
         The silicon indexes bank0 as floor(h6*16384)+Y, so the phase is pre-scaled by
         len/16384 (one A.mul) and the table is preloaded into its own bank of `len` slots;
         the scheduler lowers this to `hset h6 <- scaled` + `ldidx`. Clamped at the table end.
+
+        NOTE: the indexed transfer encodes no bank field, so only ONE wavetable bank is
+        encodable per program today (assemble() rejects a second). Packing several tables into
+        bank0 at distinct offsets is a follow-up; for now a program uses a single wavetable.
         """
         table = tuple(table)
         assert table, 'wavetable needs at least one sample'

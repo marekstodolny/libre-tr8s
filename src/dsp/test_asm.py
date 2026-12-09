@@ -398,6 +398,23 @@ class TestIndexedMemory(unittest.TestCase):
         self.assertIn(AA_HEADER, w)       # the two adds packed
         self.assertIn(0x0c02, w)          # stidx emitted as its own T-class packet
 
+    def test_multibank_indexed_rejected(self):
+        # The 0x0c02 transfer encodes no bank field (silicon has one indexed bank, bank0); a
+        # program with a non-zero indexed bank must be refused, not silently read bank0.
+        ops = [ScheduledOp('ldidx', 0, (), None, bank=1, y=0), ScheduledOp('store', 0, (0,), None)]
+        with self.assertRaises(ValueError):
+            assemble(Program(ops, {}, 0, 1, {}))
+
+    def test_two_wavetables_rejected(self):
+        # the DSL assigns a fresh bank per wavetable(); two of them cannot be encoded yet.
+        from dsl import Builder                 # noqa: E402
+        from compiler import compile_graph      # noqa: E402
+        b = Builder()
+        ph = b.const(0.5)
+        b.output(b.wavetable([0.0, 0.25, 0.5, 0.75], ph) + b.wavetable([-1.0, -0.5, 0.0, 0.5], ph))
+        with self.assertRaises(ValueError):
+            assemble(compile_graph(b))
+
     def test_memory_seal_roundtrip(self):
         # register-form hset + stidx/ldidx round-trip: run_words(assemble) == Emulator, bit-exact.
         ops = [ScheduledOp('const', 0, (), 0.25), ScheduledOp('const', 1, (), 0.5),
