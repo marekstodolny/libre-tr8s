@@ -255,26 +255,24 @@ _MEM_PRIMS = frozenset({'store', 'store_state', 'load_state', 'stidx', 'ldidx'})
 # operands). So an independent A-op fused with a slot-reference transfer is sound on silicon, under
 # the same register-independence guard as AA/AB. AT packing is therefore enabled.
 #
-# NOT hardware-confirmed: the TWO-transfer form (TTRR). A controller measurement campaign (v3.00,
-# measure_slotpack, Dec 2026) left this UNRESOLVED, with conflicting evidence -- so it stays gated off,
-# but is NOT claimed refuted:
-#   - Our TR-8S probe repeatedly showed a two-transfer packet "collapse" (both transfers appear to take
-#     the second transfer's operand). BUT a late control (rb_validate: two plain single stores + our
-#     readback, NO TTRR at all) reproduced the same wrong reading -- so our dual-cell readback method is
-#     itself unreliable (reading two result cells 0x100/0x102 in one run corrupts the first; the rig was
-#     only ever validated for ONE result cell). That taints most of the campaign's "collapse" readings.
-#   - Independently, the reference word's top nibble is a memory-region tag (0x0=data, 0x2=I/O,
-#     0xc=coeff); our 0xa000|cell is undefined. A lone transfer / AT tolerates it, but the slot-array
-#     path likely honours it -- so TTRR refs probably need 0x0/0x2, not 0xa. (This does NOT affect AT or
-#     single stores, which are hardware-confirmed working as-is.)
-#   - Against our probe: the sister SYSTEM-8 firmware (same BMC DSP family) uses distinct-register
-#     store+store TTRR pervasively (201 instances; st r0+st r1 stereo-output writes). If two distinct
-#     stores truly collapsed, every stereo output would be mono -- so on that silicon they must work.
-# Net: either the TR-8S DSP variant genuinely differs, or (more likely) our minimal-window probe / rig
-# does not reproduce the firmware's working context. Until a cleaner single-result-cell rig settles it,
-# TTRR is OFF by default; independent stores are emitted as two single 0x0c03 packets regardless. The
-# encoder/decoder/seal for TTRR stay behind this gate, offline-verified.
-_TTRR_HW_CONFIRMED = False
+# HARDWARE-CONFIRMED: the TWO-transfer form (TTRR). Two register- and alias-independent slot-reference
+# transfers in one packet [TTRR_HEADER, 2x transfer, 2x ref] each commit to their own cell, measured on
+# the unit (v3.00, measure_slotpack phases E+F, Dec 2026):
+#   - Phase F (store form, port 0x0fe0 -- the exact words the packer emits, 0x8fe0/0x9fe2, the corpus
+#     stereo-output form): a TTRR store r0->cellA, r1->cellB, read back through a 0x0fe0 memory load,
+#     returned cellA=0.25 AND cellB=0.8 -- both transfers committed their own distinct value.
+#   - Phase E (store_state form, port 0x0ff0) independently confirmed the same, read via load_state.
+#   - Corpus corroboration: the sister SYSTEM-8 firmware (same BMC DSP family) uses distinct-register
+#     store+store TTRR pervasively (201 instances; st r0+st r1 stereo output) -- which requires it to work.
+# An earlier campaign appeared to show a "collapse" (both cells reading the second value); that was a
+# PROBE BUG, not silicon: it wrote cells with `store` (port 0x0fe0) but read them with `load_state`
+# (port 0x0ff0), and per schedule.py load_state only reads back a store_state (0x0ff0) write -- so the
+# readback never observed the stored cells. Pairing the ports (write/read same port) resolved it.
+# TTRR is therefore ENABLED by default, under the same _regs_independent + _mem_independent (distinct
+# address, or two loads) guards as the other packed forms -- the SOLE guard the assemble<->emulate seal
+# cannot provide (both sides run sequentially). The emulator models distinct per-transfer commit, which
+# now matches hardware, so the seal is valid for TTRR too.
+_TTRR_HW_CONFIRMED = True
 
 
 def _transfer_core(op):

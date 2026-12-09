@@ -433,29 +433,29 @@ class TestTransferPacking(unittest.TestCase):
         return [ScheduledOp('const', 0, (), 0.1), ScheduledOp('const', 1, (), 0.4)]
 
     def test_pack_two_independent_stores_shrinks(self):
-        # TTRR (two-transfer) packing is HW-unconfirmed and off by default; opt in to exercise it.
+        # TTRR (two-transfer) packing is HW-confirmed (measure_slotpack phases E+F) and on by default.
         prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
                                          ScheduledOp('store', 1, (1,), None)], {}, 0, 2, {})
-        self.assertLess(self._nn(assemble(prog, pack=True, allow_ttrr=True)),
+        self.assertLess(self._nn(assemble(prog, pack=True)),
                         self._nn(assemble(prog, pack=False)))
-        self.assertIn(0x1e05, assemble(prog, pack=True, allow_ttrr=True))
+        self.assertIn(0x1e05, assemble(prog, pack=True))
 
-    def test_ttrr_off_by_default(self):
-        # The default packing policy excludes the unconfirmed TTRR form: two independent stores do
-        # NOT fuse unless allow_ttrr=True. (AT and immediate packing stay on -- they are confirmed.)
+    def test_ttrr_on_by_default(self):
+        # TTRR is hardware-confirmed (measure_slotpack phases E+F: both transfers commit to distinct
+        # cells, store 0x0fe0 and store_state 0x0ff0 forms) and ON by default: two independent stores
+        # fuse into one TTRR packet under pack=True. allow_ttrr=False opts out (two single 0x0c03 packets).
         prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
                                          ScheduledOp('store', 1, (1,), None)], {}, 0, 2, {})
-        self.assertNotIn(0x1e05, assemble(prog, pack=True))
-        self.assertIn(0x1e05, assemble(prog, pack=True, allow_ttrr=True))
+        self.assertIn(0x1e05, assemble(prog, pack=True))
+        self.assertNotIn(0x1e05, assemble(prog, pack=True, allow_ttrr=False))
 
     def test_two_stores_to_same_cell_not_ttrr_packed(self):
         # Intra-packet alias guard: two register-independent stores to the SAME cell must NOT co-pack
         # as TTRR -- on silicon two stores to one cell commit in undefined order. The seal cannot catch
-        # this (both sides emulate sequentially and match), so only this test guards it. Exercised with
-        # allow_ttrr=True because the default gate would hide the alias guard behind the gate.
+        # this (both sides emulate sequentially and match), so only this test guards it.
         prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
                                          ScheduledOp('store', 0, (1,), None)], {}, 0, 2, {})
-        self.assertNotIn(0x1e05, assemble(prog, pack=True, allow_ttrr=True))
+        self.assertNotIn(0x1e05, assemble(prog, pack=True))
 
     def test_pack_seal_transfers(self):
         ops = self._consts() + [

@@ -23,8 +23,8 @@ stage description of what is built, see [the toolkit](toolkit.md).
 - **Packet packing**: two independent arithmetic ops ("AA"), an arithmetic op with a min/max op ("AB"),
   an arithmetic op beside a slot-reference transfer ("AT"), and a constant folded into a co-packed op's
   immediate ("immediate overlay") — all parallel-commit-confirmed on hardware. The two-transfer slot-
-  array shape (TTRR) is encoded and sealed but not yet hardware-confirmed (a device campaign was
-  inconclusive — the probe's read-back method proved unreliable), so it is gated off.
+  array shape (TTRR) is encoded, sealed and hardware-confirmed on the unit (both transfers commit to
+  their own cell), so it is enabled.
 - **Register spilling** to state-cell scratch, lifting the register-count ceiling on a voice.
 - **Filter blocks and design**: one-pole low/high-pass, DC blocker, FIR, biquad, one-sample delay, with
   a bilinear-transform coefficient designer.
@@ -46,13 +46,13 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    **immediate-overlay** shapes are **hardware-confirmed** to commit in parallel and are enabled; the
    payoff is **density → headroom** (fewer packets per sample → more voices, higher rates, or more
    processing per voice). The **two-transfer TTRR** shape (two slot-reference transfers in one packet)
-   is fully encoded and sealed offline but is **not yet hardware-confirmed** and stays gated off. A device
-   campaign was **inconclusive**: our probe appeared to show two transfers in a packet collapsing onto the
-   second, but a control reproduced the same wrong reading with no packing at all — exposing a flaw in the
-   probe's multi-cell read-back, so that result is untrustworthy. And the prior-art firmware for this DSP
-   family uses two-register stores in one packet pervasively (stereo output), which rules out a simple
-   collapse. So TTRR is parked pending a cleaner single-result-cell rig; independent stores are emitted as
-   two single-transfer packets meanwhile.
+   is encoded, sealed and now **hardware-confirmed** on the unit: both transfers in a packet commit their
+   own value to their own cell (measured for both the store and the state-store port forms). An earlier
+   campaign appeared to show a collapse onto one value — a **probe bug**, not silicon: it wrote cells
+   through one data port but read them back through a different one, so the readback never observed the
+   stored cells. Pairing the ports resolved it. TTRR is therefore **enabled** alongside AT and immediate
+   overlay (`allow_ttrr=False` still forces two single-transfer packets), guarded by the register- and
+   alias-independence checks the [seal](toolkit.md#the-seal) cannot provide.
 2. **Modulated delay (`tapreq`)** — the native fractional-delay read. Its multi-tap result behaviour
    must be **measured on silicon** before it can be encoded; building it on a guess is refused. A ring-
    buffer delay built on the already-sealed indexed-memory ops is the fallback once the tap semantics

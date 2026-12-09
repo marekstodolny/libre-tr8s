@@ -39,11 +39,10 @@ What remains:
 - [x] **General multi-unit packing** — a slot-array encoder for packets whose transfer names its data
   through a slot reference, or whose op folds in an immediate. Built, sealed, and (for the AT and
   immediate-overlay shapes) hardware-confirmed to commit in parallel; enabled. Payoff is density →
-  headroom. The two-transfer **TTRR** shape is encoded and sealed but **not yet hardware-confirmed** and
-  gated off: a device campaign was inconclusive after the probe's multi-cell read-back proved unreliable,
-  and the prior-art firmware for this DSP family uses two-register stores in one packet pervasively
-  (stereo output) — so TTRR is parked pending a cleaner rig, not known broken (independent stores are
-  emitted as two single-transfer packets meanwhile)
+  headroom. The two-transfer **TTRR** shape is encoded, sealed and **hardware-confirmed** on the unit —
+  both transfers in a packet commit their own value to their own cell (measured for the store and
+  state-store port forms) — so it is **enabled** alongside AT and immediate overlay. An earlier apparent
+  "collapse" was a probe bug (writing and reading cells through mismatched data ports), not silicon
 - [ ] **Modulated delay** (`tapreq`) — needs the multi-tap delay behaviour measured on silicon
   before it can be encoded; a ring-buffer delay on the sealed indexed-memory ops is the fallback
 - [ ] **Multiple wavetables per program** — the indexed transfer addresses one bank today (a second

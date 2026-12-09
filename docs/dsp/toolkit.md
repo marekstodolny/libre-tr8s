@@ -70,18 +70,17 @@ changing results. Several packet shapes are supported:
 - **Immediate overlay** — a constant folded into a co-packed arithmetic op's immediate field, read
   from a bitstream laid over the slot array.
 
-AA, AB, AT and immediate packing are all **hardware-confirmed** to commit in parallel on the unit, and
-are on when packing is requested. The two-transfer shape (**TTRR**, two slot-reference transfers in one
-packet) is fully encoded, decoded and sealed offline but is **not yet hardware-confirmed** and is **gated
-off** (an `allow_ttrr` opt-in, off by default). A measurement campaign on the unit left it **unresolved**:
-our probe repeatedly showed two transfers in one packet appearing to collapse onto the second, but a
-control run reproduced the same wrong reading *without any packing at all*, exposing a flaw in the probe's
-multi-cell read-back method — so the "collapse" is not trustworthy. Against the probe, the prior-art
-firmware for the same DSP family uses two-register stores in one packet pervasively (it is how stereo
-output is written), which could not work if they truly collapsed. So the shape is left off pending a
-cleaner measurement, not because it is known broken. Packing is opt-in overall and changes **density
-only, never results** — guarded by the register-independence and alias-safety tests that the seal cannot
-check for it.
+AA, AB, AT, immediate packing **and the two-transfer TTRR shape** are all **hardware-confirmed** to
+commit in parallel on the unit, and are on when packing is requested. TTRR packs two slot-reference
+transfers (two independent stores, two loads, or a store beside a load) into one packet; measured on the
+unit, both transfers commit their own value to their own cell. An earlier campaign *appeared* to show the
+two transfers collapsing onto one value — that was a **probe bug**, not silicon: the probe wrote cells
+through one data port but read them back through a different one (the readback could only observe writes
+on its own port), so it never saw the stored cells. Pairing the ports resolved it, and reading the exact
+store form the packer emits (the same form the prior-art firmware uses for stereo output) returned both
+distinct values. Packing is opt-in overall and changes **density only, never results** — guarded by the
+register-independence and alias-safety tests that the seal cannot check for it. (`allow_ttrr=False` can
+still force two single packets.)
 
 **Emulator** (`emu.py`) — runs a scheduled program offline, tick by tick, over raw words. It is the
 behavioural ground truth: a voice can be heard and checked with no hardware. Registers, feedback
@@ -113,8 +112,8 @@ the indexed-memory path. The one thing the seal **cannot** catch is a wrongly-pa
 - The **multi-operation operations** the chip delivers only inside packets — conditional select, the
   coefficient multiply-accumulate, the Newton reciprocal step — plus **AA / AB / AT / immediate**
   packing (hardware-confirmed) and the **slot-array encoder** that packs transfers and immediates into
-  one multi-unit packet (two-transfer TTRR encoded + sealed offline, but not yet hardware-confirmed —
-  a device campaign was inconclusive after the probe's read-back method proved unreliable — so gated off).
+  one multi-unit packet (two-transfer TTRR hardware-confirmed on the unit and enabled, alongside AT and
+  immediate overlay).
 - **Register spilling** to state-cell scratch slots.
 - A **block library** (`lib.py`): one-pole low/high-pass, DC blocker, FIR, biquad, one-sample delay —
   built only from confirmed ops, so they emulate exactly — with **biquad coefficient design**
