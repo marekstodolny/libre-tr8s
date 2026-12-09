@@ -1,0 +1,82 @@
+---
+title: Instruction set
+summary: The DSP's operation classes and what each computes, as the toolkit models them bit-for-bit, and how each was pinned to silicon. The exact per-opcode encodings live in the toolkit source; the measured-behaviour evidence note carries the hardware record.
+status: draft
+parent: DSP
+nav_order: 2
+---
+
+# Instruction set
+
+This page is the toolkit's view of what the DSP's instructions **compute**. It mirrors the
+hardware-measured [DSP instruction set — measured behaviour](../analysis/internals/dsp-instruction-set.md)
+evidence note; read that for the measurement method and the precise findings. The exact word encodings
+are in the toolkit's assembler and disassembler ([`src/dsp/asm.py`, `src/dsp/disasm.py`](toolkit.md)) —
+they are public in the code, and deliberately not re-tabulated as prose here.
+
+Every operation below is modelled in the toolkit as a **primitive** over the raw 32-bit word
+representation, and every primitive's result is checked against the hardware or against the independent
+open model of the silicon. The correctness contract is the [**seal**](toolkit.md#the-seal): the
+assembler's own output, read back by an independent decoder and emulated, matches the emulator run
+directly — so the encoding has behavioural ground truth.
+
+## Arithmetic (A class)
+
+Single-word operations on register operands:
+
+- **add**, **reverse-subtract** (`rY − rX`), **multiply** — the multiply is the exact integer product
+  of the two raw operands, truncated once (confirmed bit-for-bit on hardware; a round of hardware
+  re-checking corrected an earlier rounding assumption here).
+- **Fused multiply-add family** — `x·y + d` (`macd`), `x·d + y` (`fmad`), `−x·d + y` (`fmsd`): one
+  multiply plus an accumulator, truncated **once**. This differs from a multiply op followed by an add
+  op, which truncates twice — so the toolkit keeps the fused forms as distinct primitives.
+- **Three-input sum** (`sum3`) — `x + y + z`, exact then truncated once.
+- **Newton-Raphson reciprocal step** — the `x·(2 − x·y)` refinement for `1/y`, as three coupled writes
+  in one instruction. This is how the engine divides without a divide unit.
+
+## Compare and shape (B class)
+
+- **minimum / maximum** — single-word, register operands; these pack alongside an arithmetic op.
+- **absolute value**, and the **range-shaping** operations: **saturate** (hard clamp to ±1), **wrap**
+  (modulo fold into [−1, 1)), **triangle fold**. These are the oscillator- and envelope-shaping
+  building blocks; `wrap` is the phasor's heart.
+
+## Multiply-accumulate (M class)
+
+The core synthesis operation, `cmac` in the toolkit: `x·y + c·z`, a product plus a separately-scaled
+coefficient term, summed and truncated once. Hardware measurement resolved a point the open model left
+open — the **product term is gated** (it can be excluded, leaving a plain sum) and an optional
+coefficient path adds the scaled third term. This is the signed multiply-accumulate-with-coefficient a
+subtractive or FM voice needs.
+
+## Conditional execution (C class)
+
+A **compare** latches condition flags (zero, sign, overflow); a later **conditional** packet names a
+flag test and two unit slots and runs one or suppresses the other — a branch with no program counter.
+There is a fixed **latch delay** (the flags settle a couple of packets after the compare), which the
+toolkit honours when it lowers a select. Modelled as a `select(a, b, t, f)` primitive: `(a ≠ b) ? t :
+f`, lowered to the measured compare + latch + predicated-move sequence.
+
+## Transfer and indexed memory (T class)
+
+- **Load / store** — plain register ↔ memory moves on the output and state ports.
+- **Set index register** (`hset`) — load a hidden index register h4–h7 from a data register (a runtime
+  phase) or an immediate.
+- **Indexed store / load** (`stidx` / `ldidx`) — `bank[floor(h6·16384) + Y] ↔ register`, the
+  runtime-addressed access behind **wavetable lookup**. Sealed on a real unit (see
+  [architecture](architecture.md#memory-feedback-state-output-and-indexed-banks)).
+
+## The open frontier
+
+Two transfer-class capabilities are measured but **not yet modelled**, and are deferred rather than
+guessed (see [roadmap](roadmap.md)):
+
+- **Delay-tap (`tapreq`)** — a fractional-delay read whose multi-tap result lands in a separate bank;
+  its exact tap behaviour needs pinning on silicon before it can be encoded. This is the missing piece
+  for a native **modulated delay**.
+- **Broadcast / paged loads** and a couple of **bit/shape operations** (negate, shift,
+  exponent-extract) — low value and, for the shaping encodings, in need of re-measurement before they
+  are trustworthy.
+
+None of these gaps touch the arithmetic, compare, multiply-accumulate, conditional or indexed-memory
+behaviour the toolkit already builds on.

@@ -26,6 +26,14 @@ Roland's chip family that we corroborate from and rank.
 - [Version history](concepts/version-history.md)
 - [Firmware image &amp; encryption](concepts/firmware-image-and-encryption.md)
 
+## DSP — the voice engine &amp; toolkit
+- [Overview](dsp/index.md) — the voice DSP and the public toolkit, start here
+- [Architecture](dsp/architecture.md) — a free-running, statically-scheduled processor
+- [Instruction set](dsp/instruction-set.md) — what the operation classes compute
+- [The toolkit](dsp/toolkit.md) — the `src/dsp` toolchain, stage by stage, and the seal
+- [Writing a voice](dsp/writing-a-voice.md) — a signal to microcode, offline
+- [Roadmap &amp; status](dsp/roadmap.md) — done, deferred, and the ceiling
+
 ## Guides
 - [Safety and recovery](guides/safety-and-recovery.md)
 - [Bring your own files](guides/bring-your-own-files.md)

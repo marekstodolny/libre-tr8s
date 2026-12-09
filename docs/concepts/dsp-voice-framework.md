@@ -8,6 +8,10 @@ status: draft
 
 # DSP voice framework — direction
 
+> Part of the **[DSP section](../dsp/index.md)** — this page is the "why it is shaped this way" essay;
+> see [the toolkit](../dsp/toolkit.md) for the stage-by-stage reference and [roadmap](../dsp/roadmap.md)
+> for current status.
+
 This is the plan for a **reusable, public toolchain for writing voices for the TR-8S's BMC DSP** —
 for the community and for this project to develop in. It stands on the measured instruction behaviour
 in [DSP instruction set](../analysis/internals/dsp-instruction-set.md). For the hands-on path — writing

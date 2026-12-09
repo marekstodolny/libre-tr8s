@@ -14,6 +14,9 @@ nav_order: 8
 
 # Authoring a voice
 
+> The full reference for the **[DSP section](../dsp/index.md)**'s [writing a
+> voice](../dsp/writing-a-voice.md) walkthrough.
+
 This guide shows the public `src/dsp` toolchain end to end. For what each layer *is* and why it is
 shaped this way, read [DSP voice framework](../concepts/dsp-voice-framework.md) first; this page is
 the hands-on path. Everything runs offline on the host — it produces and simulates microcode and does

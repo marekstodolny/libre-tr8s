@@ -12,6 +12,9 @@ nav_order: 21
 
 # DSP instruction set — measured behaviour
 
+> The evidence note for the **[DSP section](../../dsp/index.md)**. For the toolkit's view of these
+> operations and how they are modelled, see [Instruction set](../../dsp/instruction-set.md).
+
 This page records **what the voice DSP's instructions do**, not how they are encoded. The encodings,
 the program-window addresses, the exact probe words and the measurement tooling are machine-local and
 are deliberately kept out of this repository (see
