@@ -424,5 +424,73 @@ class TestIndexedMemory(unittest.TestCase):
         self.assertEqual(run_words(assemble(prog), {}, 0, 4), Emulator(prog).samples(4))
 
 
+class TestTransferPacking(unittest.TestCase):
+    @staticmethod
+    def _nn(w):
+        return len([x for x in w if x != 0x0001])
+
+    def _consts(self):
+        return [ScheduledOp('const', 0, (), 0.1), ScheduledOp('const', 1, (), 0.4)]
+
+    def test_pack_two_independent_stores_shrinks(self):
+        prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
+                                         ScheduledOp('store', 1, (1,), None)], {}, 0, 2, {})
+        self.assertLess(self._nn(assemble(prog, pack=True)), self._nn(assemble(prog, pack=False)))
+        self.assertIn(0x1e05, assemble(prog, pack=True))
+
+    def test_pack_seal_transfers(self):
+        ops = self._consts() + [
+            ScheduledOp('store_state', 5, (0,), None), ScheduledOp('store', 6, (1,), None),
+            ScheduledOp('load_state', 2, (), None, cell=5),
+            ScheduledOp('load_state', 3, (), None, cell=7),
+            ScheduledOp('add', 4, (0, 1), None),
+            ScheduledOp('store', 0, (4,), None), ScheduledOp('store', 1, (3,), None)]
+        prog = Program(ops, {}, 0, 5, {7: 0.25})
+        packed = assemble(prog, pack=True)
+        self.assertLess(self._nn(packed), self._nn(assemble(prog)))
+        self.assertEqual(run_words(packed, {7: 0.25}, 0, 3), Emulator(prog).samples(3))
+
+    def test_dependent_store_load_not_packed(self):
+        ops = self._consts() + [ScheduledOp('store_state', 9, (0,), None),
+                                ScheduledOp('load_state', 2, (), None, cell=9),
+                                ScheduledOp('store', 0, (2,), None)]
+        w = assemble(Program(ops, {}, 0, 3, {}), pack=True)
+        self.assertNotIn(0x1e05, w)
+        self.assertNotIn(0x1804, w)
+
+    def test_indexed_op_never_slot_packed(self):
+        ops = [ScheduledOp('const', 0, (), 0.25), ScheduledOp('hset', 6, (0,), None),
+               ScheduledOp('ldidx', 1, (), None, bank=0, y=0),
+               ScheduledOp('const', 2, (), 0.5),
+               ScheduledOp('store', 3, (2,), None), ScheduledOp('store', 0, (2,), None)]
+        w = assemble(Program(ops, {}, 0, 3, {}), pack=True)
+        self.assertIn(0x0c02, w)          # ldidx kept as indexed mode packet
+        self.assertIn(0x1e05, w)          # the two stores pack
+        self.assertEqual(w.count(0x0c02), 1)
+
+    def test_pack_off_is_byte_identical(self):
+        ops = self._consts() + [ScheduledOp('add', 2, (0, 1), None),
+                                ScheduledOp('store', 0, (2,), None), ScheduledOp('store', 1, (0,), None)]
+        prog = Program(ops, {}, 0, 3, {})
+        self.assertEqual(assemble(prog, pack=False), assemble(prog))
+        self.assertNotIn(0x1e05, assemble(prog))
+
+    def test_at_fuses_a_op_and_store_and_seals(self):
+        ops = self._consts() + [ScheduledOp('add', 2, (0, 1), None),
+                                ScheduledOp('store', 1, (0,), None),
+                                ScheduledOp('store', 0, (2,), None)]
+        prog = Program(ops, {}, 0, 3, {})
+        packed = assemble(prog, pack=True)
+        self.assertIn(0x1804, packed)
+        self.assertEqual(run_words(packed, {}, 0, 2), Emulator(prog).samples(2))
+
+    def test_b_op_not_fused_as_at_alu(self):
+        for p in ('min', 'max'):
+            ops = self._consts() + [ScheduledOp(p, 2, (0, 1), None),
+                                    ScheduledOp('store', 1, (0,), None)]
+            w = assemble(Program(ops, {}, 0, 3, {}), pack=True)
+            self.assertNotIn(0x1804, w)
+
+
 if __name__ == '__main__':
     unittest.main()

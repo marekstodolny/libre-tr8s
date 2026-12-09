@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from raw import raw32, unraw32  # noqa: E402
+from slots import SlotArray  # noqa: E402
 
 WINDOW_WORDS = 1378
 NOP = 0x0001
@@ -238,6 +239,91 @@ def _can_hoist(mover, spanned):
     return True
 
 
+# --- Reference-slot transfer packing (opt-in) ------------------------------
+# Slot-reference transfers (store/store_state/load_state) name their data address through
+# a slot-array reference word (Y = slot<<1) instead of the single-transfer 0x0c03 layout, so
+# two of them (TTRR) or one beside an A-class ALU op (AT) can share a packet. Indexed
+# transfers (stidx/ldidx, mode 0x28) are never routed through a reference slot.
+TTRR_HEADER = 0x1e05     # cls 0x0f0, len 5: header, 2 transfer words, 2 reference slots
+AT_HEADER = 0x1804       # cls 0x0c0, len 4: header, A core word, transfer word, 1 reference slot
+_MEM_PRIMS = frozenset({'store', 'store_state', 'load_state', 'stidx', 'ldidx'})
+
+
+def _transfer_core(op):
+    """(kind, r_field, ref_word, port) of a slot-reference transfer op, else None.
+
+    kind is 'store' or 'load'; r_field is the transfer word's top nibble (8+reg for a store,
+    the destination register for a load); the transfer word is (r_field<<12)|port|Y."""
+    if op.prim == 'store':
+        return ('store', 8 + op.src[0], 0xa000 | op.dst, 0x0fe0)
+    if op.prim == 'store_state':
+        return ('store', 8 + op.src[0], 0xa000 | op.dst, 0x0ff0)
+    if op.prim == 'load_state':
+        return ('load', op.dst, 0xa000 | op.cell, 0x0ff0)
+    return None
+
+
+def _transfer_cell(op):
+    return op.dst if op.prim in ('store', 'store_state') else op.cell
+
+
+def _mem_independent(a, b):
+    """True if memory ops a,b cannot alias. Transfer cells are statically known: two ops
+    conflict when they hit the same cell and either writes. Any indexed op (address not
+    statically known) is conservatively treated as aliasing everything."""
+    if a.prim in ('stidx', 'ldidx') or b.prim in ('stidx', 'ldidx'):
+        return False
+    if _transfer_cell(a) != _transfer_cell(b):
+        return True
+    return a.prim == 'load_state' and b.prim == 'load_state'
+
+
+def _regs_independent(a, b):
+    ar, aw = _reg_rw(a)
+    br, bw = _reg_rw(b)
+    return not ((aw & br) or (aw & bw) or (ar & bw))
+
+
+def _packable_transfers(a, b):
+    """True if a,b are both slot-reference transfers, register-independent, and
+    memory-alias-safe (a store never packs with an equal-address load or store)."""
+    if _transfer_core(a) is None or _transfer_core(b) is None:
+        return False
+    return _regs_independent(a, b) and _mem_independent(a, b)
+
+
+def _packable_at(alu, xfer):
+    """True if an A-class ALU op (never B-class: the AT decoder has no B detection) and a
+    slot-reference transfer are register-independent."""
+    if _a_core(alu) is None or _transfer_core(xfer) is None:
+        return False
+    return _regs_independent(alu, xfer)
+
+
+def _xfer_word(op, slot_array, slot):
+    kind, r, ref, port = _transfer_core(op)
+    slot_array.claim_reference(slot, ref)
+    return (r << 12) | port | slot_array.transfer_y(slot)
+
+
+def _ttrr_words(a, b):
+    sa = SlotArray(0, 2)
+    wa = _xfer_word(a, sa, 0)
+    wb = _xfer_word(b, sa, 1)
+    return [TTRR_HEADER, wa, wb] + sa.words()
+
+
+def _at_words(alu, xfer):
+    sa = SlotArray(0, 1)
+    wx = _xfer_word(xfer, sa, 0)
+    return [AT_HEADER, _a_core(alu), wx] + sa.words()
+
+
+def _mem_can_hoist(mover, spanned):
+    """True if memory op `mover` may move before every op in `spanned` without aliasing."""
+    return all(_mem_independent(mover, op) for op in spanned if op.prim in _MEM_PRIMS)
+
+
 def _emit_one(op) -> list:
     """Lower a single scheduled op to its own packet's words."""
     if op.prim == 'const':
@@ -350,7 +436,12 @@ def assemble(program, pack=False) -> list:
             i += 1
             continue
         partner = _find_partner(ops, i, consumed) if pack else None
-        if partner is not None:
+        xpartner = _find_xfer_partner(ops, i, consumed) if (pack and partner is None) else None
+        if xpartner is not None:
+            j, packet = xpartner
+            words += packet
+            consumed.add(j)
+        elif partner is not None:
             # ops[i] and the (possibly non-adjacent) ops[partner] share one packet (AA or
             # AB); the partner is hoisted back to here, proven independent of all it crosses.
             words += _pack_words(ops[i], ops[partner])
@@ -381,4 +472,37 @@ def _find_partner(ops, i, consumed):
                 and _can_hoist(ops[j], spanned):
             return j
         spanned.append(ops[j])
+    return None
+
+
+def _find_xfer_partner(ops, i, consumed):
+    """(index, packet words) for the nearest later op that fuses with ops[i] as a TTRR
+    (transfer+transfer) or AT (A-class ALU + transfer) packet, or None. Hoist safety reuses
+    `_can_hoist` for registers plus a memory-alias check for transfers."""
+    a = ops[i]
+    a_xfer = _transfer_core(a) is not None
+    if not a_xfer and _a_core(a) is None:
+        return None
+    spanned = []
+    for j in range(i + 1, len(ops)):
+        if j in consumed:
+            continue
+        b = ops[j]
+        if b.prim in _HOIST_BARRIERS:
+            break
+        b_xfer = _transfer_core(b) is not None
+        if a_xfer and b_xfer:
+            ok = _packable_transfers(a, b) and _mem_can_hoist(b, spanned)
+            packet = _ttrr_words(a, b) if ok else None
+        elif a_xfer and _a_core(b) is not None:
+            ok = _packable_at(b, a)
+            packet = _at_words(b, a) if ok else None
+        elif b_xfer and _a_core(a) is not None:
+            ok = _packable_at(a, b) and _mem_can_hoist(b, spanned)
+            packet = _at_words(a, b) if ok else None
+        else:
+            ok, packet = False, None
+        if ok and _can_hoist(b, spanned):
+            return j, packet
+        spanned.append(b)
     return None
