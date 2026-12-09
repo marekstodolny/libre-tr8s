@@ -6,11 +6,12 @@ Phase 1 is single-unit-per-packet. Registers are 0..7 (one hex nibble;
 store/wrap address them as 8+reg). The stream is padded with 0x0001 NOP
 filler to the full install window (no terminator word).
 """
+import math
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from raw import raw32  # noqa: E402
+from raw import raw32, unraw32  # noqa: E402
 
 WINDOW_WORDS = 1378
 NOP = 0x0001
@@ -216,6 +217,12 @@ def _reg_rw(op):
         return set(op.src), set(op.src)              # reads and writes D, D+1, Y
     if op.prim == 'select':
         return set(op.src), {op.dst, LATCH_SCRATCH_REG}
+    if op.prim == 'hset':
+        return set(op.src), set()                    # reads a data reg (register form), writes a hidden reg
+    if op.prim == 'stidx':
+        return set(op.src), set()                    # reads the stored data reg, writes a bank (not a reg)
+    if op.prim == 'ldidx':
+        return set(), {op.dst}                        # writes a data reg, reads a bank
     return set(op.src), {op.dst}                     # generic: reads src, writes dst
 
 
@@ -282,6 +289,18 @@ def _emit_one(op) -> list:
     if op.prim == 'select':           # (a != b) ? t : f -> cmp + latch + predicated moves
         a, b, t, f = op.src
         return _select_words(op.dst, a, b, t, f)
+    if op.prim == 'hset':             # set a hidden index register h4-h7 (op.dst = h). Base per h
+        base = 0x4000 | ((op.dst - 4) << 6)   # h4=0x4000,h5=0x4040,h6=0x4080,h7=0x40c0
+        if op.src:                            # register form: h <- rSRC (the runtime index/phase)
+            return [0x0b02, base | op.src[0]]
+        # immediate form: h <- scaled index K = floor(phase*16384), computed exactly as the
+        # emulator derives it so the two agree (asm and emu share no code, only this formula).
+        k = math.floor(unraw32(raw32(op.imm)) * 16384)
+        return [0x0b03, base | 0x10, k & 0xffff]
+    if op.prim == 'stidx':            # bank0[floor(h6*16384)+Y] <- rSRC  (R>=8 field = store)
+        return [0x0c02, ((8 + op.src[0]) << 12) | 0x0280 | (op.y & 0xf)]
+    if op.prim == 'ldidx':            # rDST <- bank0[floor(h6*16384)+Y]  (R<8 field = load)
+        return [0x0c02, (op.dst << 12) | 0x0280 | (op.y & 0xf)]
     if op.prim == 'store':             # output / data RAM (host-peekable), port 0x0fe0
         return [0x0c03, ((8 + op.src[0]) << 12) | 0x0fe0, 0xa000 | op.dst]
     if op.prim == 'store_state':        # feedback state cell, port 0x0ff0 (HW-measured: a program

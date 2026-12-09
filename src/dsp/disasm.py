@@ -9,7 +9,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from raw import unraw32  # noqa: E402
+from raw import raw32, unraw32  # noqa: E402
 from schedule import Program, ScheduledOp  # noqa: E402
 from emu import Emulator  # noqa: E402
 
@@ -116,6 +116,22 @@ def disassemble(words):
             length = 3 + latch_len + (words[j] & 0x1F)   # span cmp + latch + cond
         elif h == 0x0A02:
             ops.append(_decode_b_core(words[i + 1]))
+        elif h == 0x0B02:
+            # hset register form: h <- rSRC. h in bits 6-7 of the second word (base 0x40h0), reg low.
+            w2 = words[i + 1]
+            ops.append(ScheduledOp("hset", 4 + ((w2 >> 6) & 3), (w2 & 0xF,), None))
+        elif h == 0x0B03:
+            # hset immediate form: h <- scaled index K (third word). Recover the phase K/16384.
+            w2, k = words[i + 1], words[i + 2]
+            ops.append(ScheduledOp("hset", 4 + ((w2 >> 6) & 3), (), k / 16384.0))
+        elif h == 0x0C02:
+            # Indexed transfer on bank0: R>=8 field = store r(R-8); R<8 = load into rR. Y low nibble.
+            w2 = words[i + 1]
+            r, y = w2 >> 12, w2 & 0xF
+            if r >= 8:
+                ops.append(ScheduledOp("stidx", 0, (r - 8,), None, bank=0, y=y))
+            else:
+                ops.append(ScheduledOp("ldidx", r, (), None, bank=0, y=y))
         elif h == 0x0C03:
             core = words[i + 1]
             k = words[i + 2] & 0x0FFF
@@ -146,7 +162,9 @@ def run_words(words, init, out_cell, ticks):
     # Seed with -1 so a program with no registers yields n_regs = 0.
     regs = [-1]
     for op in ops:
-        if op.prim not in ("store", "store_state"):
+        # A store's dst is a memory word; hset's dst is a hidden register; stidx's dst is unused.
+        # None of these is a data register, so they do not size the register file.
+        if op.prim not in ("store", "store_state", "hset", "stidx"):
             regs.append(op.dst)
         regs.extend(op.src)
     prog = Program(ops=ops, state_cells={}, out_cell=out_cell,
