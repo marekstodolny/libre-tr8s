@@ -39,8 +39,10 @@ What remains:
 - [x] **General multi-unit packing** — a slot-array encoder for packets whose transfer names its data
   through a slot reference, or whose op folds in an immediate. Built, sealed, and (for the AT and
   immediate-overlay shapes) hardware-confirmed to commit in parallel; enabled. Payoff is density →
-  headroom. The two-transfer **TTRR** shape is encoded and sealed but **gated off** pending a clean
-  parallel-commit measurement (two stores sharing a packet was inconclusive on silicon)
+  headroom. The two-transfer **TTRR** shape is encoded and sealed but **refuted on the unit** and gated
+  off: two independent stores sharing a packet each reach their own address but both store the second
+  transfer's register value — the hardware shares one store-data register-select, an emulator divergence,
+  not an encoding gap (independent stores are emitted as two single-transfer packets instead)
 - [ ] **Modulated delay** (`tapreq`) — needs the multi-tap delay behaviour measured on silicon
   before it can be encoded; a ring-buffer delay on the sealed indexed-memory ops is the fallback
 - [ ] **Multiple wavetables per program** — the indexed transfer addresses one bank today (a second

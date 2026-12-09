@@ -255,12 +255,22 @@ _MEM_PRIMS = frozenset({'store', 'store_state', 'load_state', 'stidx', 'ldidx'})
 # operands). So an independent A-op fused with a slot-reference transfer is sound on silicon, under
 # the same register-independence guard as AA/AB. AT packing is therefore enabled.
 #
-# NOT confirmed: the TWO-transfer form (TTRR, store+store). The same probe could not get a clean,
-# repeatable parallel-commit read for two stores sharing one packet (the per-unit routed read showed
-# the 0x100-targeted store not committing, while a both-cells diagnostic was confounded by
-# poke/commit timing) -- murky, not a confirmation. Two stores in one packet may have a commit
-# limitation our rig can't yet pin. TTRR is left OFF by default pending a dedicated measurement
-# campaign; the encoder/decoder/seal for it stay (behind this gate), fully offline-verified.
+# REFUTED on silicon (controller campaign, v3.00: measure_slotpack --readback/--regtest, Dec 2026):
+# the TWO-transfer store+store form (TTRR) does NOT behave as the emulator models, and the divergence
+# is NOT fixable by encoding. A timing-robust readback (each store routed through a data cell, read
+# back via the DSP's own load_state, confound-free unique sentinels) found two silicon facts:
+#   1. The reference word's top nibble is a memory-region tag (0x0=data, 0x2=I/O, 0xc=coeff). Our
+#      0xa000|cell is undefined; a lone transfer / AT tolerates it (the single-transfer path ignores
+#      the nibble), but the slot-array path honours it, so 0xa refs are dropped. 0x0/0x2 refs commit.
+#   2. With valid refs, each transfer still lands at its correct DISTINCT address, but both stores
+#      source the SAME value -- the LAST transfer word's register. Tested r0/r4 (corpus-exact words
+#      0x8fe0/0xcfe2), r0/r1, r2/r5: all three put transfer1's register into BOTH cells. So on this
+#      silicon the two store units in one packet share a single store-data register-select (last-wins);
+#      address decode is per-transfer, data-register select is not. The sister emulator stores distinct
+#      registers (r0->ref0, r4->ref1), so emulator and hardware DISAGREE here -- a pinned divergence.
+# No ISA word is missing ([header, 2xT, 2xR] is complete). The fix is not more words: it is to keep
+# two-store TTRR OFF and emit independent stores as two single 0x0c03 packets (what pack=False does).
+# The encoder/decoder/seal for TTRR stay behind this gate, offline-verified, for study only.
 _TTRR_HW_CONFIRMED = False
 
 

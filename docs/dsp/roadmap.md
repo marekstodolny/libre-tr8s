@@ -23,7 +23,8 @@ stage description of what is built, see [the toolkit](toolkit.md).
 - **Packet packing**: two independent arithmetic ops ("AA"), an arithmetic op with a min/max op ("AB"),
   an arithmetic op beside a slot-reference transfer ("AT"), and a constant folded into a co-packed op's
   immediate ("immediate overlay") — all parallel-commit-confirmed on hardware. The two-transfer slot-
-  array shape (TTRR) is encoded and sealed but gated off pending hardware confirmation.
+  array shape (TTRR) is encoded and sealed but refuted on the unit (hardware shares one store-data
+  register across two stores — an emulator divergence), so it is gated off.
 - **Register spilling** to state-cell scratch, lifting the register-count ceiling on a voice.
 - **Filter blocks and design**: one-pole low/high-pass, DC blocker, FIR, biquad, one-sample delay, with
   a bilinear-transform coefficient designer.
@@ -44,12 +45,15 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    work &amp; credit](index.md#prior-work-and-credit)). The **AT** (arithmetic + reference transfer) and
    **immediate-overlay** shapes are **hardware-confirmed** to commit in parallel and are enabled; the
    payoff is **density → headroom** (fewer packets per sample → more voices, higher rates, or more
-   processing per voice). The one piece left is the **two-transfer TTRR** shape (two slot-reference
-   transfers in one packet): fully encoded and sealed offline but gated off by default, because a clean
-   parallel-commit measurement of two stores sharing a packet was **inconclusive** on silicon — the
-   [seal](toolkit.md#the-seal) cannot catch a wrongly-packed dependent pair or a silicon commit
-   limitation, so it awaits a dedicated measurement campaign (load+store vs store+store, timing-robust
-   reads) before it is enabled.
+   processing per voice). The **two-transfer TTRR** shape (two slot-reference transfers in one packet)
+   is fully encoded and sealed offline but was **refuted on the unit** by a dedicated campaign and stays
+   gated off: measuring two independent stores sharing a packet (each routed through a scratch cell and
+   read back through the chip's own load) showed each store reaches its correct address but **both store
+   the same value** — the hardware shares one store-data register-select across the two transfers, where
+   the emulator models them as independent. An **emulator-vs-hardware divergence**, not an encoding gap;
+   two independent stores are emitted as two single-transfer packets instead. The [seal](toolkit.md#the-seal)
+   cannot catch this (it is bit-exact against the emulator, which is the side that diverges), which is
+   why hardware measurement, not the seal, settled it.
 2. **Modulated delay (`tapreq`)** — the native fractional-delay read. Its multi-tap result behaviour
    must be **measured on silicon** before it can be encoded; building it on a guess is refused. A ring-
    buffer delay built on the already-sealed indexed-memory ops is the fallback once the tap semantics
