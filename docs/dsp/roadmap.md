@@ -60,9 +60,17 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    phase offset that `wrap` folds to (write − D) mod N. The buffer is a power of two so the step and the
    tap offset are exact in the fixed-point grid, and a half-slot bias keeps the on-a-boundary pointer off
    the floor edge. Sealed bit-exact; no new silicon measurement needed. The still-open piece is a
-   **modulated (runtime-variable) tap** — the native fractional-delay read `tapreq`, whose multi-tap
-   result behaviour must be **measured on silicon** before it can be encoded; building it on a guess is
-   refused. (`max_delay` already sizes the buffer for a later variable tap.)
+   **modulated (runtime-variable) tap** — the native fractional-delay read `tapreq` paired with the ring
+   address op `f6`. Measurement has gone a long way: `f6` is **confirmed on silicon** (it forms the read
+   address as `rD = (rD + h4) mod 512`, a plain value add — delay-line addresses are ordinary register
+   values, not scaled indices), every encoding is pinned, and `tapreq` is confirmed to write **three
+   results** to a destination triple (with the third quantity distinct from the first two, consistent with
+   an interpolation fraction). What is **not** yet pinned is the exact interpolation formula across those
+   three outputs, because the delay buffer lives in a DSP-driven aperture that the host rig cannot stage
+   with a known ramp — so the returned sample values are the engine's own buffer, not a controlled input.
+   Pinning it needs the writable delay aperture located, or a known signal driven through a real delay
+   effect and tapped. Encoding it on a guess is refused. (`max_delay` already sizes the buffer for a later
+   variable tap.)
 3. **Multiple wavetables in one program** — *done.* The indexed transfer addresses a single bank
    (bank0, no bank field), so tables now **share bank0 at distinct base offsets**: each `wavetable()`
    appends its samples and folds its base into the read's index with one fused op (exact power-of-two
