@@ -457,6 +457,30 @@ class TestTransferPacking(unittest.TestCase):
                                          ScheduledOp('store', 0, (1,), None)], {}, 0, 2, {})
         self.assertNotIn(0x1e05, assemble(prog, pack=True))
 
+    def test_load_encodes_on_data_port(self):
+        # `load` is a memory read on the DATA port 0x0fe0 (pairs with `store`), distinct from load_state
+        # (state port 0x0ff0). Single-transfer packet: [0x0c03, (dst<<12)|0x0fe0, 0xa000|cell].
+        prog = Program([ScheduledOp('load', 2, (), None, cell=0x123)], {}, 0, 3, {})
+        self.assertEqual([w for w in assemble(prog, pack=False) if w != 0x0001],
+                         [0x0c03, (2 << 12) | 0x0fe0, 0xa000 | 0x123])
+
+    def test_load_reads_what_store_wrote(self):
+        # store 0.375 to a cell, read it back with `load`, store to the out cell (0). Seal holds.
+        ops = [ScheduledOp('const', 0, (), 0.375), ScheduledOp('store', 0x50, (0,), None),
+               ScheduledOp('load', 1, (), None, cell=0x50), ScheduledOp('store', 0, (1,), None)]
+        prog = Program(ops, {}, 0, 2, {})
+        self.assertEqual(run_words(assemble(prog, pack=True), {}, 0, 1), Emulator(prog).samples(1))
+        self.assertAlmostEqual(Emulator(prog).samples(1)[0], 0.375, places=5)
+
+    def test_two_independent_loads_pack_ttrr(self):
+        # Two memory loads of distinct cells are register- and alias-independent -> they co-pack as TTRR.
+        ops = [ScheduledOp('load', 0, (), None, cell=0x10), ScheduledOp('load', 1, (), None, cell=0x20),
+               ScheduledOp('store', 0, (0,), None)]
+        prog = Program(ops, {}, 0, 2, {0x10: 0.2, 0x20: 0.7})
+        self.assertIn(0x1e05, assemble(prog, pack=True))
+        self.assertEqual(run_words(assemble(prog, pack=True), {0x10: 0.2, 0x20: 0.7}, 0, 1),
+                         Emulator(prog).samples(1))
+
     def test_pack_seal_transfers(self):
         ops = self._consts() + [
             ScheduledOp('store_state', 5, (0,), None), ScheduledOp('store', 6, (1,), None),

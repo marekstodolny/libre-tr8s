@@ -6,7 +6,8 @@ Phase 1 is single-unit-per-packet: one op per packet, correct but not dense.
 
 Op kinds (ScheduledOp.prim):
   'const'       dst <- imm
-  'load_state'  dst <- memory word `cell` (imm = initial value)
+  'load_state'  dst <- memory word `cell` via the state port 0x0ff0 (imm = initial value)
+  'load'        dst <- memory word `cell` via the data port 0x0fe0 (pairs with `store`)
   <primitive>   dst <- prim(src...)
   'store'       memory word `dst` <- register src[0]  (dst is a MEMORY WORD,
                 not a register, for this kind only)

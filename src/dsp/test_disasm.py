@@ -358,10 +358,19 @@ class TestDisasm(unittest.TestCase):
         self.assertEqual(ops, l + s)
 
     def test_disasm_ttrr_sister_structure(self):
+        # First transfer 0x0fe0 is a DATA-port load (the corpus `ld` stereo-input read) -> prim "load";
+        # the data port (0x0fe0) distinguishes it from a state-port load_state (0x0ff0).
         ops = disassemble([0x1e05, 0x0fe0, 0x9fe2, 0x0400, 0x0401])
         self.assertEqual(len(ops), 2)
-        self.assertEqual((ops[0].prim, ops[0].dst, ops[0].cell), ("load_state", 0, 0x400))
+        self.assertEqual((ops[0].prim, ops[0].dst, ops[0].cell), ("load", 0, 0x400))
         self.assertEqual((ops[1].prim, ops[1].dst, ops[1].src), ("store", 0x401, (1,)))
+
+    def test_disasm_load_vs_load_state_by_port(self):
+        # A load transfer decodes by port: 0x0fe0 -> "load" (data/memory), 0x0ff0 -> "load_state" (state).
+        ld = disassemble([0x0c03, (2 << 12) | 0x0fe0, 0xa000 | 0x011])
+        lds = disassemble([0x0c03, (2 << 12) | 0x0ff0, 0xa000 | 0x011])
+        self.assertEqual((ld[0].prim, ld[0].dst, ld[0].cell), ("load", 2, 0x011))
+        self.assertEqual((lds[0].prim, lds[0].dst, lds[0].cell), ("load_state", 2, 0x011))
 
     def test_disasm_at_alu_plus_store(self):
         alu = disassemble([0x0902, 0x2C01])

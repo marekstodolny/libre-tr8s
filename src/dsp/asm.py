@@ -212,7 +212,7 @@ def _reg_rw(op):
     """
     if op.prim in ('store', 'store_state'):
         return set(op.src), set()
-    if op.prim in ('const', 'load_state'):
+    if op.prim in ('const', 'load_state', 'load'):
         return set(), {op.dst}
     if op.prim == 'newton':
         return set(op.src), set(op.src)              # reads and writes D, D+1, Y
@@ -246,7 +246,7 @@ def _can_hoist(mover, spanned):
 # transfers (stidx/ldidx, mode 0x28) are never routed through a reference slot.
 TTRR_HEADER = 0x1e05     # cls 0x0f0, len 5: header, 2 transfer words, 2 reference slots
 AT_HEADER = 0x1804       # cls 0x0c0, len 4: header, A core word, transfer word, 1 reference slot
-_MEM_PRIMS = frozenset({'store', 'store_state', 'load_state', 'stidx', 'ldidx'})
+_MEM_PRIMS = frozenset({'store', 'store_state', 'load_state', 'load', 'stidx', 'ldidx'})
 
 # HARDWARE-CONFIRMED (controller live measurement, v3.00, measure_slotpack): an AT packet
 # [AT_HEADER, A_core, transfer, ref] dispatches BOTH units in parallel-commit -- the A-class op
@@ -286,6 +286,8 @@ def _transfer_core(op):
         return ('store', 8 + op.src[0], 0xa000 | op.dst, 0x0ff0)
     if op.prim == 'load_state':
         return ('load', op.dst, 0xa000 | op.cell, 0x0ff0)
+    if op.prim == 'load':
+        return ('load', op.dst, 0xa000 | op.cell, 0x0fe0)   # data-port memory read (pairs with `store`)
     return None
 
 
@@ -306,7 +308,9 @@ def _mem_independent(a, b):
         return False
     if _transfer_cell(a) != _transfer_cell(b):
         return True
-    return a.prim == 'load_state' and b.prim == 'load_state'
+    # same cell index is safe only when BOTH ops are reads (two loads of one cell get the same value);
+    # a store/store_state is a write, so any pair involving one is treated as aliasing.
+    return a.prim in ('load_state', 'load') and b.prim in ('load_state', 'load')
 
 
 def _regs_independent(a, b):
@@ -433,6 +437,8 @@ def _emit_one(op) -> list:
         return [0x0904, (op.dst << 12) | 0x0070, (r >> 16) & 0xffff, r & 0xffff]
     if op.prim == 'load_state':
         return [0x0c03, (op.dst << 12) | 0x0ff0, 0xa000 | op.cell]
+    if op.prim == 'load':
+        return [0x0c03, (op.dst << 12) | 0x0fe0, 0xa000 | op.cell]   # data-port memory read
     if op.prim in _A_CORE_OPBITS or op.prim == 'sum3':   # add/rsub/mul/sum3: one A-class core word
         return [0x0902, _a_core(op)]
     if op.prim == 'macd':             # rX*rY + rD ; args (x, y, d)

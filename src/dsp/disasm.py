@@ -83,7 +83,8 @@ def _decode_transfer(w, slots):
     if d >= 8:
         prim = "store" if port == 0x0FE0 else "store_state"
         return ScheduledOp(prim, k, (d - 8,), None)
-    return ScheduledOp("load_state", d, (), None, cell=k)
+    prim = "load" if port == 0x0FE0 else "load_state"
+    return ScheduledOp(prim, d, (), None, cell=k)
 
 
 _IMM_BITS = {1: 16, 2: 24, 3: 32}
@@ -208,7 +209,8 @@ def disassemble(words):
                 prim = "store" if port == 0x0FE0 else "store_state"
                 ops.append(ScheduledOp(prim, k, (d - 8,), None))
             else:
-                ops.append(ScheduledOp("load_state", d, (), None, cell=k))
+                prim = "load" if port == 0x0FE0 else "load_state"
+                ops.append(ScheduledOp(prim, d, (), None, cell=k))
         elif (h >> 5) == 0x0F0 and length == 5:
             # TTRR packet: two transfer words then a 2-entry slot array.
             body = words[i + 1:i + length]

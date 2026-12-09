@@ -33,7 +33,7 @@ class Emulator:
         for op in self.program.ops:
             if op.prim == 'const':
                 regs[op.dst] = raw32(op.imm)
-            elif op.prim == 'load_state':
+            elif op.prim in ('load_state', 'load'):
                 regs[op.dst] = mem.get(op.cell, 0)
             elif op.prim == 'copy':
                 regs[op.dst] = regs[op.src[0]]
