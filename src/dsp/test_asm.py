@@ -5,7 +5,9 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from asm import assemble, WINDOW_WORDS, AA_HEADER, _a_core  # noqa: E402
+from asm import assemble, WINDOW_WORDS, AA_HEADER, AB_HEADER, _a_core, _b_core  # noqa: E402
+from disasm import run_words  # noqa: E402
+from emu import Emulator  # noqa: E402
 from raw import unraw32  # noqa: E402
 from schedule import schedule, Program, ScheduledOp  # noqa: E402
 from test_util import build_test_phasor_graph  # noqa: E402
@@ -135,11 +137,54 @@ class TestAsm(unittest.TestCase):
         w = assemble(prog, pack=True)
         self.assertEqual(w[:3], [AA_HEADER, _a_core(prog.ops[0]), _a_core(prog.ops[1])])
 
-    def test_pack_refuses_non_a_neighbor(self):
-        # A non-A-class neighbour (min) is never packable, even if register-independent.
+    def test_pack_ab_mixes_a_and_b(self):
+        # An independent A-class op (add) and a single-word B-class op (min) pack into one
+        # AB packet (header 0x1603, A word first then B word) -- HW-confirmed slot-free.
         prog = Program([ScheduledOp('add', 2, (0, 1), None),
                         ScheduledOp('min', 3, (0, 1), None)], {}, 0, 4, {})
-        self.assertNotIn(AA_HEADER, assemble(prog, pack=True))
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[:3], [AB_HEADER, _a_core(prog.ops[0]), _b_core(prog.ops[1])])
+        self.assertNotIn(AA_HEADER, w)
+
+    def test_pack_ab_b_anchor_a_partner(self):
+        # Order-independent: a B op first, then an independent A op, still packs AB with the
+        # A word placed first (the measured class layout), not in source order.
+        prog = Program([ScheduledOp('max', 2, (0, 1), None),
+                        ScheduledOp('mul', 3, (0, 1), None)], {}, 0, 4, {})
+        w = assemble(prog, pack=True)
+        self.assertEqual(w[:3], [AB_HEADER, _a_core(prog.ops[1]), _b_core(prog.ops[0])])
+
+    def test_pack_ab_refuses_dependent(self):
+        # The min reads the add's result (r2): a RAW dependency -- must NOT pack into AB.
+        prog = Program([ScheduledOp('add', 2, (0, 1), None),
+                        ScheduledOp('min', 3, (2, 1), None)], {}, 0, 4, {})
+        w = assemble(prog, pack=True)
+        self.assertNotIn(AB_HEADER, w)
+        self.assertNotIn(AA_HEADER, w)
+
+    def test_pack_refuses_two_b_ops(self):
+        # Two B-class ops (min + max) are never packed together: BB is unmeasured.
+        prog = Program([ScheduledOp('min', 2, (0, 1), None),
+                        ScheduledOp('max', 3, (0, 1), None)], {}, 0, 4, {})
+        w = assemble(prog, pack=True)
+        self.assertNotIn(AB_HEADER, w)
+        self.assertNotIn(AA_HEADER, w)
+
+    def test_pack_ab_seal_matches_emulation(self):
+        # Strong check: a packed program mixing A and min/max, disassembled and emulated,
+        # equals the naive emulation of the same program.
+        from disasm import run_words  # noqa: E402
+        from emu import Emulator  # noqa: E402
+        prog = Program([ScheduledOp('const', 0, (), 0.1),
+                        ScheduledOp('const', 1, (), 0.4),
+                        ScheduledOp('add', 2, (0, 1), None),      # -> 0.5
+                        ScheduledOp('min', 3, (0, 1), None),      # -> 0.1, independent -> AB
+                        ScheduledOp('max', 4, (0, 1), None),      # -> 0.4, independent of the mul below
+                        ScheduledOp('mul', 5, (0, 1), None),      # pairs with the max -> AB
+                        ScheduledOp('store', 0, (2,), None)], {}, 0, 6, {})
+        packed = assemble(prog, pack=True)
+        self.assertIn(AB_HEADER, packed)
+        self.assertEqual(run_words(packed, {}, 0, 1), Emulator(prog).samples(1))
 
     def test_select_lowers_to_cmp_latch_cond(self):
         # select(a,b,t,f) with src=(a=0,b=1,t=2,f=3), dst=4 -> cmp + latch + predicated moves.
@@ -285,14 +330,14 @@ class TestAsm(unittest.TestCase):
         from emu import Emulator  # noqa: E402
         A2 = ['add', 'rsub', 'mul']
         rng = random.Random(20261208)
-        checked = packed_seen = 0
+        checked = packed_seen = ab_seen = 0
         for _ in range(1500):
             nconst = rng.randint(2, 4)
             ops = [ScheduledOp('const', r, (), round(rng.uniform(-0.5, 0.5), 3))
                    for r in range(nconst)]
             live = list(range(nconst))
             for _ in range(rng.randint(2, 6)):
-                kind = rng.choice(A2 + ['sum3', 'macd'])
+                kind = rng.choice(A2 + ['sum3', 'macd', 'min', 'max'])
                 n = 3 if kind in ('sum3', 'macd') else 2
                 src = tuple(rng.choice(live) for _ in range(n))
                 # The scheduler allocates a dst that is never one of the sources (dst is
@@ -312,9 +357,12 @@ class TestAsm(unittest.TestCase):
                 continue                       # RAW overflow or unencodable: skip
             if AA_HEADER in words:
                 packed_seen += 1
+            if AB_HEADER in words:
+                ab_seen += 1
             self.assertEqual(run_words(words, {}, 0, 3), naive)
             checked += 1
-        self.assertGreater(packed_seen, 50)    # packing was actually exercised
+        self.assertGreater(packed_seen, 50)    # AA packing was actually exercised
+        self.assertGreater(ab_seen, 20)        # AB (A + min/max) packing was exercised too
 
     def test_select_matches_hw_confirmed_words(self):
         # The lowering reproduces the exact silicon-confirmed reg-move select (fact 3967):
@@ -324,6 +372,56 @@ class TestAsm(unittest.TestCase):
         self.assertEqual(
             _select_words(0, 3, 1, 6, 5),
             [0x1b03, 0xbe09, 0x99b1, 0x0903, 0x7050, 0x0000, 0x2d04, 0x0045, 0x0046, 0x0812])
+
+
+class TestIndexedMemory(unittest.TestCase):
+    def _prefix(self, op, n_regs, n):
+        return assemble(Program([op], {}, 0, n_regs, {}))[:n]
+
+    def test_hset_stidx_ldidx_words(self):
+        # immediate form: K = floor(0.25*16384) = 0x1000, base 0x4090 for h6
+        self.assertEqual(self._prefix(ScheduledOp('hset', 6, (), 0.25), 1, 3), [0x0b03, 0x4090, 0x1000])
+        # register form: h6 <- r3
+        self.assertEqual(self._prefix(ScheduledOp('hset', 6, (3,), None), 4, 2), [0x0b02, 0x4083])
+        # h5 register form uses base 0x4040
+        self.assertEqual(self._prefix(ScheduledOp('hset', 5, (0,), None), 1, 2), [0x0b02, 0x4040])
+        # stidx store r1 (R=9), ldidx load r2 (R=2); both bank0, Y=0
+        self.assertEqual(self._prefix(ScheduledOp('stidx', 0, (1,), None, bank=0, y=0), 2, 2), [0x0c02, 0x9280])
+        self.assertEqual(self._prefix(ScheduledOp('ldidx', 2, (), None, bank=0, y=0), 3, 2), [0x0c02, 0x2280])
+
+    def test_memory_ops_not_packed(self):
+        # two independent adds pack into one AA packet; the adjacent stidx is NOT swallowed.
+        ops = [ScheduledOp('const', 0, (), 0.1), ScheduledOp('const', 1, (), 0.2),
+               ScheduledOp('add', 2, (0, 1), None), ScheduledOp('add', 3, (0, 1), None),
+               ScheduledOp('stidx', 0, (2,), None, bank=0, y=0)]
+        w = assemble(Program(ops, {}, 0, 4, {}), pack=True)
+        self.assertIn(AA_HEADER, w)       # the two adds packed
+        self.assertIn(0x0c02, w)          # stidx emitted as its own T-class packet
+
+    def test_multibank_indexed_rejected(self):
+        # The 0x0c02 transfer encodes no bank field (silicon has one indexed bank, bank0); a
+        # program with a non-zero indexed bank must be refused, not silently read bank0.
+        ops = [ScheduledOp('ldidx', 0, (), None, bank=1, y=0), ScheduledOp('store', 0, (0,), None)]
+        with self.assertRaises(ValueError):
+            assemble(Program(ops, {}, 0, 1, {}))
+
+    def test_two_wavetables_rejected(self):
+        # the DSL assigns a fresh bank per wavetable(); two of them cannot be encoded yet.
+        from dsl import Builder                 # noqa: E402
+        from compiler import compile_graph      # noqa: E402
+        b = Builder()
+        ph = b.const(0.5)
+        b.output(b.wavetable([0.0, 0.25, 0.5, 0.75], ph) + b.wavetable([-1.0, -0.5, 0.0, 0.5], ph))
+        with self.assertRaises(ValueError):
+            assemble(compile_graph(b))
+
+    def test_memory_seal_roundtrip(self):
+        # register-form hset + stidx/ldidx round-trip: run_words(assemble) == Emulator, bit-exact.
+        ops = [ScheduledOp('const', 0, (), 0.25), ScheduledOp('const', 1, (), 0.5),
+               ScheduledOp('hset', 6, (0,), None), ScheduledOp('stidx', 0, (1,), None, bank=0, y=0),
+               ScheduledOp('ldidx', 2, (), None, bank=0, y=0), ScheduledOp('store', 0, (2,), None)]
+        prog = Program(ops, {}, 0, 3, {})
+        self.assertEqual(run_words(assemble(prog), {}, 0, 4), Emulator(prog).samples(4))
 
 
 if __name__ == '__main__':

@@ -6,11 +6,12 @@ Phase 1 is single-unit-per-packet. Registers are 0..7 (one hex nibble;
 store/wrap address them as 8+reg). The stream is padded with 0x0001 NOP
 filler to the full install window (no terminator word).
 """
+import math
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from raw import raw32  # noqa: E402
+from raw import raw32, unraw32  # noqa: E402
 
 WINDOW_WORDS = 1378
 NOP = 0x0001
@@ -65,6 +66,17 @@ def _shape_words(dst, src, base, yb3):
 # is a later concern); the codec is proven by the seal, the model by hardware.
 _A_CORE_OPBITS = {'add': 0x0c00, 'rsub': 0x0e00, 'mul': 0x0400}
 AA_HEADER = 0x1503
+
+# A single-word B-class ALU op (min/max) can share a packet with an independent A-class op
+# as an "AB" packet. HARDWARE-CONFIRMED on v3.00 (measure_ab --sweep2, result routed through
+# the reliable 0x100 cell): [AB_HEADER, A core word, B core word] dispatches BOTH units in
+# parallel, with the B operand as an inline register -- no slot array is needed for register
+# operands. (The slot-array bit-stream is only needed for *immediate* B/M/C/T operands, a
+# separate later increment.) Both measured AB class headers (0x1603 = cls 0x0b0, 0x6303 =
+# cls 0x318) dispatch identically; 0x1603 is used. Only min/max pack here: the shape ops
+# (wrap/tri/abs/clamp) emit an in-place A.mov first, so they are not single-word.
+_B_CORE_OPBITS = {'min': 0x0000, 'max': 0x0400}
+AB_HEADER = 0x1603
 
 
 # --- Conditional select (C.cond) -----------------------------------------
@@ -124,24 +136,64 @@ def _a_core(op):
     return None
 
 
+def _b_core(op):
+    """The single B-class core word for a packable min/max op (register operands), or None.
+
+    Only min/max lower to one bare B word with two register operands. The shape ops
+    (wrap/tri/abs/clamp) emit an in-place A.mov before the B word, so they are not
+    single-word and are not packed.
+    """
+    if op.prim in _B_CORE_OPBITS:
+        x, y = op.src
+        return ((8 + op.dst) << 12) | _B_CORE_OPBITS[op.prim] | (x << 6) | y
+    return None
+
+
+def _core_word(op):
+    """('A', word) or ('B', word) for a single-word register-operand op, else None."""
+    w = _a_core(op)
+    if w is not None:
+        return ('A', w)
+    w = _b_core(op)
+    if w is not None:
+        return ('B', w)
+    return None
+
+
 def _packable_pair(a, b):
-    """True if A-class ops a,b can share one packet: both single-word A-class and
+    """True if ops a,b can share one slot-free multi-op packet: each is a single-word
+    register-operand op (A-class add/rsub/mul/sum3, or B-class min/max) and the pair is
     register-independent (no read-after-write, write-after-write, or write-after-read
-    between them), so order of commit cannot matter.
+    between them), so order of commit cannot matter. An A+A pair rides an AA packet and an
+    A+B pair an AB packet; two B ops are never packed (BB is unmeasured).
 
     This check is the SOLE guard for the hardware's parallel-commit contract, and it is
     not covered by the assemble<->emulate seal: `run_words(assemble(...))` and the
     emulator both run sequentially, so a wrongly-packed *dependent* pair would still
     produce matching samples on both sides and pass every fuzz test while being wrong on
-    silicon (where the two ops read the pre-packet register file, with no intra-packet
+    silicon (where the ops read the pre-packet register file, with no intra-packet
     forwarding). Change this independence test only with hardware reasoning, never on the
     strength of green tests.
     """
-    if _a_core(a) is None or _a_core(b) is None:
+    ca, cb = _core_word(a), _core_word(b)
+    if ca is None or cb is None:
+        return False
+    if {ca[0], cb[0]} == {'B'}:      # two B ops: unmeasured as a packet, never pack
         return False
     return (a.dst != b.dst
             and a.dst not in b.src      # b does not read a's result (RAW)
             and b.dst not in a.src)      # a does not read b's result (WAR)
+
+
+def _pack_words(a, b):
+    """The packet words for a packable pair: AA (two A words, position order a then b) or
+    AB (A word first, then B word -- the measured class layout)."""
+    ca, cb = _core_word(a), _core_word(b)
+    if ca[0] == 'A' and cb[0] == 'A':
+        return [AA_HEADER, ca[1], cb[1]]
+    aw = ca[1] if ca[0] == 'A' else cb[1]
+    bw = cb[1] if cb[0] == 'B' else ca[1]
+    return [AB_HEADER, aw, bw]
 
 
 # Ops a packable A-op must never be hoisted across: `select` spans several packets and
@@ -165,12 +217,19 @@ def _reg_rw(op):
         return set(op.src), set(op.src)              # reads and writes D, D+1, Y
     if op.prim == 'select':
         return set(op.src), {op.dst, LATCH_SCRATCH_REG}
+    if op.prim == 'hset':
+        return set(op.src), set()                    # reads a data reg (register form), writes a hidden reg
+    if op.prim == 'stidx':
+        return set(op.src), set()                    # reads the stored data reg, writes a bank (not a reg)
+    if op.prim == 'ldidx':
+        return set(), {op.dst}                        # writes a data reg, reads a bank
     return set(op.src), {op.dst}                     # generic: reads src, writes dst
 
 
 def _can_hoist(mover, spanned):
-    """True if the pure A-op `mover` may execute before each op in `spanned` without
-    changing any value: no hazard in either direction across the registers it touches."""
+    """True if the single-word op `mover` (A- or B-class) may execute before each op in
+    `spanned` without changing any value: no hazard in either direction across the
+    registers it touches."""
     mr, mw = _reg_rw(mover)
     for op in spanned:
         kr, kw = _reg_rw(op)
@@ -197,12 +256,8 @@ def _emit_one(op) -> list:
     if op.prim == 'fmsd':             # -rX*rD + rY ; args (x, d, y)
         x, d, y = op.src
         return _fuse_words(op.dst, d, 0x0a00, x, y)
-    if op.prim == 'min':
-        x, y = op.src
-        return [0x0a02, ((8 + op.dst) << 12) | 0x0000 | (x << 6) | y]
-    if op.prim == 'max':
-        x, y = op.src
-        return [0x0a02, ((8 + op.dst) << 12) | 0x0400 | (x << 6) | y]
+    if op.prim in _B_CORE_OPBITS:         # min/max: one bare B-class word under its own header
+        return [0x0a02, _b_core(op)]
     if op.prim == 'wrap':
         return _shape_words(op.dst, op.src[0], 0x0ee0, False)
     if op.prim == 'tri':
@@ -234,6 +289,18 @@ def _emit_one(op) -> list:
     if op.prim == 'select':           # (a != b) ? t : f -> cmp + latch + predicated moves
         a, b, t, f = op.src
         return _select_words(op.dst, a, b, t, f)
+    if op.prim == 'hset':             # set a hidden index register h4-h7 (op.dst = h). Base per h
+        base = 0x4000 | ((op.dst - 4) << 6)   # h4=0x4000,h5=0x4040,h6=0x4080,h7=0x40c0
+        if op.src:                            # register form: h <- rSRC (the runtime index/phase)
+            return [0x0b02, base | op.src[0]]
+        # immediate form: h <- scaled index K = floor(phase*16384), computed exactly as the
+        # emulator derives it so the two agree (asm and emu share no code, only this formula).
+        k = math.floor(unraw32(raw32(op.imm)) * 16384)
+        return [0x0b03, base | 0x10, k & 0xffff]
+    if op.prim == 'stidx':            # bank0[floor(h6*16384)+Y] <- rSRC  (R>=8 field = store)
+        return [0x0c02, ((8 + op.src[0]) << 12) | 0x0280 | (op.y & 0xf)]
+    if op.prim == 'ldidx':            # rDST <- bank0[floor(h6*16384)+Y]  (R<8 field = load)
+        return [0x0c02, (op.dst << 12) | 0x0280 | (op.y & 0xf)]
     if op.prim == 'store':             # output / data RAM (host-peekable), port 0x0fe0
         return [0x0c03, ((8 + op.src[0]) << 12) | 0x0fe0, 0xa000 | op.dst]
     if op.prim == 'store_state':        # feedback state cell, port 0x0ff0 (HW-measured: a program
@@ -251,6 +318,17 @@ LATCH_SCRATCH_REG = 7
 def assemble(program, pack=False) -> list:
     if program.n_regs > MAX_REGS:
         raise ValueError(f'program needs {program.n_regs} registers; max {MAX_REGS}')
+    # The indexed transfer (stidx/ldidx) encodes no bank field: on silicon there is a single
+    # indexed bank (bank0). The IR assigns one bank id per wavetable(), so a program with two or
+    # more indexed banks cannot be encoded and would otherwise all read bank0 -- refuse it loudly
+    # rather than miscompile. Packing several tables into bank0 at distinct offsets is a follow-up.
+    idx_banks = {op.bank for op in program.ops if op.prim in ('stidx', 'ldidx')}
+    idx_banks.discard(0)
+    idx_banks.discard(None)
+    if idx_banks:
+        raise ValueError(
+            'indexed memory currently supports a single bank (bank0); this program uses banks '
+            f'{sorted(idx_banks)} -- pack tables into bank0 at distinct offsets, or use one wavetable')
     if any(op.prim == 'select' for op in program.ops):
         # r7 is the select latch scratch (`mov r7, #0`): no op may read or write it. Scan the
         # actual register operands, not just n_regs, so a hand-built Program cannot slip r7 in.
@@ -273,9 +351,9 @@ def assemble(program, pack=False) -> list:
             continue
         partner = _find_partner(ops, i, consumed) if pack else None
         if partner is not None:
-            # ops[i] and the (possibly non-adjacent) ops[partner] share one AA packet;
-            # the partner is hoisted back to here, proven independent of all it crosses.
-            words += [AA_HEADER, _a_core(ops[i]), _a_core(ops[partner])]
+            # ops[i] and the (possibly non-adjacent) ops[partner] share one packet (AA or
+            # AB); the partner is hoisted back to here, proven independent of all it crosses.
+            words += _pack_words(ops[i], ops[partner])
             consumed.add(partner)
         else:
             words += _emit_one(ops[i])
@@ -286,12 +364,12 @@ def assemble(program, pack=False) -> list:
 
 
 def _find_partner(ops, i, consumed):
-    """Index of the nearest later op that can share ops[i]'s AA packet, or None.
+    """Index of the nearest later op that can share ops[i]'s packet (AA or AB), or None.
 
     The partner must form a packable pair with ops[i] and be hoistable past every
     not-yet-consumed op between them. The scan stops at a hoist barrier (e.g. select).
     """
-    if _a_core(ops[i]) is None:
+    if _core_word(ops[i]) is None:
         return None
     spanned = []
     for j in range(i + 1, len(ops)):
@@ -299,7 +377,7 @@ def _find_partner(ops, i, consumed):
             continue
         if ops[j].prim in _HOIST_BARRIERS:
             break
-        if _a_core(ops[j]) is not None and _packable_pair(ops[i], ops[j]) \
+        if _core_word(ops[j]) is not None and _packable_pair(ops[i], ops[j]) \
                 and _can_hoist(ops[j], spanned):
             return j
         spanned.append(ops[j])

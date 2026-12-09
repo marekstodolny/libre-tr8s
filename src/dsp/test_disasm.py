@@ -187,7 +187,7 @@ class TestDisasm(unittest.TestCase):
 
     def test_unknown_header(self):
         with self.assertRaises(ValueError):
-            disassemble([0x0b02, 0x0000])
+            disassemble([0x0d02, 0x0000])      # 0x0d02 is not a defined packet header
 
     def test_unknown_alu_op(self):
         with self.assertRaises(ValueError):
@@ -340,6 +340,19 @@ class TestDisasm(unittest.TestCase):
     def test_run_words_zero_ticks(self):
         prog = schedule(build_test_phasor_graph())
         self.assertEqual(run_words(assemble(prog), prog.init, prog.out_cell, 0), [])
+
+
+    def test_decode_memory_ops(self):
+        self.assertEqual(disassemble([0x0b03, 0x4090, 0x1000])[0],
+                         ScheduledOp("hset", 6, (), 0.25))
+        self.assertEqual(disassemble([0x0b02, 0x4083])[0],
+                         ScheduledOp("hset", 6, (3,), None))
+        self.assertEqual(disassemble([0x0b02, 0x4040])[0],
+                         ScheduledOp("hset", 5, (0,), None))
+        self.assertEqual(disassemble([0x0c02, 0x9280])[0],
+                         ScheduledOp("stidx", 0, (1,), None, bank=0, y=0))
+        self.assertEqual(disassemble([0x0c02, 0x2280])[0],
+                         ScheduledOp("ldidx", 2, (), None, bank=0, y=0))
 
 
 if __name__ == "__main__":

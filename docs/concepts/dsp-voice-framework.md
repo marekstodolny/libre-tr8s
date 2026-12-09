@@ -8,6 +8,10 @@ status: draft
 
 # DSP voice framework — direction
 
+> Part of the **[DSP section](../dsp/index.md)** — this page is the "why it is shaped this way" essay;
+> see [the toolkit](../dsp/toolkit.md) for the stage-by-stage reference and [roadmap](../dsp/roadmap.md)
+> for current status.
+
 This is the plan for a **reusable, public toolchain for writing voices for the TR-8S's BMC DSP** —
 for the community and for this project to develop in. It stands on the measured instruction behaviour
 in [DSP instruction set](../analysis/internals/dsp-instruction-set.md). For the hands-on path — writing
@@ -135,17 +139,25 @@ The single-operation arithmetic set, the first multi-operation operations (selec
 reciprocal step) and register spilling are all complete and hardware-confirmed. What is left is
 ranked by weight.
 
-1. **General multi-unit packet packing** — the biggest remaining piece. The scheduler already packs
-   two independent A-class ops into one packet, but that "AA" form is the *only* multi-op packet that
-   needs no operand slot array. A mixed packet (A with a B/compare/multiply/transfer op) carries its
-   second op's operands in a **post-body slot bit-stream**, so packing those classes together needs a
+1. **General multi-unit packet packing** — the biggest remaining piece. The scheduler now packs two
+   independent arithmetic ops into one packet, and also an arithmetic op together with an
+   order op (minimum/maximum) when both carry plain register operands — both forms are slot-free and
+   hardware-confirmed. What still needs a **post-body slot bit-stream** is a packet whose second op
+   takes an *immediate* or a compare/multiply operand; packing those classes together needs a
    slot-array encoder subsystem (the layout is known from the sister project's spec). Until it exists,
-   mixed-class work is emitted one op per packet — correct, just not dense. This is the core
-   scheduling work the framework was built around, and it is a sizable new subsystem rather than an
-   increment.
-2. **Transfer / special forms** — still unmapped. Needs further analysis of the on-device transfer
-   path before the behaviour can be measured and modelled; tracked as an open investigation.
-3. **Remaining bit/shape operations** (negate, shift, exponent-extract) — low value and not blocking:
+   that mixed-class work is emitted one op per packet — correct, just not dense.
+2. **Runtime-indexed memory has landed (done).** A **phase register selects a slot in an on-chip
+   table bank** — the read/write pair that makes **wavetable lookup** (and, later, modulated delay)
+   possible. It is hardware-confirmed on a real unit: a value written at one index and read back at
+   that index round-trips, and two values written at two indices each read back their own, so the
+   address genuinely tracks the phase register rather than aliasing one cell. A `wavetable(table,
+   phase)` front-end operation and a worked wavetable-oscillator voice are built on it, sealed
+   bit-exact. The native hardware **delay-tap** helper (a fractional-delay read) is **not yet
+   modelled** — its multi-tap result behaviour needs measuring on silicon first — so modulated delay
+   is a tracked follow-up rather than shipped.
+3. **Remaining transfer / special forms** — the indexed read/write above is mapped; the rest of the
+   transfer path (broadcast loads, the delay-tap helper) is still an open investigation.
+4. **Remaining bit/shape operations** (negate, shift, exponent-extract) — low value and not blocking:
    reverse-subtract already covers negation, and a couple of the shaping encodings need re-measuring
    before they are trustworthy. Deferred until the structural item above is done.
 
@@ -206,5 +218,11 @@ authoring how-to; and **register spilling**, so a voice is no longer limited to 
 hardware re-check of the **feedback path** proved decisive: on silicon a state cell is written and read
 on a port distinct from the output port, which the emulator alone could not reveal — the generated code
 now uses the correct port, and a one-pole filter was confirmed running bit-identical to the emulator on
-a real unit. The remaining structural piece is **general multi-unit packing** beyond the slot-free AA
-form — a slot-array encoder for packets that mix an A-class op with a compare, multiply or transfer op.
+a real unit. Independent arithmetic-plus-order (minimum/maximum) packets with register operands now
+pack slot-free too, and **runtime register-indexed memory** landed and was hardware-confirmed — a phase
+register selects a slot in an on-chip table bank (write-then-read round-trips, and two indices read back
+their own values, so the address tracks the phase, not a single aliased cell). A `wavetable(table,
+phase)` operation and a wavetable-oscillator voice are built on it, sealed bit-exact. The remaining
+structural piece is **general multi-unit packing** beyond the slot-free forms — a slot-array encoder for
+packets whose second op needs immediate or compare/multiply operands; the native delay-tap helper for
+modulated delay is a tracked follow-up pending silicon measurement.

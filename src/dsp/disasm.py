@@ -9,7 +9,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from raw import unraw32  # noqa: E402
+from raw import raw32, unraw32  # noqa: E402
 from schedule import Program, ScheduledOp  # noqa: E402
 from emu import Emulator  # noqa: E402
 
@@ -47,6 +47,24 @@ def _decode_a_core(core):
     raise ValueError(f"unsupported ALU op {op} in A-class core 0x{core:04x}")
 
 
+def _decode_b_core(core):
+    """Decode one B-class core word (min/max/shape, header 0x0a02 family) to a ScheduledOp."""
+    op = (core >> 9) & 7
+    d = (core >> 12) - 8
+    if op == 0:
+        return ScheduledOp("min", d, ((core >> 6) & 7, core & 7), None)
+    if op == 2:
+        return ScheduledOp("max", d, ((core >> 6) & 7, core & 7), None)
+    if op == 7:
+        # Unary shape family: selector 2*mY + (Y>>3).
+        sel = 2 * ((core >> 4) & 3) + ((core >> 3) & 1)
+        name = {4: "wrap", 5: "tri", 2: "abs", 3: "clamp"}.get(sel)
+        if name is None:
+            raise ValueError(f"unsupported B-shape selector {sel} in 0x{core:04x}")
+        return ScheduledOp(name, d, (d,), None)
+    raise ValueError(f"unsupported B op {op} in core 0x{core:04x}")
+
+
 def disassemble(words):
     ops = []
     i = 0
@@ -67,6 +85,11 @@ def disassemble(words):
             # AA packet: two independent A-class ops, position order preserved.
             ops.append(_decode_a_core(words[i + 1]))
             ops.append(_decode_a_core(words[i + 2]))
+        elif h == 0x1603:
+            # AB packet: an independent A-class op then a B-class op (min/max). The measured
+            # class layout is A word first, then B word.
+            ops.append(_decode_a_core(words[i + 1]))
+            ops.append(_decode_b_core(words[i + 2]))
         elif h == 0x1b03:
             # Conditional select: cmp packet (3 words) + a latch packet + the cond packet
             # (0x2d04, two copy cores, condword). Recover one 'select' op (a != b) ? t : f.
@@ -92,22 +115,23 @@ def disassemble(words):
             ops.append(ScheduledOp("select", dst, (ra, rb, t, f), None))
             length = 3 + latch_len + (words[j] & 0x1F)   # span cmp + latch + cond
         elif h == 0x0A02:
-            core = words[i + 1]
-            op = (core >> 9) & 7
-            d = (core >> 12) - 8
-            if op == 0:
-                ops.append(ScheduledOp("min", d, ((core >> 6) & 7, core & 7), None))
-            elif op == 2:
-                ops.append(ScheduledOp("max", d, ((core >> 6) & 7, core & 7), None))
-            elif op == 7:
-                # Unary shape family: selector 2*mY + (Y>>3).
-                sel = 2 * ((core >> 4) & 3) + ((core >> 3) & 1)
-                name = {4: "wrap", 5: "tri", 2: "abs", 3: "clamp"}.get(sel)
-                if name is None:
-                    raise ValueError(f"unsupported B-shape selector {sel} in 0x{core:04x}")
-                ops.append(ScheduledOp(name, d, (d,), None))
+            ops.append(_decode_b_core(words[i + 1]))
+        elif h == 0x0B02:
+            # hset register form: h <- rSRC. h in bits 6-7 of the second word (base 0x40h0), reg low.
+            w2 = words[i + 1]
+            ops.append(ScheduledOp("hset", 4 + ((w2 >> 6) & 3), (w2 & 0xF,), None))
+        elif h == 0x0B03:
+            # hset immediate form: h <- scaled index K (third word). Recover the phase K/16384.
+            w2, k = words[i + 1], words[i + 2]
+            ops.append(ScheduledOp("hset", 4 + ((w2 >> 6) & 3), (), k / 16384.0))
+        elif h == 0x0C02:
+            # Indexed transfer on bank0: R>=8 field = store r(R-8); R<8 = load into rR. Y low nibble.
+            w2 = words[i + 1]
+            r, y = w2 >> 12, w2 & 0xF
+            if r >= 8:
+                ops.append(ScheduledOp("stidx", 0, (r - 8,), None, bank=0, y=y))
             else:
-                raise ValueError(f"unsupported B op {op} in packet 0x{h:04x}")
+                ops.append(ScheduledOp("ldidx", r, (), None, bank=0, y=y))
         elif h == 0x0C03:
             core = words[i + 1]
             k = words[i + 2] & 0x0FFF
@@ -131,16 +155,21 @@ def disassemble(words):
     return ops
 
 
-def run_words(words, init, out_cell, ticks):
+def run_words(words, init, out_cell, ticks, banks=None, bank_sizes=None):
     ops = disassemble(words)
     # Size the register file from the highest register index used. A store's
     # dst is a MEMORY WORD, not a register, so skip it (but keep its src reg).
     # Seed with -1 so a program with no registers yields n_regs = 0.
     regs = [-1]
     for op in ops:
-        if op.prim not in ("store", "store_state"):
+        # A store's dst is a memory word; hset's dst is a hidden register; stidx's dst is unused.
+        # None of these is a data register, so they do not size the register file.
+        if op.prim not in ("store", "store_state", "hset", "stidx"):
             regs.append(op.dst)
         regs.extend(op.src)
+    # Bank table data and init memory are not encoded in the word stream (like init, they are
+    # separate memory inputs), so the caller supplies them for the seal.
     prog = Program(ops=ops, state_cells={}, out_cell=out_cell,
-                   n_regs=max(regs) + 1, init=init)
+                   n_regs=max(regs) + 1, init=init,
+                   banks=banks or {}, bank_sizes=bank_sizes or {})
     return Emulator(prog).samples(ticks)

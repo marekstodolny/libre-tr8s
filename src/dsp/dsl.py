@@ -67,6 +67,10 @@ class Builder:
     def state(self, init: float) -> Node:
         return self._wrap(self.graph.state(init))
 
+    def wavetable(self, table, phase: Node) -> Node:
+        """Read a preloaded table at a runtime phase in [0, 1): table[floor(phase*len)]."""
+        return self._wrap(self.graph.wavetable(table, self._lift(phase)))
+
     # unary ops ---------------------------------------------------------
     def wrap(self, a: Node) -> Node:
         return self._wrap(self.graph.wrap(self._lift(a)))

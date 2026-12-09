@@ -24,23 +24,25 @@ move it up to **Done**. Two horizons: **near-term** (what we're doing now) and *
 - [ ] A **"hello world" by modifying the original image** — the smallest visual / UI change, as the
   template a modify-the-stock-image feature copies
 
-## Near-term — DSP voice framework
+## Near-term — DSP voice toolkit
 
-The public host-side toolchain for authoring voices
-([direction](docs/concepts/dsp-voice-framework.md)). The single-operation arithmetic set is built
-and hardware-confirmed bit-exact; what remains is structural, ranked (item 1 unblocks 2 and 3):
+The public host-side toolkit for authoring voices is **built and substantially complete** — see the
+**[DSP section](docs/dsp/index.md)** for the full picture and **[DSP roadmap](docs/dsp/roadmap.md)**
+for the authoritative status. Done and hardware-confirmed bit-exact: the whole pipeline (IR,
+optimizer, scheduler/allocator with register spilling, assembler, emulator, independent disassembler,
+Python front end), the single-operation arithmetic set, the multi-operation ops (conditional select,
+coefficient multiply-accumulate, Newton reciprocal), slot-free AA/AB packing, filter blocks + biquad
+design, and **runtime-indexed memory with wavetable voices** (sealed on silicon).
 
-- [ ] **Multi-unit packet packing** — pack several unit slots into one packet (today: one op per
-  packet). The core scheduling work, and the prerequisite for the two below
-- [ ] **Conditional execution** — the conditional packet + flags model, plus the front-end design
-  call for how a branch / select appears in the dataflow graph (shapes the public core — decided
-  deliberately, built on a branch, reviewed before it lands)
-- [ ] **Coefficient multiply-accumulate** — a product plus a separately-scaled term in one packet;
-  needs a short hardware-measurement campaign for the coefficient encoding, then folds in once
-  packing exists
-- [ ] **Reciprocal step** (Newton-Raphson) — a multi-output op; small emulator change
-- [ ] **Transfer / special forms** — still unmapped; needs more analysis of the on-device transfer
-  path before the behaviour can be measured
+What remains:
+
+- [ ] **General multi-unit packing** — a slot-array encoder for packets whose second op needs an
+  immediate or a compare/multiply operand (beyond the slot-free AA/AB forms). Additive, not a
+  rewrite; payoff is density → headroom. Best done demand-driven, when a voice needs it
+- [ ] **Modulated delay** (`tapreq`) — needs the multi-tap delay behaviour measured on silicon
+  before it can be encoded; a ring-buffer delay on the sealed indexed-memory ops is the fallback
+- [ ] **Multiple wavetables per program** — the indexed transfer addresses one bank today (a second
+  is rejected, not miscompiled); packing tables into one bank at offsets is a follow-up
 - [ ] Remaining bit/shape ops (negate, shift, exponent-extract) — low value, not blocking
   (reverse-subtract already covers negation; a couple of shaping encodings need re-measuring)
 

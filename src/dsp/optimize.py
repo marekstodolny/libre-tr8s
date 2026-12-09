@@ -78,6 +78,23 @@ def optimize(graph: Graph) -> Graph:
 
         nargs = tuple(mapping[id(a)] for a in v.args)
 
+        if v.op == 'idx_read':
+            # Preserve the wavetable's bank: carry its data and the node->bank map into the new
+            # graph (keyed by the new node). CSE two reads only when they hit the same bank AND
+            # the same (scaled) phase, since different tables scale the phase differently anyway.
+            bank = graph.bank_of[id(v)]
+            key = ('idx_read', id(nargs[0]), bank)
+            if key in cse:
+                mapping[id(v)] = cse[key]
+                continue
+            nv = new._node('idx_read', nargs)
+            new.bank_of[id(nv)] = bank
+            new.banks[bank] = dict(graph.banks[bank])
+            new.bank_sizes[bank] = graph.bank_sizes[bank]
+            cse[key] = nv
+            mapping[id(v)] = nv
+            continue
+
         # Constant folding: every operand already a constant -> evaluate exactly.
         # Guards keep optimize() strictly behaviour-preserving: an unknown op is left
         # for the scheduler's own check; a RAW-overflow (ValueError) is NOT raised here
