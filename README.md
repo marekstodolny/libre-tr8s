@@ -22,7 +22,7 @@ no longer ships updates.
 | A data-only change on a real unit — opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) | 🟢 Done |
 | Running our own code on the unit — live USB-MIDI [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek / poke / call) | 🟢 Done |
 | Decoding the DSP synthesis [instruction set](docs/analysis/internals/dsp-instruction-set.md) — behaviour measured on silicon | 🟢 Done |
-| A DSP [voice toolchain](docs/concepts/dsp-voice-framework.md) — author + emulate microcode for the synth engine | 🟡 In progress |
+| A DSP [voice toolkit](docs/dsp/index.md) — author, compile & emulate microcode for the synth engine (wavetable voices, hardware-sealed; packet-packing density still to come) | 🟢 Done |
 | First real bug fix or owner feature on the unit | 🟡 In progress |
 | Settling open hardware questions with the live monitor | 🟡 In progress |
 | A patch system — apply our changes to a user-sourced image | 🟡 In progress |
@@ -33,7 +33,8 @@ no longer ships updates.
 
 *The drum-synth DSP engine can't be rewritten by editing the ARM image — but it is **not** a closed
 door: its microcode ships inside the image, its instruction set is now **decoded by hardware
-measurement**, and a voice toolchain is underway (see
+measurement**, and a [voice toolkit](docs/dsp/index.md) is built — author, compile and emulate
+microcode offline, with hardware-sealed wavetable voices (see
 [Scope and ceiling](#scope-and-ceiling-set-expectations-honestly)).*
 
 → See **[ROADMAP.md](ROADMAP.md)** for the checklist, [Project status](#project-status) for detail,
@@ -97,9 +98,10 @@ That means owner modifications can reach **everything the ARM controls** — the
 UI/pages, MIDI and SysEx, file I/O, parameter handling, and *how* and *with what parameters*
 voices are triggered — while the drum-synthesis engine itself is not rewritten by image editing.
 That engine is a separate, deeper target: its instruction set is now decoded (hardware-measured)
-and a [voice toolchain](docs/concepts/dsp-voice-framework.md) to author and emulate microcode for it
-is in progress. Large playground on the ARM side; a genuine hardware project on the DSP side — not a
-closed door.
+and a [voice toolkit](docs/dsp/index.md) to author, compile and emulate microcode for it is built —
+the full pipeline (IR, scheduler, assembler, bit-exact emulator) with hardware-sealed voices,
+including runtime-indexed wavetable lookup. Large playground on the ARM side; a genuine hardware
+project on the DSP side — not a closed door.
 
 ## Repository layout
 
@@ -145,7 +147,7 @@ manufacturer's key or ciphertext — never enters the repo. Its layout is docume
 | A data-only change on a real unit | worked: four bytes of data opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) |
 | Running your own code on the unit | worked: a code-cave insertion runs a live [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek/poke/call) |
 | Decoding the DSP synthesis instruction set | done: behaviour measured on silicon, written up clean-room ([DSP instruction set](docs/analysis/internals/dsp-instruction-set.md)) |
-| A DSP voice toolchain | in progress — author + emulate microcode for the synth engine ([framework](docs/concepts/dsp-voice-framework.md)) |
+| A DSP voice toolkit | done — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices, packet-packing density still to come ([DSP section](docs/dsp/index.md)) |
 | Shipping a real bug fix / owner feature | **in progress** — the current focus |
 
 **Current goal:** turn the on-device foothold into the first real fix or feature — the "hello world"
