@@ -38,7 +38,8 @@ These are understood but not shipped, each for a concrete reason, not merely unf
 1. **General multi-unit packing** (the big remaining subsystem). Beyond the slot-free AA/AB forms, a
    packet whose second op needs an **immediate** or a compare/multiply operand must carry that operand
    in a **slot-array bit-stream** appended to the packet — a small constraint-layout encoder (the
-   layout is specified by the sister project). It is **additive**, not a rewrite: a new slot allocator
+   layout is specified by [`roland-plugout-reveng`](../similar-projects.md); see [prior work &amp;
+   credit](index.md#prior-work-and-credit)). It is **additive**, not a rewrite: a new slot allocator
    plus extensions to the assembler and disassembler; the emulator, IR and semantics are untouched. Its
    payoff is **density → headroom** (fewer packets per sample means more voices, higher rates, or more
    processing per voice, and larger patches fit the install window). Nothing built so far strains those

@@ -39,7 +39,22 @@ physical unit is a separate, owner-run concern (see [safety model](../concepts/s
 ## Where this came from
 
 The instruction behaviour was recovered by **running known microcode on a real unit and reading the
-results back** (see the evidence note), and cross-checked against an independent open model of the
-same BMC-DSP silicon from a sister reverse-engineering project. The toolkit is built only on what that
-measurement confirmed. For the longer "why it is shaped this way" essay, see [DSP voice framework —
+results back** (see the evidence note). The toolkit is built only on what that measurement confirmed.
+For the longer "why it is shaped this way" essay, see [DSP voice framework —
 direction](../concepts/dsp-voice-framework.md).
+
+## Prior work and credit
+
+This work stands on independent open reverse-engineering of the same BMC-DSP silicon, which we
+cross-check our measurements against:
+
+- **[roland-plugout-reveng](../similar-projects.md)** (`enorrmann`, MIT) — the best public
+  documentation of the BMC SoC and the DSP ISA, and the slot-array packet layout the future
+  [packing work](roadmap.md) will follow.
+- **[RolandRevEng](../similar-projects.md)** (`oscairn`) — a cross-model view of the same DSP family,
+  used to verify instruction encodings.
+
+We **copy no code, text, or firmware**: our primitives are re-derived and every behaviour is pinned on
+hardware; their documentation is the reference we confirm against. See [similar
+projects](../similar-projects.md) for what each project offers, its licence, and exactly how we use
+it.

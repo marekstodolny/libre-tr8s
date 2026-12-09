@@ -16,7 +16,8 @@ they are public in the code, and deliberately not re-tabulated as prose here.
 
 Every operation below is modelled in the toolkit as a **primitive** over the raw 32-bit word
 representation, and every primitive's result is checked against the hardware or against the independent
-open model of the silicon. The correctness contract is the [**seal**](toolkit.md#the-seal): the
+open model of the silicon (`roland-plugout-reveng` and `RolandRevEng` — see [prior work &amp;
+credit](index.md#prior-work-and-credit)). The correctness contract is the [**seal**](toolkit.md#the-seal): the
 assembler's own output, read back by an independent decoder and emulated, matches the emulator run
 directly — so the encoding has behavioural ground truth.
 
