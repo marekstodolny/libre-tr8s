@@ -5,6 +5,7 @@
 Registers and memory cells hold RAW words (ints); no float arithmetic occurs
 in the interpreter. unraw32 is applied only at the samples() boundary.
 """
+import math
 import os
 import sys
 
@@ -21,6 +22,12 @@ class Emulator:
         self.hidden = {4: 0, 5: 0, 6: 0, 7: 0}   # runtime index registers h4-h7
         self.banks = {b: dict(d) for b, d in program.banks.items()}   # deep copy of bank data
 
+    def _bank_index(self, bank, y) -> int:
+        # runtime index = floor(h6 * 16384) + Y, clamped into the bank's slot range (if sized).
+        idx = math.floor(unraw32(self.hidden[6]) * 16384) + y
+        size = self.program.bank_sizes.get(bank)
+        return max(0, min(idx, size - 1) if size is not None else idx)
+
     def _tick(self) -> int:
         mem, regs = self.mem, self.regs
         for op in self.program.ops:
@@ -32,6 +39,14 @@ class Emulator:
                 regs[op.dst] = regs[op.src[0]]
             elif op.prim in ('store', 'store_state'):
                 mem[op.dst] = regs[op.src[0]]
+            elif op.prim == 'hset':
+                # set a hidden index register h4-h7 (op.dst names which): register form stores
+                # the raw word, immediate form the phase (both read via unraw32 at index time).
+                self.hidden[op.dst] = regs[op.src[0]] if op.src else raw32(op.imm)
+            elif op.prim == 'stidx':
+                self.banks.setdefault(op.bank, {})[self._bank_index(op.bank, op.y)] = regs[op.src[0]]
+            elif op.prim == 'ldidx':
+                regs[op.dst] = self.banks.get(op.bank, {}).get(self._bank_index(op.bank, op.y), 0)
             elif op.prim == 'newton':
                 # A.newton: Newton-Raphson reciprocal step, 3 coupled writes. src = (D, D+1, Y);
                 # all three reads come from the pre-op register file (parallel commit), then

@@ -60,6 +60,52 @@ class TestEmu(unittest.TestCase):
     def test_zero_ticks(self):
         self.assertEqual(Emulator(schedule(build_test_phasor_graph())).samples(0), [])
 
+    # --- runtime-indexed memory: hset / stidx / ldidx -----------------------------------------
+    def _roundtrip(self, phase, y=0, bank=0, bank_sizes=None, banks=None):
+        """store r0 at bank[floor(h6*16384)+y], load into r1, emit r1. Returns (out, emu)."""
+        ops = [ScheduledOp('const', 0, (), 0.5),
+               ScheduledOp('hset', 6, (), phase),
+               ScheduledOp('stidx', 0, (0,), None, bank=bank, y=y),
+               ScheduledOp('ldidx', 1, (), None, bank=bank, y=y),
+               ScheduledOp('store', 0, (1,), None)]
+        prog = Program(ops, {}, 0, 2, {}, banks or {}, bank_sizes or {})
+        emu = Emulator(prog)
+        return emu.run(1)[0], emu
+
+    def test_stidx_ldidx_roundtrip(self):
+        out, _ = self._roundtrip(0.25)
+        self.assertEqual(out, raw32(0.5))
+
+    def test_indexing_tracks_h6(self):
+        # two values at two indices, read each back -> each its own (true runtime indexing).
+        ops = [ScheduledOp('const', 0, (), 0.5), ScheduledOp('const', 1, (), -0.25),
+               ScheduledOp('hset', 6, (), 0.25), ScheduledOp('stidx', 0, (0,), None, bank=0, y=0),
+               ScheduledOp('hset', 6, (), 0.5), ScheduledOp('stidx', 0, (1,), None, bank=0, y=0),
+               ScheduledOp('hset', 6, (), 0.25), ScheduledOp('ldidx', 2, (), None, bank=0, y=0),
+               ScheduledOp('store', 0, (2,), None)]
+        self.assertEqual(Emulator(Program(ops, {}, 0, 3, {})).run(1)[0], raw32(0.5))
+        ops[-2:] = [ScheduledOp('hset', 6, (), 0.5), ScheduledOp('ldidx', 2, (), None, bank=0),
+                    ScheduledOp('store', 0, (2,), None)]
+        self.assertEqual(Emulator(Program(ops, {}, 0, 3, {})).run(1)[0], raw32(-0.25))
+
+    def test_h6_floor_fractional(self):
+        # floor(phase*16384) selects the slot; exact power-of-two fractions are exact in RAW.
+        for phase, idx in [(0.0, 0), (0.25, 4096), (0.5, 8192), (0.75, 12288)]:
+            _, emu = self._roundtrip(phase)
+            self.assertIn(idx, emu.banks[0], f'phase {phase} -> slot {idx}')
+
+    def test_index_clamps_in_range(self):
+        # phase*16384 = 20 exceeds a size-16 bank -> clamps to slot 15 (deterministic, no crash).
+        _, emu = self._roundtrip(20 / 16384, bank_sizes={0: 16})
+        self.assertIn(15, emu.banks[0])
+        self.assertNotIn(20, emu.banks[0])
+
+    def test_h6_defaults_zero(self):
+        # ldidx with no prior hset reads slot 0 (+ y). Preload bank0[0].
+        ops = [ScheduledOp('ldidx', 1, (), None, bank=0, y=0), ScheduledOp('store', 0, (1,), None)]
+        prog = Program(ops, {}, 0, 2, {}, {0: {0: raw32(0.125)}})
+        self.assertEqual(Emulator(prog).run(1)[0], raw32(0.125))
+
     def test_emulator_has_hidden_and_banks(self):
         # Runtime-indexed memory state: hidden index registers h4-h7 default 0; banks seed
         # from Program.banks (index -> raw word), copied so a tick cannot mutate the program.

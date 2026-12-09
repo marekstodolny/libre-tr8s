@@ -39,6 +39,7 @@ class Program:
     n_regs: int
     init: dict          # memory word -> initial value
     banks: dict = field(default_factory=dict)   # bank id -> {index: initial raw word}
+    bank_sizes: dict = field(default_factory=dict)   # bank id -> slot count (clamps index); unbounded if absent
 
 
 def _topo(graph: Graph) -> list:
