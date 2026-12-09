@@ -270,7 +270,12 @@ def _transfer_cell(op):
 def _mem_independent(a, b):
     """True if memory ops a,b cannot alias. Transfer cells are statically known: two ops
     conflict when they hit the same cell and either writes. Any indexed op (address not
-    statically known) is conservatively treated as aliasing everything."""
+    statically known) is conservatively treated as aliasing everything.
+
+    SOLE guard for the hardware parallel-commit contract on transfer pairs, and NOT covered
+    by the assemble<->emulate seal (both sides run sequentially, so a wrongly-packed aliasing
+    pair would still match). Change only with hardware reasoning, never on green tests.
+    """
     if a.prim in ('stidx', 'ldidx') or b.prim in ('stidx', 'ldidx'):
         return False
     if _transfer_cell(a) != _transfer_cell(b):
@@ -286,7 +291,12 @@ def _regs_independent(a, b):
 
 def _packable_transfers(a, b):
     """True if a,b are both slot-reference transfers, register-independent, and
-    memory-alias-safe (a store never packs with an equal-address load or store)."""
+    memory-alias-safe (a store never packs with an equal-address load or store).
+
+    SOLE guard for the hardware parallel-commit contract on transfer pairs, and NOT covered
+    by the assemble<->emulate seal (both sides run sequentially, so a wrongly-packed aliasing
+    pair would still match). Change only with hardware reasoning, never on green tests.
+    """
     if _transfer_core(a) is None or _transfer_core(b) is None:
         return False
     return _regs_independent(a, b) and _mem_independent(a, b)

@@ -448,6 +448,7 @@ class TestTransferPacking(unittest.TestCase):
         prog = Program(ops, {}, 0, 5, {7: 0.25})
         packed = assemble(prog, pack=True)
         self.assertLess(self._nn(packed), self._nn(assemble(prog)))
+        self.assertTrue(0x1e05 in packed or 0x1804 in packed)   # packing really happened
         self.assertEqual(run_words(packed, {7: 0.25}, 0, 3), Emulator(prog).samples(3))
 
     def test_dependent_store_load_not_packed(self):
@@ -490,6 +491,46 @@ class TestTransferPacking(unittest.TestCase):
                                     ScheduledOp('store', 1, (0,), None)]
             w = assemble(Program(ops, {}, 0, 3, {}), pack=True)
             self.assertNotIn(0x1804, w)
+
+
+    def test_load_not_hoisted_across_same_cell_store(self):
+        # add r2; store_state C <- r2 (RAW on the add, so it cannot pair); load_state r3 <- C
+        # WOULD pair with the add as an AT packet by hoisting past the store -- only the
+        # memory-hoist guard forbids it (registers alone allow it).
+        ops = [ScheduledOp('const', 0, (), 0.1), ScheduledOp('const', 1, (), 0.2),
+               ScheduledOp('add', 2, (0, 1), None),
+               ScheduledOp('store_state', 5, (2,), None),
+               ScheduledOp('load_state', 3, (), None, cell=5),
+               ScheduledOp('store', 0, (3,), None)]
+        prog = Program(ops, {}, 0, 4, {5: 0.3})
+        packed = assemble(prog, pack=True)
+        want = Emulator(prog).samples(4)
+        self.assertEqual(run_words(packed, {5: 0.3}, 0, 4), want)
+        self.assertEqual(run_words(assemble(prog, pack=False), {5: 0.3}, 0, 4), want)
+
+    def test_seeded_fuzz_transfer_pack_seal(self):
+        import random
+        rng = random.Random(8675309)
+        init = {1: 0.1, 2: -0.2, 3: 0.3}
+        packed_count = 0
+        for _ in range(500):
+            ops = [ScheduledOp('const', r, (), 0.05 * (r + 1)) for r in range(6)]
+            for _ in range(rng.randint(4, 10)):
+                k = rng.choice(('store', 'store_state', 'load_state', 'add', 'mul', 'min'))
+                if k == 'load_state':
+                    ops.append(ScheduledOp(k, rng.randrange(6), (), None, cell=rng.randint(1, 3)))
+                elif k in ('store', 'store_state'):
+                    ops.append(ScheduledOp(k, rng.randint(1, 3), (rng.randrange(6),), None))
+                else:
+                    ops.append(ScheduledOp(k, rng.randrange(6), (rng.randrange(6), rng.randrange(6)), None))
+            base = Program(ops, {}, 0, 6, init)
+            packed = assemble(base, pack=True)
+            if 0x1e05 in packed or 0x1804 in packed:
+                packed_count += 1
+            for c in (0, 1, 2, 3):
+                prog = Program(ops, {}, c, 6, init)
+                self.assertEqual(run_words(packed, init, c, 3), Emulator(prog).samples(3))
+        self.assertGreater(packed_count, 100)
 
 
 if __name__ == '__main__':
