@@ -59,6 +59,68 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(sa.words()[1], 0x3000)
         self.assertEqual(nxt, 32)
 
+    def test_sequential_skips_adjacent_references(self):
+        sa = SlotArray(0, 3)
+        sa.claim_reference(0, 0x0400)
+        sa.claim_reference(1, 0x0401)
+        nxt = sa.overlay_immediate(0x3000, 16)
+        self.assertEqual(sa.words(), [0x0400, 0x0401, 0x3000])
+        self.assertEqual(nxt, 48)
+
+    def test_imm24(self):
+        sa = SlotArray(0, 2)
+        sa.overlay_immediate(imm_bits_from_raw(0x12345600, 24), 24, at_bit=0)
+        self.assertEqual(sa.words(), [0x1234, 0x5600])
+
+    def test_two_sequential_reads_advance(self):
+        sa = SlotArray(0, 2)
+        self.assertEqual(sa.overlay_immediate(0x1111, 16), 16)
+        self.assertEqual(sa.overlay_immediate(0x2222, 16), 32)
+        self.assertEqual(sa.words(), [0x1111, 0x2222])
+
+    def test_overrun_raises(self):
+        sa = SlotArray(0, 1)
+        with self.assertRaises(SlotError):
+            sa.overlay_immediate(0xFFFFFF, 24, at_bit=0)
+        with self.assertRaises(SlotError):
+            sa.overlay_immediate(1, 16, at_bit=16)
+
+    def test_imm_vs_imm_disagree(self):
+        sa = SlotArray(0, 1)
+        sa.overlay_immediate(0x2800, 16, at_bit=0)
+        with self.assertRaises(SlotError):
+            sa.overlay_immediate(0x3000, 16, at_bit=0)
+
+    def test_imm_then_conflicting_claim(self):
+        sa = SlotArray(0, 1)
+        sa.overlay_immediate(0x2800, 16, at_bit=0)
+        with self.assertRaises(SlotError):
+            sa.claim_fixed(0, 0x4200)
+        with self.assertRaises(SlotError):
+            sa.claim_reference(0, 0x4200)
+        sa.claim_fixed(0, 0x2800)
+
+    def test_imm_on_n_owner(self):
+        sa = SlotArray(0, 1)
+        sa.take_n([0x2800])
+        sa.overlay_immediate(0x2800, 16, at_bit=0)
+        with self.assertRaises(SlotError):
+            sa.overlay_immediate(0x3000, 16, at_bit=0)
+
+    def test_kind_mismatch_raises(self):
+        sa = SlotArray(0, 1)
+        sa.claim_reference(0, 0x0400)
+        with self.assertRaises(SlotError):
+            sa.claim_fixed(0, 0x0400)
+
+    def test_input_validation(self):
+        sa = SlotArray(0, 2)
+        for args in ((0, 0), (0, -1), (0x10000, 16), (-1, 16)):
+            with self.assertRaises(SlotError):
+                sa.overlay_immediate(*args, at_bit=0)
+        with self.assertRaises(SlotError):
+            imm_bits_from_raw(0, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -34,6 +34,8 @@ class Occupant:
 
 def imm_bits_from_raw(raw32_value, nbits):
     """Top ``nbits`` of a 32-bit raw word, as an int."""
+    if not 0 < nbits <= 32:
+        raise SlotError("nbits %d out of range" % nbits)
     return (raw32_value & 0xFFFFFFFF) >> (32 - nbits)
 
 
@@ -55,7 +57,7 @@ class SlotArray:
         cur = self._owner[idx]
         if cur is not None and cur.kind == Occupant.IMM:
             cur = None  # immediate-only word: bits checked below
-        if cur is not None and cur.value != value:
+        if cur is not None and (cur.value != value or cur.kind != kind):
             raise SlotError("slot %d already owned: %r vs %#06x" % (idx, cur, value))
         for i in range(16):
             b = (value >> (15 - i)) & 1
@@ -83,12 +85,17 @@ class SlotArray:
         return slot_index << 1
 
     def overlay_immediate(self, bits, nbits, at_bit=None):
+        if nbits <= 0:
+            raise SlotError("nbits must be positive")
+        if bits < 0 or bits >> nbits:
+            raise SlotError("immediate %#x does not fit in %d bits" % (bits, nbits))
         sequential = at_bit is None
         pos = self._cursor if sequential else at_bit
-        if sequential and pos % 16 == 0 and pos // 16 < self.size:
+        while sequential and pos % 16 == 0 and pos // 16 < self.size:
             o = self._owner[pos // 16]
-            if o is not None and o.kind == Occupant.REF:
-                pos += 16
+            if o is None or o.kind != Occupant.REF:
+                break
+            pos += 16
         if pos < 0 or pos + nbits > self.size * 16:
             raise SlotError("immediate of %d bits at bit %d overruns array" % (nbits, pos))
         new = []
