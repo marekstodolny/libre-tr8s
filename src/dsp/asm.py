@@ -127,7 +127,16 @@ def _a_core(op):
 def _packable_pair(a, b):
     """True if A-class ops a,b can share one packet: both single-word A-class and
     register-independent (no read-after-write, write-after-write, or write-after-read
-    between them), so order of commit cannot matter."""
+    between them), so order of commit cannot matter.
+
+    This check is the SOLE guard for the hardware's parallel-commit contract, and it is
+    not covered by the assemble<->emulate seal: `run_words(assemble(...))` and the
+    emulator both run sequentially, so a wrongly-packed *dependent* pair would still
+    produce matching samples on both sides and pass every fuzz test while being wrong on
+    silicon (where the two ops read the pre-packet register file, with no intra-packet
+    forwarding). Change this independence test only with hardware reasoning, never on the
+    strength of green tests.
+    """
     if _a_core(a) is None or _a_core(b) is None:
         return False
     return (a.dst != b.dst
