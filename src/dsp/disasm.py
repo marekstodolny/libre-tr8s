@@ -65,6 +65,27 @@ def _decode_b_core(core):
     raise ValueError(f"unsupported B op {op} in core 0x{core:04x}")
 
 
+def _decode_transfer(w, slots):
+    """Decode one slot-addressed transfer word (class 0xFE port) against a slot array.
+
+    Same field split as the single-transfer 0x0c03 packet; the address word comes from
+    slots[Y>>1]. An odd Y has no slot meaning and is rejected, never guessed.
+    """
+    y = w & 0xF
+    if y & 1:
+        raise ValueError(f"transfer word 0x{w:04x}: odd Y nibble {y} has no slot")
+    idx = y >> 1
+    if idx >= len(slots):
+        raise ValueError(f"transfer word 0x{w:04x}: slot {idx} outside slot array of {len(slots)}")
+    d = w >> 12
+    k = slots[idx] & 0x0FFF
+    port = w & 0x0FF0
+    if d >= 8:
+        prim = "store" if port == 0x0FE0 else "store_state"
+        return ScheduledOp(prim, k, (d - 8,), None)
+    return ScheduledOp("load_state", d, (), None, cell=k)
+
+
 def disassemble(words):
     ops = []
     i = 0
@@ -142,6 +163,23 @@ def disassemble(words):
                 ops.append(ScheduledOp(prim, k, (d - 8,), None))
             else:
                 ops.append(ScheduledOp("load_state", d, (), None, cell=k))
+        elif (h >> 5) == 0x0F0 and length == 5:
+            # TTRR packet: two transfer words then a 2-entry slot array.
+            body = words[i + 1:i + length]
+            if len(body) != 4:
+                raise ValueError("TTRR: truncated packet")
+            slots = body[2:]
+            ops.append(_decode_transfer(body[0], slots))
+            ops.append(_decode_transfer(body[1], slots))
+        elif (h >> 5) == 0x0C0 and length >= 4:
+            # AT packet: an A-class ALU core word, one transfer word, then the slot array.
+            # (A-class only: an A sum8 and a B word are not distinguishable by core alone.)
+            body = words[i + 1:i + length]
+            if len(body) != length - 1:
+                raise ValueError("AT: truncated packet")
+            slots = body[2:]
+            ops.append(_decode_a_core(body[0]))
+            ops.append(_decode_transfer(body[1], slots))
         elif h == 0x0803:
             # M-class coefficient MAC: x*y + c*z. w1 = D,op1,X,Y ; w2 = Z,op2,C.
             w1, w2 = words[i + 1], words[i + 2]

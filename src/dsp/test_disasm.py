@@ -342,6 +342,49 @@ class TestDisasm(unittest.TestCase):
         self.assertEqual(run_words(assemble(prog), prog.init, prog.out_cell, 0), [])
 
 
+    def test_disasm_ttrr_two_stores_match_single(self):
+        a = disassemble([0x0c03, (9 << 12) | 0x0fe0, 0xa000 | 0x123])
+        b = disassemble([0x0c03, (10 << 12) | 0x0ff0, 0xa000 | 0x045])
+        ops = disassemble([0x1e05, (9 << 12) | 0x0fe0, (10 << 12) | 0x0ff2,
+                           0xa000 | 0x123, 0xa000 | 0x045])
+        self.assertEqual(ops, a + b)
+        self.assertEqual([o.prim for o in ops], ["store", "store_state"])
+
+    def test_disasm_ttrr_load_and_store(self):
+        l = disassemble([0x0c03, (3 << 12) | 0x0ff0, 0xa000 | 0x010])
+        s = disassemble([0x0c03, (8 + 2 << 12) | 0x0fe0, 0xa000 | 0x020])
+        ops = disassemble([0x1e05, (3 << 12) | 0x0ff0, (10 << 12) | 0x0fe2,
+                           0xa000 | 0x010, 0xa000 | 0x020])
+        self.assertEqual(ops, l + s)
+
+    def test_disasm_ttrr_sister_structure(self):
+        ops = disassemble([0x1e05, 0x0fe0, 0x9fe2, 0x0400, 0x0401])
+        self.assertEqual(len(ops), 2)
+        self.assertEqual((ops[0].prim, ops[0].dst, ops[0].cell), ("load_state", 0, 0x400))
+        self.assertEqual((ops[1].prim, ops[1].dst, ops[1].src), ("store", 0x401, (1,)))
+
+    def test_disasm_at_alu_plus_store(self):
+        alu = disassemble([0x0902, 0x2C01])
+        st = disassemble([0x0c03, (10 << 12) | 0x0fe0, 0xa000 | 0x0ab])
+        ops = disassemble([0x1804, 0x2C01, (10 << 12) | 0x0fe0, 0xa000 | 0x0ab])
+        self.assertEqual(ops, alu + st)
+
+    def test_disasm_at_followed_by_next_packet(self):
+        ops = disassemble([0x1804, 0x2C01, (10 << 12) | 0x0fe0, 0xa000 | 0x0ab,
+                           0x0902, 0x2C01])
+        self.assertEqual([o.prim for o in ops], ["add", "store", "add"])
+
+    def test_disasm_odd_y_deterministic(self):
+        # An odd Y has no slot: rejected, never silently misdecoded.
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                disassemble([0x1e05, (9 << 12) | 0x0fe1, (10 << 12) | 0x0fe2,
+                             0xa000 | 1, 0xa000 | 2])
+
+    def test_disasm_slot_out_of_range_rejected(self):
+        with self.assertRaises(ValueError):
+            disassemble([0x1804, 0x2C01, (10 << 12) | 0x0fe2, 0xa000 | 1])
+
     def test_decode_memory_ops(self):
         self.assertEqual(disassemble([0x0b03, 0x4090, 0x1000])[0],
                          ScheduledOp("hset", 6, (), 0.25))
