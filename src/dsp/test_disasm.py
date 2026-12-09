@@ -397,6 +397,35 @@ class TestDisasm(unittest.TestCase):
         self.assertEqual(disassemble([0x0c02, 0x2280])[0],
                          ScheduledOp("ldidx", 2, (), None, bank=0, y=0))
 
+    def test_disasm_const_single_still_works(self):
+        op = self.one([0x0904, 0x1430, 0x2800, 0x0000])
+        self.assertEqual((op.prim, op.dst, op.src), ("const", 1, ()))
+        self.assertEqual(op.imm, unraw32(0x28000000))
+
+    def test_disasm_aa_const_plus_a(self):
+        movi, a_core = (3 << 12) | 0x0070, 0x6000 | (6 << 9) | (1 << 6) | 2   # const r3 ; add r6 = r1 + r2
+        ops = disassemble([0x1505, movi, a_core, 0x2800, 0x0000])
+        want = disassemble([0x0904, movi, 0x2800, 0x0000]) + disassemble([0x0902, a_core])
+        self.assertEqual(ops, want)
+        self.assertEqual([o.prim for o in ops], ["const", "add"])
+
+    def test_disasm_aa_imm16_and_imm24(self):
+        a_core = 0x6000 | (6 << 9) | (1 << 6) | 2
+        # imm16 (mY=1, Y=0): top 16 bits only
+        ops = disassemble([0x1505, 0x2050, a_core, 0x2800, 0x0000])
+        self.assertEqual(ops[0].imm, unraw32(0x28000000))
+        # imm24 (mY=2, Y=1): bytes 1..3 of the stream, value in the top 24 bits
+        ops = disassemble([0x1505, 0x2061, a_core, 0xff28, 0x0000])
+        self.assertEqual((ops[0].prim, ops[0].dst), ("const", 2))
+        self.assertEqual(ops[0].imm, unraw32(0x28000000))
+        # imm16 at byte 2 reads the second slot word
+        ops = disassemble([0x1505, 0x2052, a_core, 0x0000, 0x2800])
+        self.assertEqual(ops[0].imm, unraw32(0x28000000))
+
+    def test_disasm_aa_imm_overrun_rejected(self):
+        with self.assertRaises(ValueError):
+            disassemble([0x1505, 0x2073, 0x6000, 0x2800, 0x0000])   # imm32 at byte 3
+
 
 if __name__ == "__main__":
     unittest.main()

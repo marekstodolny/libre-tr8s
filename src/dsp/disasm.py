@@ -86,6 +86,47 @@ def _decode_transfer(w, slots):
     return ScheduledOp("load_state", d, (), None, cell=k)
 
 
+_IMM_BITS = {1: 16, 2: 24, 3: 32}
+
+
+def _read_imm(core, slots):
+    """Read the immediate a unit word (mY != 0) carries from the slot stream.
+
+    Width comes from mY, start bit is 8*Y, MSB-first; the value sits in the TOP nbits of a raw32.
+    """
+    nbits = _IMM_BITS[(core >> 4) & 3]
+    start = 8 * (core & 15)
+    stream = 0
+    for w in slots:
+        stream = (stream << 16) | w
+    total = 16 * len(slots)
+    if start + nbits > total:
+        raise ValueError(f"unit 0x{core:04x}: immediate overruns the {len(slots)}-word slot array")
+    val = (stream >> (total - start - nbits)) & ((1 << nbits) - 1)
+    return unraw32(val << (32 - nbits))
+
+
+def _decode_imm_unit(core, slots):
+    """Decode a unit word whose mY != 0 (immediate-bearing). Only the movi form maps today."""
+    if (core >> 12) < 8 and (core >> 9) & 7 == 0 and (core >> 6) & 7 == 1:
+        return ScheduledOp("const", core >> 12, (), _read_imm(core, slots))
+    raise ValueError(f"unsupported immediate-bearing unit 0x{core:04x}")
+
+
+def _decode_aa_slots(body):
+    """AA-class packet with a slot array: two A-class units then the slot stream."""
+    if len(body) < 3:
+        raise ValueError("AA slot packet: truncated")
+    slots = body[2:]
+    ops = []
+    for core in body[:2]:
+        if (core >> 4) & 3:
+            ops.append(_decode_imm_unit(core, slots))
+        else:
+            ops.append(_decode_a_core(core))
+    return ops
+
+
 def disassemble(words):
     ops = []
     i = 0
@@ -106,6 +147,11 @@ def disassemble(words):
             # AA packet: two independent A-class ops, position order preserved.
             ops.append(_decode_a_core(words[i + 1]))
             ops.append(_decode_a_core(words[i + 2]))
+        elif (h >> 5) == 0x0A8 and length >= 4:
+            body = words[i + 1:i + length]
+            if len(body) != length - 1:
+                raise ValueError("AA: truncated packet")
+            ops.extend(_decode_aa_slots(body))
         elif h == 0x1603:
             # AB packet: an independent A-class op then a B-class op (min/max). The measured
             # class layout is A word first, then B word.
