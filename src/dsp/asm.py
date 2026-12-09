@@ -248,6 +248,21 @@ TTRR_HEADER = 0x1e05     # cls 0x0f0, len 5: header, 2 transfer words, 2 referen
 AT_HEADER = 0x1804       # cls 0x0c0, len 4: header, A core word, transfer word, 1 reference slot
 _MEM_PRIMS = frozenset({'store', 'store_state', 'load_state', 'stidx', 'ldidx'})
 
+# HARDWARE-CONFIRMED (controller live measurement, v3.00, measure_slotpack): an AT packet
+# [AT_HEADER, A_core, transfer, ref] dispatches BOTH units in parallel-commit -- the A-class op
+# and the memory transfer each took effect, with results read bit-exact on the reliable 0x100 cell
+# (A result 0.75 and the transfer's stored value, both matching their stand-alone values, chip-exact
+# operands). So an independent A-op fused with a slot-reference transfer is sound on silicon, under
+# the same register-independence guard as AA/AB. AT packing is therefore enabled.
+#
+# NOT confirmed: the TWO-transfer form (TTRR, store+store). The same probe could not get a clean,
+# repeatable parallel-commit read for two stores sharing one packet (the per-unit routed read showed
+# the 0x100-targeted store not committing, while a both-cells diagnostic was confounded by
+# poke/commit timing) -- murky, not a confirmation. Two stores in one packet may have a commit
+# limitation our rig can't yet pin. TTRR is left OFF by default pending a dedicated measurement
+# campaign; the encoder/decoder/seal for it stay (behind this gate), fully offline-verified.
+_TTRR_HW_CONFIRMED = False
+
 
 def _transfer_core(op):
     """(kind, r_field, ref_word, port) of a slot-reference transfer op, else None.
@@ -477,7 +492,7 @@ def _emit_one(op) -> list:
 LATCH_SCRATCH_REG = 7
 
 
-def assemble(program, pack=False) -> list:
+def assemble(program, pack=False, allow_ttrr=_TTRR_HW_CONFIRMED) -> list:
     if program.n_regs > MAX_REGS:
         raise ValueError(f'program needs {program.n_regs} registers; max {MAX_REGS}')
     # The indexed transfer (stidx/ldidx) encodes no bank field: on silicon there is a single
@@ -512,7 +527,7 @@ def assemble(program, pack=False) -> list:
             i += 1
             continue
         partner = _find_partner(ops, i, consumed) if pack else None
-        xpartner = _find_xfer_partner(ops, i, consumed) if (pack and partner is None) else None
+        xpartner = _find_xfer_partner(ops, i, consumed, allow_ttrr) if (pack and partner is None) else None
         ipartner = _find_imm_partner(ops, i, consumed) if (pack and partner is None and xpartner is None) else None
         if xpartner is None and ipartner is not None:
             xpartner = ipartner
@@ -554,7 +569,7 @@ def _find_partner(ops, i, consumed):
     return None
 
 
-def _find_xfer_partner(ops, i, consumed):
+def _find_xfer_partner(ops, i, consumed, allow_ttrr=_TTRR_HW_CONFIRMED):
     """(index, packet words) for the nearest later op that fuses with ops[i] as a TTRR
     (transfer+transfer) or AT (A-class ALU + transfer) packet, or None. Hoist safety reuses
     `_can_hoist` for registers plus a memory-alias check for transfers."""
@@ -571,7 +586,9 @@ def _find_xfer_partner(ops, i, consumed):
             break
         b_xfer = _transfer_core(b) is not None
         if a_xfer and b_xfer:
-            ok = _packable_transfers(a, b) and _mem_can_hoist(b, spanned)
+            # TTRR (two transfers) is not hardware-confirmed -- off unless the caller opts in
+            # (allow_ttrr); defaults to _TTRR_HW_CONFIRMED (False). AT below is confirmed and always on.
+            ok = (allow_ttrr and _packable_transfers(a, b) and _mem_can_hoist(b, spanned))
             packet = _ttrr_words(a, b) if ok else None
         elif a_xfer and _a_core(b) is not None:
             ok = _packable_at(b, a)

@@ -433,10 +433,20 @@ class TestTransferPacking(unittest.TestCase):
         return [ScheduledOp('const', 0, (), 0.1), ScheduledOp('const', 1, (), 0.4)]
 
     def test_pack_two_independent_stores_shrinks(self):
+        # TTRR (two-transfer) packing is HW-unconfirmed and off by default; opt in to exercise it.
         prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
                                          ScheduledOp('store', 1, (1,), None)], {}, 0, 2, {})
-        self.assertLess(self._nn(assemble(prog, pack=True)), self._nn(assemble(prog, pack=False)))
-        self.assertIn(0x1e05, assemble(prog, pack=True))
+        self.assertLess(self._nn(assemble(prog, pack=True, allow_ttrr=True)),
+                        self._nn(assemble(prog, pack=False)))
+        self.assertIn(0x1e05, assemble(prog, pack=True, allow_ttrr=True))
+
+    def test_ttrr_off_by_default(self):
+        # The default packing policy excludes the unconfirmed TTRR form: two independent stores do
+        # NOT fuse unless allow_ttrr=True. (AT and immediate packing stay on -- they are confirmed.)
+        prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
+                                         ScheduledOp('store', 1, (1,), None)], {}, 0, 2, {})
+        self.assertNotIn(0x1e05, assemble(prog, pack=True))
+        self.assertIn(0x1e05, assemble(prog, pack=True, allow_ttrr=True))
 
     def test_pack_seal_transfers(self):
         ops = self._consts() + [
@@ -464,9 +474,9 @@ class TestTransferPacking(unittest.TestCase):
                ScheduledOp('ldidx', 1, (), None, bank=0, y=0),
                ScheduledOp('const', 2, (), 0.5),
                ScheduledOp('store', 3, (2,), None), ScheduledOp('store', 0, (2,), None)]
-        w = assemble(Program(ops, {}, 0, 3, {}), pack=True)
+        w = assemble(Program(ops, {}, 0, 3, {}), pack=True, allow_ttrr=True)
         self.assertIn(0x0c02, w)          # ldidx kept as indexed mode packet
-        self.assertIn(0x1e05, w)          # the two stores pack
+        self.assertIn(0x1e05, w)          # the two stores pack (TTRR opted in)
         self.assertEqual(w.count(0x0c02), 1)
 
     def test_pack_off_is_byte_identical(self):

@@ -89,7 +89,9 @@ class TestSealFuzz(unittest.TestCase):
         n_packed = n_ref = n_imm = 0
         for n in range(N_PROGRAMS):
             prog = gen_program(rng)
-            packed = assemble(prog, pack=True)
+            # allow_ttrr=True keeps the unconfirmed two-transfer form under continuous seal coverage
+            # (its encoder is correct offline; it is only gated out of the default packing policy).
+            packed = assemble(prog, pack=True, allow_ttrr=True)
             plain = assemble(prog, pack=False)
             want = Emulator(prog).samples(TICKS)
             self.assertEqual(run_words(plain, {}, 0, TICKS), want, f'unpacked, program {n}')
