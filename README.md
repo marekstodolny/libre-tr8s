@@ -22,7 +22,8 @@ no longer ships updates.
 | A data-only change on a real unit — opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) | 🟢 Done |
 | Running our own code on the unit — live USB-MIDI [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek / poke / call) | 🟢 Done |
 | Decoding the DSP synthesis [instruction set](docs/analysis/internals/dsp-instruction-set.md) — behaviour measured on silicon | 🟢 Done |
-| A DSP [voice toolkit](docs/dsp/index.md) — author, compile & emulate microcode for the synth engine (wavetable voices, hardware-sealed; packet-packing density still to come) | 🟢 Done |
+| A DSP [voice toolkit](docs/dsp/index.md) — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices | 🟢 Done |
+| DSP packet-packing & remaining ops — denser packets for throughput headroom, plus modulated delay, multi-wavetable, bit/shape ops ([DSP roadmap](docs/dsp/roadmap.md)) | 🔴 Not yet |
 | First real bug fix or owner feature on the unit | 🟡 In progress |
 | Settling open hardware questions with the live monitor | 🟡 In progress |
 | A patch system — apply our changes to a user-sourced image | 🟡 In progress |
@@ -147,7 +148,8 @@ manufacturer's key or ciphertext — never enters the repo. Its layout is docume
 | A data-only change on a real unit | worked: four bytes of data opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) |
 | Running your own code on the unit | worked: a code-cave insertion runs a live [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek/poke/call) |
 | Decoding the DSP synthesis instruction set | done: behaviour measured on silicon, written up clean-room ([DSP instruction set](docs/analysis/internals/dsp-instruction-set.md)) |
-| A DSP voice toolkit | done — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices, packet-packing density still to come ([DSP section](docs/dsp/index.md)) |
+| A DSP voice toolkit | done — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices ([DSP section](docs/dsp/index.md)) |
+| DSP packet-packing & remaining ops | not yet — denser packets (throughput headroom), modulated delay, multi-wavetable, bit/shape ops ([DSP roadmap](docs/dsp/roadmap.md)) |
 | Shipping a real bug fix / owner feature | **in progress** — the current focus |
 
 **Current goal:** turn the on-device foothold into the first real fix or feature — the "hello world"
