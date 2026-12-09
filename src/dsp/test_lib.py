@@ -82,6 +82,42 @@ class TestLib(unittest.TestCase):
         self.assertEqual(out[:2], [0.0, 0.0])
         self.assertAlmostEqual(out[2], 0.5, places=4)
 
+    def test_negate(self):
+        b = Builder()
+        b.output(lib.negate(b, b.const(0.375)))
+        self.assertAlmostEqual(render(b, 1)[0], -0.375, places=5)
+
+    def test_negate_of_negative(self):
+        b = Builder()
+        b.output(lib.negate(b, b.const(-0.5)))
+        self.assertAlmostEqual(render(b, 1)[0], 0.5, places=5)
+
+    def test_scale_pow2_attenuate(self):
+        b = Builder()
+        b.output(lib.scale_pow2(b, b.const(0.5), -2))   # 0.5 * 2**-2 = 0.125
+        self.assertAlmostEqual(render(b, 1)[0], 0.125, places=5)
+
+    def test_scale_pow2_amplify(self):
+        b = Builder()
+        b.output(lib.scale_pow2(b, b.const(0.1), 3))    # 0.1 * 8 = 0.8
+        self.assertAlmostEqual(render(b, 1)[0], 0.8, places=4)
+
+    def test_scale_pow2_zero_is_identity(self):
+        b = Builder()
+        b.output(lib.scale_pow2(b, b.const(0.3), 0))
+        self.assertAlmostEqual(render(b, 1)[0], 0.3, places=5)
+
+    def test_scale_pow2_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        b.output(lib.scale_pow2(b, lib.negate(b, b.const(0.2)), 2))
+        prog = compile_graph(b)
+        self.assertEqual(run_words(assemble(prog, pack=True), prog.init, prog.out_cell, 3,
+                                   prog.banks, prog.bank_sizes), Emulator(prog).samples(3))
+
     def test_one_pole_lp_k1_passthrough(self):
         # k=1 passes the input straight through (y = y_prev + 1*(x - y_prev) = x).
         b = Builder()

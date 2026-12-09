@@ -16,6 +16,28 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dsl import Builder, Node  # noqa: E402
 
 
+def negate(b: Builder, x: Node) -> Node:
+    """-x, as a single reverse-subtract (rY - rX with rY = 0). Composes the measured A.rsub op;
+    no bitwise sign-flip instruction is used. -(-1.0) is +1.0, which is outside the [-1, 1) grid
+    and saturates like any other overflow (the emulator reports it rather than silently clipping)."""
+    return b.rsub(x, b.const(0.0))
+
+
+def scale_pow2(b: Builder, x: Node, k: int) -> Node:
+    """x * 2**k for integer k, without a native barrel shifter. k <= 0 (attenuate) is one multiply
+    by the exact constant 2**k (always inside [-1, 1)); k > 0 (amplify) is k successive self-adds
+    (x+x doubles), each a measured A.add, so headroom is the caller's responsibility -- amplifying
+    past the RAW range saturates and the emulator reports it. k == 0 returns x unchanged."""
+    if k == 0:
+        return x
+    if k < 0:
+        return x * b.const(2.0 ** k)
+    y = x
+    for _ in range(k):
+        y = y + y
+    return y
+
+
 def delay1(b: Builder, x: Node, init: float = 0.0) -> Node:
     """One-sample delay (z^-1): returns x from the previous tick (init on tick 0)."""
     s = b.state(init)

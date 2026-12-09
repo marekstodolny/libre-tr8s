@@ -85,6 +85,10 @@ class Builder:
         return self._wrap(self.graph.clamp(self._lift(a)))
 
     # binary ops --------------------------------------------------------
+    def rsub(self, a: Node, b: Node) -> Node:
+        """b - a (A.rsub computes rY - rX; here a=X, b=Y)."""
+        return self._wrap(self.graph.rsub(self._lift(a), self._lift(b)))
+
     def min(self, a: Node, b: Node) -> Node:
         return self._wrap(self.graph.min(self._lift(a), self._lift(b)))
 

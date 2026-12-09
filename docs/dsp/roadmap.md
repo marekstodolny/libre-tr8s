@@ -68,9 +68,13 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    appends its samples and folds its base into the read's index with one fused op (exact power-of-two
    scaling, so bit-exact and sealed). A single-table program is unchanged. A hand-built program naming
    two *different* indexed banks is still refused rather than miscompiled.
-4. **Remaining bit/shape operations** (negate, shift, exponent-extract) — low value, and a couple of
-   shaping encodings need **re-measurement** before they are trustworthy. Reverse-subtract already
-   covers negation.
+4. **Remaining bit/shape operations** — *the composable subset is shipped.* `negate(x)` (one measured
+   reverse-subtract) and `scale_pow2(x, k)` (power-of-two scaling: one multiply by the exact constant
+   `2**k` when attenuating, k self-adds when amplifying) are built from measured ops only and sealed.
+   What is **not** shipped is a native **barrel shift** and **exponent-extract**: these are genuine ISA
+   instructions, absent from the measured corpus, and encoding them on a guess is refused (the same rule
+   as the modulated-delay tap). Scaling by a power of two already covers the common need; a true bitwise
+   shift and a normalise/exponent primitive wait on silicon measurement.
 
 ## Future — bigger bets (not scheduled)
 

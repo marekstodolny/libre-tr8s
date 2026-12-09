@@ -49,8 +49,9 @@ What remains:
   Still open: the modulated (runtime-variable) tap `tapreq`, which needs silicon measurement first
 - [x] **Multiple wavetables per program** — tables now share bank0 at distinct base offsets, the base
   folded into each read's index with one fused op (exact power-of-2 scaling, so bit-exact and sealed)
-- [ ] Remaining bit/shape ops (negate, shift, exponent-extract) — low value, not blocking
-  (reverse-subtract already covers negation; a couple of shaping encodings need re-measuring)
+- [x] Bit/shape ops, composable subset — `negate` (reverse-subtract) and `scale_pow2` (power-of-two
+  scaling via one constant multiply / k self-adds), measured ops only, sealed. Native barrel-shift and
+  exponent-extract remain measurement-blocked (genuine ISA ops, not guessed)
 
 ## Near-term — help wanted (good pickups)
 
