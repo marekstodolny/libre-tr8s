@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from raw import raw32, unraw32  # noqa: E402
-from slots import SlotArray  # noqa: E402
+from slots import SlotArray, SlotError, imm_bits_from_raw  # noqa: E402
 
 WINDOW_WORDS = 1378
 NOP = 0x0001
@@ -334,6 +334,72 @@ def _mem_can_hoist(mover, spanned):
     return all(_mem_independent(mover, op) for op in spanned if op.prim in _MEM_PRIMS)
 
 
+# --- Immediate-overlay packing (opt-in) ------------------------------------
+# A `const` (movi, imm32 at byte 0) co-packs with an independent single-word A-op in one
+# AA-class slot packet: [header, movi unit, A unit, imm slot words]. The immediate lives in
+# the shared slot array rather than in its own packet's trailing words.
+AA_IMM_CLASS = 0xA8       # header = (class << 5) | length
+_MOVI_CORE = 0x0070       # op bits (movi) | mY=3 (imm32) | Y=0 (byte 0)
+
+
+def _imm_operand(op):
+    """(byte, nbits, raw32) of an op carrying an immediate, else None. Only `const` today."""
+    if op.prim == 'const':
+        return (0, 32, raw32(op.imm))
+    return None
+
+
+def _imm_packet(const, alu):
+    """Packet words for a const + A-op pair, or None if their immediates cannot share the
+    slot array (SlotError)."""
+    byte, nbits, r = _imm_operand(const)
+    sa = SlotArray(0, 2)
+    try:
+        sa.overlay_immediate(imm_bits_from_raw(r, nbits), nbits, at_bit=8 * byte)
+    except SlotError:
+        return None
+    body = [(const.dst << 12) | _MOVI_CORE, _a_core(alu)] + sa.words()
+    return [(AA_IMM_CLASS << 5) | (len(body) + 1)] + body
+
+
+def _packable_imm(a, b):
+    """True if one of a,b is a `const` and the other a single-word register A-op (never B,
+    AT or transfer), the pair is register-independent, and the const's immediate fits the
+    shared slot array.
+
+    SOLE guard for the hardware parallel-commit contract on immediate pairs, and NOT covered
+    by the assemble<->emulate seal (both sides run sequentially, so a wrongly-packed dependent
+    pair would still match). Change only with hardware reasoning, never on green tests.
+    """
+    if a.prim != 'const':
+        a, b = b, a
+    if a.prim != 'const' or _a_core(b) is None:
+        return False
+    if not _regs_independent(a, b):
+        return False
+    return _imm_packet(a, b) is not None
+
+
+def _find_imm_partner(ops, i, consumed):
+    """(index, packet words) for the nearest later op forming a const+A-op immediate packet
+    with ops[i], hoist-safe past everything between; or None."""
+    a = ops[i]
+    if a.prim != 'const' and _a_core(a) is None:
+        return None
+    spanned = []
+    for j in range(i + 1, len(ops)):
+        if j in consumed:
+            continue
+        b = ops[j]
+        if b.prim in _HOIST_BARRIERS:
+            break
+        if _packable_imm(a, b) and _can_hoist(b, spanned):
+            const, alu = (a, b) if a.prim == 'const' else (b, a)
+            return j, _imm_packet(const, alu)
+        spanned.append(b)
+    return None
+
+
 def _emit_one(op) -> list:
     """Lower a single scheduled op to its own packet's words."""
     if op.prim == 'const':
@@ -447,6 +513,9 @@ def assemble(program, pack=False) -> list:
             continue
         partner = _find_partner(ops, i, consumed) if pack else None
         xpartner = _find_xfer_partner(ops, i, consumed) if (pack and partner is None) else None
+        ipartner = _find_imm_partner(ops, i, consumed) if (pack and partner is None and xpartner is None) else None
+        if xpartner is None and ipartner is not None:
+            xpartner = ipartner
         if xpartner is not None:
             j, packet = xpartner
             words += packet

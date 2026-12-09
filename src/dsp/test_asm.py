@@ -533,5 +533,63 @@ class TestTransferPacking(unittest.TestCase):
         self.assertGreater(packed_count, 100)
 
 
+class TestImmediatePacking(unittest.TestCase):
+    @staticmethod
+    def _nn(w):
+        return len([x for x in w if x != 0x0001])
+
+    def _prog(self):
+        ops = [ScheduledOp('const', 0, (), 0.1), ScheduledOp('const', 1, (), 0.4),
+               ScheduledOp('add', 2, (0, 1), None),
+               ScheduledOp('const', 3, (), -0.3),
+               ScheduledOp('add', 4, (2, 3), None),
+               ScheduledOp('store', 0, (4,), None)]
+        return Program(ops, {}, 0, 5, {})
+
+    def test_pack_const_with_alu_shrinks(self):
+        prog = self._prog()
+        self.assertLess(self._nn(assemble(prog, pack=True)), self._nn(assemble(prog, pack=False)))
+
+    def test_pack_imm_seal(self):
+        prog = self._prog()
+        packed = assemble(prog, pack=True)
+        self.assertIn(0x1505, packed)
+        self.assertEqual(run_words(packed, {}, 0, 4), Emulator(prog).samples(4))
+
+    def test_pack_imm_independent_nonadjacent_seal(self):
+        ops = [ScheduledOp('const', 0, (), 0.25), ScheduledOp('const', 1, (), 0.5),
+               ScheduledOp('add', 2, (0, 1), None), ScheduledOp('const', 3, (), 0.125),
+               ScheduledOp('store', 0, (2,), None), ScheduledOp('store', 1, (3,), None)]
+        prog = Program(ops, {}, 0, 4, {})
+        packed = assemble(prog, pack=True)
+        self.assertIn(0x1505, packed)
+        self.assertEqual(run_words(packed, {}, 0, 3), Emulator(prog).samples(3))
+
+    def test_pack_imm_dependent_not_packed(self):
+        ops = [ScheduledOp('const', 0, (), 0.1), ScheduledOp('add', 1, (0, 0), None),
+               ScheduledOp('store', 0, (1,), None)]
+        w = assemble(Program(ops, {}, 0, 2, {}), pack=True)
+        self.assertNotIn(0x1505, w)
+
+    def test_pack_off_is_byte_identical(self):
+        prog = self._prog()
+        self.assertEqual(assemble(prog, pack=False), assemble(prog))
+
+    # Fallback: a const's 32-bit immediate always fits an empty 2-slot array, so the
+    # SlotError fallback is unreachable for const+A; _imm_packet returns None only on overlay
+    # failure and the pass then emits separate packets.
+    def test_imm_packet_fallback_path(self):
+        import asm
+        orig = asm.imm_bits_from_raw
+        asm.imm_bits_from_raw = lambda r, n: (1 << n)    # does not fit -> SlotError
+        try:
+            prog = self._prog()
+            w = asm.assemble(prog, pack=True)
+            self.assertNotIn(0x1505, w)
+            self.assertEqual(run_words(w, {}, 0, 3), Emulator(prog).samples(3))
+        finally:
+            asm.imm_bits_from_raw = orig
+
+
 if __name__ == '__main__':
     unittest.main()
