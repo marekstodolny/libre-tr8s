@@ -74,5 +74,35 @@ class TestShift(unittest.TestCase):
                          Emulator(prog).samples(2))
 
 
+class TestFrexp(unittest.TestCase):
+    # frexp is a two-output microcode op (mantissa rD, exponent rY), confirmed bit-exact on 3.0e;
+    # no DSL surface yet, so it is exercised through hand-built programs (like newton).
+    def _prog(self, x, store_reg):
+        from schedule import Program, ScheduledOp
+        ops = [ScheduledOp('const', 0, (), x),
+               ScheduledOp('frexp', 1, (0,), None, y=2),   # r1=mantissa, r2=exponent
+               ScheduledOp('store', 0, (store_reg,), None)]
+        return Program(ops, {}, 0, 3, {})
+
+    def test_mantissa_value(self):
+        self.assertAlmostEqual(Emulator(self._prog(0.1, 1)).samples(1)[0], 0.8, places=5)
+
+    def test_exponent_value(self):
+        self.assertAlmostEqual(Emulator(self._prog(0.1, 2)).samples(1)[0], -3.0, places=5)
+
+    def test_seal(self):
+        for x, sr in ((0.1, 1), (0.3, 2), (0.75, 1)):
+            prog = self._prog(x, sr)
+            self.assertEqual(run_words(assemble(prog), prog.init, prog.out_cell, 2,
+                                       prog.banks, prog.bank_sizes), Emulator(prog).samples(2))
+
+    def test_device_words(self):
+        from primitives import frexp_parts
+        # the exact (mantissa, exponent) words read back from the 3.0e unit
+        self.assertEqual(frexp_parts(raw32(0.1)), (0x2CCCCCCD, 0xC3000000))
+        self.assertEqual(frexp_parts(raw32(0.3)), (0x2999999A, 0xB0000000))
+        self.assertEqual(frexp_parts(raw32(0.75)), (0x2C000000, 0x00000000))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -73,9 +73,11 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    **native B-class shift ops** `shl`/`shr`/`shrn` (rD = rX·2^k, one 16-bit packet), confirmed
    **bit-exact on the 3.0e unit** (device word == toolkit word, 7/7 vectors) and sealed. The shift amount
    is a 4-bit immediate (the ISA has no register-variable barrel shift). The native **exponent-extract
-   `frexp`** (x = mantissa·2^exponent, mantissa ∈ [0.5, 1)) is likewise **measured bit-exact** on the
-   unit (mantissa and exponent words both match `math.frexp`); its two-output microcode integration is
-   the next step. No guessed encodings — every op here was read back from silicon.
+   `frexp`** (x = mantissa·2^exponent, mantissa ∈ [0.5, 1)) is likewise **confirmed bit-exact** on the
+   unit — both the mantissa and the exponent word match `math.frexp` and the device read-back — and is
+   integrated at the microcode level (assembler, emulator, independent disassembler, sealed), a two-output
+   op like the Newton step. A front-end (`Builder`) surface for its two outputs is the one remaining
+   piece. No guessed encodings — every op here was read back from silicon.
 
 ## Future — bigger bets (not scheduled)
 

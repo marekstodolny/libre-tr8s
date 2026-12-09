@@ -217,6 +217,8 @@ def _reg_rw(op):
         return set(), {op.dst}
     if op.prim == 'newton':
         return set(op.src), set(op.src)              # reads and writes D, D+1, Y
+    if op.prim == 'frexp':
+        return set(op.src), {op.dst, op.y}           # reads input X, writes mantissa D and exponent Y
     if op.prim == 'select':
         return set(op.src), {op.dst, LATCH_SCRATCH_REG}
     if op.prim == 'hset':
@@ -461,6 +463,8 @@ def _emit_one(op) -> list:
         return _shape_words(op.dst, op.src[0], 0x0ed0, False)
     if op.prim == 'clamp':
         return _shape_words(op.dst, op.src[0], 0x0ed0, True)
+    if op.prim == 'frexp':            # B-class split: rD=mantissa, rY=exponent, rX=input (mode 0)
+        return [0x0a02, ((8 + op.dst) << 12) | 0x0c00 | ((op.src[0] & 7) << 6) | (op.y & 0xF)]
     if op.prim in SHIFT_MODE:         # B-class shift rD = rX*2^k; emit in-place (the measured form)
         words = []
         if op.dst != op.src[0]:

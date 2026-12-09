@@ -63,10 +63,12 @@ def _decode_b_core(core):
             raise ValueError(f"unsupported B-shape selector {sel} in 0x{core:04x}")
         return ScheduledOp(name, d, (d,), None)
     if op == 6:
-        # SFU shift family: mode (bits 5-4) selects shl/shr/shrn, Y (bits 3-0) is the shift amount.
-        name = {1: "shl", 2: "shr", 3: "shrn"}.get((core >> 4) & 3)
-        if name is None:
-            raise ValueError(f"unsupported B-SFU mode in 0x{core:04x}")
+        # SFU family: mode (bits 5-4). mode 0 = frexp (rD=mantissa, rY=exponent, rX=input, Y=exp reg);
+        # modes 1/2/3 = shl/shr/shrn with Y (bits 3-0) the shift amount (in-place form, src==dst).
+        mode = (core >> 4) & 3
+        if mode == 0:
+            return ScheduledOp("frexp", d, ((core >> 6) & 7,), None, y=core & 0xF)
+        name = {1: "shl", 2: "shr", 3: "shrn"}[mode]
         return ScheduledOp(name, d, ((core >> 6) & 7,), None, y=core & 0xF)
     raise ValueError(f"unsupported B op {op} in core 0x{core:04x}")
 
@@ -259,6 +261,8 @@ def run_words(words, init, out_cell, ticks, banks=None, bank_sizes=None):
         if op.prim not in ("store", "store_state", "hset", "stidx"):
             regs.append(op.dst)
         regs.extend(op.src)
+        if op.prim == "frexp":
+            regs.append(op.y)        # frexp's Y is the exponent destination register (shift/stidx Y is not)
     # Bank table data and init memory are not encoded in the word stream (like init, they are
     # separate memory inputs), so the caller supplies them for the seal.
     prog = Program(ops=ops, state_cells={}, out_cell=out_cell,
