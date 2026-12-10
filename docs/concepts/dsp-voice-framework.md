@@ -147,19 +147,22 @@ ranked by weight.
    slot-array encoder subsystem (the layout is known from the sister project's spec). Until it exists,
    that mixed-class work is emitted one op per packet — correct, just not dense.
 2. **Runtime-indexed memory has landed (done).** A **phase register selects a slot in an on-chip
-   table bank** — the read/write pair that makes **wavetable lookup** (and, later, modulated delay)
+   table bank** — the read/write pair that makes **wavetable lookup** and **modulated delay**
    possible. It is hardware-confirmed on a real unit: a value written at one index and read back at
    that index round-trips, and two values written at two indices each read back their own, so the
    address genuinely tracks the phase register rather than aliasing one cell. A `wavetable(table,
    phase)` front-end operation and a worked wavetable-oscillator voice are built on it, sealed
-   bit-exact. The native hardware **delay-tap** helper (a fractional-delay read) is **not yet
-   modelled** — its multi-tap result behaviour needs measuring on silicon first — so modulated delay
-   is a tracked follow-up rather than shipped.
-3. **Remaining transfer / special forms** — the indexed read/write above is mapped; the rest of the
-   transfer path (broadcast loads, the delay-tap helper) is still an open investigation.
-4. **Remaining bit/shape operations** (negate, shift, exponent-extract) — low value and not blocking:
-   reverse-subtract already covers negation, and a couple of the shaping encodings need re-measuring
-   before they are trustworthy. Deferred until the structural item above is done.
+   bit-exact. On the same indexed-memory ops, the **delay family is shipped and sealed**: fixed
+   `delay`, **integer-sample `delay_mod` (modulated delay)**, and `comb`/`allpass` reverb primitives.
+   Only sub-sample (fractional) interpolation waits on the native `tapreq` tap, which is deliberately
+   not shipped — it no-ops in an isolated monitor install, so its interpolation is unconfirmable by
+   safe means and the no-guess rule bars encoding it unmeasured.
+3. **Remaining transfer / special forms** — the indexed read/write and the delay family are mapped and
+   shipped; what is left is broadcast / paged loads and the native fractional `tapreq`, still an open
+   (safely unmeasurable) investigation.
+4. **Bit/shape operations** — *shipped.* `negate`, the native shift ops (`shl`/`shr`/`shrn`) and
+   exponent-extract (`frexp`) are modelled, sealed, and **hardware-confirmed bit-exact** on the 3.0e
+   unit.
 
 ### Future — to consider (deferred)
 
@@ -222,7 +225,15 @@ a real unit. Independent arithmetic-plus-order (minimum/maximum) packets with re
 pack slot-free too, and **runtime register-indexed memory** landed and was hardware-confirmed — a phase
 register selects a slot in an on-chip table bank (write-then-read round-trips, and two indices read back
 their own values, so the address tracks the phase, not a single aliased cell). A `wavetable(table,
-phase)` operation and a wavetable-oscillator voice are built on it, sealed bit-exact. The remaining
-structural piece is **general multi-unit packing** beyond the slot-free forms — a slot-array encoder for
-packets whose second op needs immediate or compare/multiply operands; the native delay-tap helper for
-modulated delay is a tracked follow-up pending silicon measurement.
+phase)` operation and a wavetable-oscillator voice are built on it, sealed bit-exact.
+
+**Now (2026-12-10):** the structural items above are shipped. **General multi-unit packing** is done and
+hardware-confirmed — the slot-array encoder (immediate overlay, AT, and two-transfer TTRR), all enabled.
+The **delay family** is shipped and sealed: fixed `delay`, **integer-sample `delay_mod` (modulated
+delay)**, and `comb`/`allpass` reverb; only sub-sample interpolation waits on the native `tapreq`, which
+is deliberately not shipped (it no-ops in an isolated install, so it is unconfirmable by safe means). The
+**bit/shape ops** `negate`, shift (`shl`/`shr`/`shrn`) and exponent-extract (`frexp`) are shipped and
+**hardware-confirmed bit-exact** on the 3.0e unit. **288 tests** green. Beyond the toolkit, the stock DSP
+programs are now **live-readable from a running unit** and decode through this instruction set (see the
+[DSP program runtime](../analysis/internals/dsp-runtime.md) note) — a direct cross-check that the open
+ISA matches real firmware.

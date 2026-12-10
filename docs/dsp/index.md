@@ -53,9 +53,9 @@ one piece of it directly:
   verbatim** apart from thin wrappers, under the MIT licence with the original copyright retained (see
   `src/dsp/NOTICE` and `REUSE.toml`). We also run it to verify instruction encodings.
 - **[roland-plugout-reveng](../similar-projects.md)** (`enorrmann`, MIT) — the best public
-  documentation of the BMC SoC and the DSP ISA, and the **slot-array packet layout** the future
-  [packing work](roadmap.md) will follow; several encodings were pinned by running its assembler as an
-  oracle.
+  documentation of the BMC SoC and the DSP ISA, and the **slot-array packet layout** our
+  [packing work](roadmap.md) follows (shipped and hardware-confirmed); several encodings were pinned by
+  running its assembler as an oracle.
 
 **What is ours:** everything else under `src/dsp` is clean-room code (GPL-3.0-or-later) — the
 primitives, IR, optimizer, scheduler, assembler, emulator and front end are re-derived, and every

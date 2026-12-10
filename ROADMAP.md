@@ -65,7 +65,11 @@ What remains:
 
 - [ ] Compare the firmware kernel with the published µT-Kernel 2.00.00 source — settles the
   "2.00.01" version-string question
-- [ ] Decode the 55-record DSP program-load array — where does it source its programs?
+- [~] Decode the 55-record DSP program-load array — where does it source its programs? *Partly: the
+  CORE1 descriptor table maps `{src 0x60CFxxxx → dst 0x41xx0000}`; the stock programs are now
+  live-readable from the DSP apertures on a running unit and decode through our ISA (see
+  [DSP program runtime](docs/analysis/internals/dsp-runtime.md)). The cross-core delivery map still
+  wants a full flash dump.*
 - [ ] Derive the init-file 12-byte `+0x20` id algorithm (and test enforcement with a live write)
 - [ ] Trace the panel sub-CPU's runtime data path to the main processor
 - [ ] Is the ARM's second core (CORE1) released at all, or only its MIDI module dead? — a live
@@ -75,8 +79,11 @@ What remains:
 ## Near-term — blocked / needs hardware
 
 - [ ] Who enforces the `+0x50` image CRC at boot — needs a boot-ROM dump or a power-on trace
-- [ ] Which bytes are the DSP's *operational* program (in-image payloads vs. the external
-  `0x10000000` region) — needs a live read/dump + decode
+- [x] Which bytes are the DSP's *operational* program (in-image payloads vs. the external
+  `0x10000000` region) — **answered**: the running programs are live-readable from the per-DSP
+  apertures (`0x41x80000`) and, once the swapped-halfword framing is undone, decode as real VLIW
+  microcode through our ISA; the application image leaves those regions zero-filled, so it is genuinely
+  the runtime program (see [DSP program runtime](docs/analysis/internals/dsp-runtime.md))
 
 ## Longer-term (direction, not scheduled)
 

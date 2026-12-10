@@ -33,10 +33,20 @@ stage description of what is built, see [the toolkit](toolkit.md).
   reading back their own values, so the address tracks the phase register — not an aliased cell).
 - A **hardware re-check of the feedback path** that corrected the generated code to use the separate
   state port, confirmed running bit-identical to the emulator on a real unit.
+- **Delay family**, on the sealed indexed-memory ring: fixed `delay`, **integer-sample `delay_mod`**
+  (runtime-variable / modulated delay), and `comb` / `allpass` reverb primitives — all sealed bit-exact,
+  no new silicon measurement needed.
+- **Native bit/shape ops**, confirmed bit-exact on the 3.0e unit: `negate` and `scale_pow2`, the B-class
+  shifts `shl` / `shr` / `shrn`, and the exponent-extract `frexp` (two-output, microcode-level).
 
-## Deferred — and why
+## Shipped — the once-deferred list, and how
 
-These are understood but not shipped, each for a concrete reason, not merely unfinished:
+These were the deferred items; all four are now shipped and (where silicon was involved)
+hardware-confirmed. Each entry keeps the reason it was held back and how it was closed. Only three
+narrow pieces stay deferred, each for a concrete reason, not merely unfinished: the native fractional
+`tapreq` tap (unconfirmable by safe means — see item 2), **broadcast / paged loads** (low value), and a
+front-end surface for `frexp`'s two outputs (item 4). The no-guess rule holds throughout — nothing here
+was encoded unmeasured.
 
 1. **General multi-unit packing** — *mostly shipped.* Beyond the slot-free AA/AB forms, a packet whose
    second op needs an **immediate** or whose transfer names its data address through a **slot-array

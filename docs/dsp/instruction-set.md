@@ -69,15 +69,17 @@ f`, lowered to the measured compare + latch + predicated-move sequence.
 
 ## The open frontier
 
-Two transfer-class capabilities are measured but **not yet modelled**, and are deferred rather than
-guessed (see [roadmap](roadmap.md)):
+What is left is deferred rather than guessed (see [roadmap](roadmap.md)):
 
-- **Delay-tap (`tapreq`)** — a fractional-delay read whose multi-tap result lands in a separate bank;
-  its exact tap behaviour needs pinning on silicon before it can be encoded. This is the missing piece
-  for a native **modulated delay**.
-- **Broadcast / paged loads** and a couple of **bit/shape operations** (negate, shift,
-  exponent-extract) — low value and, for the shaping encodings, in need of re-measurement before they
-  are trustworthy.
+- **Delay-tap (`tapreq`)** — the native fractional-delay read. Deliberately not shipped: its
+  interpolation is unconfirmable by safe means (`tapreq` no-ops in an isolated monitor install, so a
+  with/without diff changes nothing to measure against), and the no-guess rule bars shipping it
+  unmeasured. It is **not** a blocker for **modulated delay**, which is shipped as an integer-sample tap
+  built from the already-sealed indexed-memory ops; sub-sample interpolation is the only part that waits
+  on `tapreq`.
+- **Broadcast / paged loads** — still deferred, low value.
 
-None of these gaps touch the arithmetic, compare, multiply-accumulate, conditional or indexed-memory
-behaviour the toolkit already builds on.
+The **bit/shape operations** that used to sit here are now shipped: `negate`, the native shift ops
+(`shl`/`shr`/`shrn`) and exponent-extract (`frexp`) are modelled, sealed, and **hardware-confirmed
+bit-exact** on the 3.0e unit. None of the remaining gaps touch the arithmetic, compare,
+multiply-accumulate, conditional or indexed-memory behaviour the toolkit already builds on.
