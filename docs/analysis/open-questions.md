@@ -370,11 +370,13 @@ the question turns to running a program of one's own on the device. The path is 
 6. *(route opened)* **The stock DSP programs are live-readable.** The per-DSP program/data regions are
    in the monitor's read window; a powered unit returns real, decodable ISA code on the effect and
    voice cores (the application image leaves these regions zero-filled, so this is genuinely the
-   runtime microcode). The near-term work is to apply the per-DSP **page layout** so a capture lands
-   on instruction boundaries (a flat read does not), then disassemble a stock effect to see how Roland
-   builds it — which both validates our decoder against real firmware and teaches the effect
-   structure. The programs themselves are Roland's and are never republished; only what is learned, in
-   our own words.
+   runtime microcode). **Framing resolved:** a flat read does not decode because the image stores each
+   instruction word's two halfwords swapped; undo the pairwise swap and a captured effect/VCA core
+   decodes into real VLIW instructions at ~two-thirds coverage on the first pass — a direct cross-check
+   that our instruction set matches real firmware. The one remaining gap is the **coefficient-multiply
+   op family** (the decoded-as-raw remainder); measuring its semantics is the next step, and would let
+   us read a stock effect end to end. The programs themselves are Roland's and are never republished;
+   only what is learned, in our own words.
 5. *(confirmed)* The per-tick parameter/envelope aperture (`0x414A0000 + n·0x100000`) **is** written
    by the TR-8S application (sixteen bytes per id, a mode/ramp control word) — the live coefficient
    path is ARM → DSP through that aperture, matching the sibling silicon.

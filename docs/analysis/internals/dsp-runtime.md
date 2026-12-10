@@ -141,13 +141,22 @@ knowledge and the sibling's decoder, into the expected op families (multiply-acc
 coefficient ops, the transfer/port moves, the delay-tap ops). It is the stock synthesis and effect
 microcode, in the open instruction set we documented.
 
-Two practical caveats. First, program memory is **paged** (the per-DSP page maps, and a separate
-indirect program port), so a flat linear read of the aperture does not land on instruction boundaries
-by itself — recovering clean instructions needs the page layout applied, not just a byte grab.
-Second — and this is the clean-room line — those bytes are **Roland's DSP program**: reading them on
-one's own unit to understand and to validate our decoder is one thing; they are never republished.
-What this repository records is the *capability* (the stock programs are live-readable and are real,
-decodable ISA) and what is *learned* from them in our own words, never the program itself.
+One practical detail of the format, now resolved. A flat byte-for-byte read of the aperture does not
+decode directly: the program image stores each instruction word's **two halfwords in swapped order**
+(an image-layout convention of this silicon, documented for the sibling family). Swap each adjacent
+halfword pair back and the stream decodes cleanly into the expected **VLIW instructions** — several
+operations packed per instruction word (a register move beside a load, a store beside another load),
+exactly the shape our [instruction set](dsp-instruction-set.md) describes. A capture of an effect/VCA
+core read this way decoded at roughly two-thirds coverage on the first pass, the rest being the
+coefficient-multiply op family our decoder does not yet model (a known, catalogued gap, not a framing
+error) — a strong cross-check that the open instruction set matches real firmware. That remaining op
+family is the natural next measurement target.
+
+The other caveat is the clean-room line: those words are **Roland's DSP program**. Reading them on
+one's own unit to understand them and to validate our decoder is one thing; they are never
+republished. What this repository records is the *capability* (the stock programs are live-readable,
+and once the halfword order is undone they are real, decodable VLIW ISA) and what is *learned* from
+them in our own words, never the program itself.
 
 This closes the loop the other way from running a program of one's own: we can both compile programs
 to this instruction set and read the device's own programs in it.
