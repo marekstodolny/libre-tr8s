@@ -59,7 +59,8 @@ What remains:
 - [x] Bit/shape ops — composable `negate`/`scale_pow2`, AND native B-class `shl`/`shr`/`shrn`
   (rD=rX·2^k) **confirmed bit-exact on the 3.0e unit** (7/7 device words match) and sealed. Native
   `frexp` (mantissa·2^exp) also **bit-exact on silicon** and integrated at microcode level (asm/emu/
-  disasm, sealed, 2-output like Newton); a Builder surface for its two outputs is the one piece left
+  disasm, sealed, 2-output like Newton); `Builder.frexp(a)` surfaces its two outputs via a new
+  multi-output IR node, sealed bit-exact
 
 ## Near-term — help wanted (good pickups)
 

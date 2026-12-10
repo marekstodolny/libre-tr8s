@@ -42,13 +42,12 @@ stage description of what is built, see [the toolkit](toolkit.md).
 ## Shipped — the once-deferred list, and how
 
 These were the deferred items; all four are now shipped and (where silicon was involved)
-hardware-confirmed. Each entry keeps the reason it was held back and how it was closed. Only three
+hardware-confirmed. Each entry keeps the reason it was held back and how it was closed. Only two
 narrow pieces stay deferred, each for a concrete reason, not merely unfinished: the native fractional
-`tapreq` tap (unconfirmable by safe means — see item 2), the **pipeline-only banks** (IOMD, MXM, the
+`tapreq` tap (unconfirmable by safe means — see item 2), and the **pipeline-only banks** (IOMD, MXM, the
 mailbox and the dt2 delay-DMA window — no sealable behaviour in an isolated program; bank 5 persistent
-memory is already the shipped, hardware-confirmed backing store), and a
-front-end surface for `frexp`'s two outputs (item 4). The no-guess rule holds throughout — nothing here
-was encoded unmeasured.
+memory is already the shipped, hardware-confirmed backing store). The no-guess rule holds throughout —
+nothing here was encoded unmeasured.
 
 1. **General multi-unit packing** — *mostly shipped.* Beyond the slot-free AA/AB forms, a packet whose
    second op needs an **immediate** or whose transfer names its data address through a **slot-array
@@ -107,8 +106,10 @@ was encoded unmeasured.
    `frexp`** (x = mantissa·2^exponent, mantissa ∈ [0.5, 1)) is likewise **confirmed bit-exact** on the
    unit — both the mantissa and the exponent word match `math.frexp` and the device read-back — and is
    integrated at the microcode level (assembler, emulator, independent disassembler, sealed), a two-output
-   op like the Newton step. A front-end (`Builder`) surface for its two outputs is the one remaining
-   piece. No guessed encodings — every op here was read back from silicon.
+   op like the Newton step. Its front-end surface is now shipped too — `Builder.frexp(a)` returns
+   `(mantissa, exponent)`, carried by a new multi-output dataflow node (one producer + two projections)
+   that also lays the pattern for surfacing `newton`; sealed bit-exact. No guessed encodings — every op
+   here was read back from silicon.
 
 ## Future — bigger bets (not scheduled)
 
