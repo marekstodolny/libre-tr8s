@@ -373,10 +373,13 @@ the question turns to running a program of one's own on the device. The path is 
    runtime microcode). **Framing resolved:** a flat read does not decode because the image stores each
    instruction word's two halfwords swapped; undo the pairwise swap and a captured effect/VCA core
    decodes into real VLIW instructions at ~two-thirds coverage on the first pass — a direct cross-check
-   that our instruction set matches real firmware. The one remaining gap is the **coefficient-multiply
-   op family** (the decoded-as-raw remainder); measuring its semantics is the next step, and would let
-   us read a stock effect end to end. The programs themselves are Roland's and are never republished;
-   only what is learned, in our own words.
+   that our instruction set matches real firmware. The decoded-as-raw remainder is **not** unknown
+   operations (the multiply-accumulate and coefficient ops are already modelled on both sides) — it is
+   a framing gap: the sibling decoder's packet tables were tuned for the other microcode family, and a
+   mid-capture slice has no declared start or length. Reading a stock effect end to end needs the
+   family's packet forms and the program's true bounds (from the on-device descriptor table), not new
+   op semantics. The programs themselves are Roland's and are never republished; only what is learned,
+   in our own words.
 5. *(confirmed)* The per-tick parameter/envelope aperture (`0x414A0000 + n·0x100000`) **is** written
    by the TR-8S application (sixteen bytes per id, a mode/ramp control word) — the live coefficient
    path is ARM → DSP through that aperture, matching the sibling silicon.

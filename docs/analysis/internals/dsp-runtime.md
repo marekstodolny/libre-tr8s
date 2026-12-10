@@ -147,10 +147,13 @@ decode directly: the program image stores each instruction word's **two halfword
 halfword pair back and the stream decodes cleanly into the expected **VLIW instructions** — several
 operations packed per instruction word (a register move beside a load, a store beside another load),
 exactly the shape our [instruction set](dsp-instruction-set.md) describes. A capture of an effect/VCA
-core read this way decoded at roughly two-thirds coverage on the first pass, the rest being the
-coefficient-multiply op family our decoder does not yet model (a known, catalogued gap, not a framing
-error) — a strong cross-check that the open instruction set matches real firmware. That remaining op
-family is the natural next measurement target.
+core read this way decoded at roughly two-thirds coverage on the first pass with the sibling's
+decoder — a strong cross-check that the open instruction set matches real firmware. The remainder is
+**not** unknown operations: the multiply-accumulate and coefficient ops in those words are already in
+the modelled set on both sides. It is a framing gap — the sibling's tables were tuned for the
+other microcode family, and a mid-capture slice has no declared start or length — so some words are
+not grouped into instructions. Closing it is a matter of the family's packet forms and the program's
+true bounds (from the on-device descriptor table), not new op semantics.
 
 The other caveat is the clean-room line: those words are **Roland's DSP program**. Reading them on
 one's own unit to understand them and to validate our decoder is one thing; they are never
