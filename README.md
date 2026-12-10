@@ -24,7 +24,7 @@ no longer ships updates.
 | Decoding the DSP synthesis [instruction set](docs/analysis/internals/dsp-instruction-set.md) — behaviour measured on silicon | 🟢 Done |
 | A DSP [voice toolkit](docs/dsp/index.md) — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices | 🟢 Done |
 | DSP packet-packing — denser packets for throughput headroom (AA/AB/AT + immediate overlay + two-transfer TTRR all hardware-confirmed and enabled) ([DSP roadmap](docs/dsp/roadmap.md)) | 🟢 Done |
-| Remaining DSP ops — modulated delay, multi-wavetable, bit/shape ops ([DSP roadmap](docs/dsp/roadmap.md)) | 🔴 Not yet |
+| Delay/reverb + bit-shape DSP ops — modulated delay, comb/allpass reverb, multi-wavetable, bit/shape + native shift & frexp (hardware-confirmed) ([DSP roadmap](docs/dsp/roadmap.md)) | 🟢 Done |
 | First real bug fix or owner feature on the unit | 🟡 In progress |
 | Settling open hardware questions with the live monitor | 🟡 In progress |
 | A patch system — apply our changes to a user-sourced image | 🟡 In progress |
@@ -151,7 +151,7 @@ manufacturer's key or ciphertext — never enters the repo. Its layout is docume
 | Decoding the DSP synthesis instruction set | done: behaviour measured on silicon, written up clean-room ([DSP instruction set](docs/analysis/internals/dsp-instruction-set.md)) |
 | A DSP voice toolkit | done — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices ([DSP section](docs/dsp/index.md)) |
 | DSP packet-packing | done — AA/AB/AT + immediate-overlay + two-transfer TTRR packing all hardware-confirmed on the unit and enabled (TTRR: both transfers in a packet commit to their own cell; an earlier apparent collapse was a probe port-mismatch bug) ([DSP roadmap](docs/dsp/roadmap.md)) |
-| Remaining DSP ops | not yet — modulated delay, multi-wavetable, bit/shape ops ([DSP roadmap](docs/dsp/roadmap.md)) |
+| Delay/reverb + bit-shape DSP ops | done — modulated delay, comb/allpass reverb, multi-wavetable, bit/shape + native shift & frexp, all sealed bit-exact (shift/frexp hardware-confirmed on the 3.0e unit) ([DSP roadmap](docs/dsp/roadmap.md)) |
 | Shipping a real bug fix / owner feature | **in progress** — the current focus |
 
 **Current goal:** turn the on-device foothold into the first real fix or feature — the "hello world"
