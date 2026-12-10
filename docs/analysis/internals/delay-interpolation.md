@@ -64,6 +64,18 @@ direct-plus-echo. (observed)
 
 Two methods, delays spanning roughly 9,000 to 36,000 samples at the capture rate, agree.
 
+## Where the fraction lives — output tap, not the feedback buffer
+
+With feedback turned up, the delay produces a decaying train of echoes, one per lap of the
+recirculation. Fitting each echo's **sub-sample position against its lap number** gives the
+per-lap loop length as the slope — independent of any fixed latency. At two tempos the loop
+length came out **on the integer sample grid** (within ~0.1 sample), while the *output* tap for
+the same setting sat at a fractional position (~0.5 sample away, a ~7σ difference). So the
+feedback buffer is an **integer-length circular buffer** — the recirculation does not interpolate
+the musical fraction. The sub-sample fraction is applied **only at the output read tap**. This is a
+common, sensible delay-line design: keep the feedback buffer on whole samples, and interpolate
+once, at the read-out. (observed)
+
 ## Both delay modes
 
 The results above are for the **tempo-synced** delay (time set as a note value). The delay also
