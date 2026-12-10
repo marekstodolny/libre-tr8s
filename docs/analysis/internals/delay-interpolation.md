@@ -80,15 +80,19 @@ non-linear — the top of the range stretches far more milliseconds per step tha
 > The interpolation result itself is unaffected and in fact comes out more cleanly at 44.1 kHz, where
 > every tap exposes its kernel. (inferred)
 >
-> The rate comes from elsewhere, and it turns out there are **two** rates. The firmware's dominant
-> audio constant is **96 kHz** — the mix / effect / delay engine runs there (which is why the delay
-> can interpolate at fine sub-sample resolution). But the **voice layer runs at 44.1 kHz**: every
-> instrument we measured — samples, analog-modelled drums, a synth chord, and crucially a raw
-> **white-noise** voice — hard-walls at exactly 22.05 kHz, and the white noise shows the textbook
-> roll-off shoulder of a 44.1 kHz anti-aliasing filter. So the voices are generated at 44.1 kHz and
-> up-sampled into the 96 kHz engine, and no instrument's audio ever exceeds ~22 kHz. (observed —
-> firmware constant for the engine rate, acoustic spectra for the 44.1 kHz voice band.) The delay
-> runs in the 96 kHz engine, so its fractional tap is unaffected by the 44.1 kHz voice band.
+> The rate comes from elsewhere, and the answer is **44.1 kHz for all audio.** Every source we
+> measured hard-walls at exactly 22.05 kHz: samples, analog-modelled drums, a synth chord, a raw
+> **white-noise** voice (which shows the textbook roll-off shoulder of a 44.1 kHz anti-aliasing
+> filter), and — the decisive one — the **harmonics a distortion effect generates in real time.**
+> Those harmonics cannot come from a 44.1 kHz sample, yet they too stop dead at 22.05 kHz. So the
+> whole audio path — voice synthesis *and* effects *and* the delay — is 44.1 kHz; the delay simply
+> places its tap between 44.1 kHz samples. (observed, six acoustic spectra.)
+>
+> The firmware does carry a prominent **96 kHz** constant, but it lives in the step-clock / tempo
+> math — it is the **sequencer's timing resolution**, not the audio sample rate. (An earlier draft
+> read it as a 96 kHz audio engine; the distortion-harmonic measurement rules that out, since
+> engine-generated content still band-limits at 22.05 kHz.) (observed; firmware constant cross-read
+> against the acoustic band limit.)
 
 ## The measurements
 
