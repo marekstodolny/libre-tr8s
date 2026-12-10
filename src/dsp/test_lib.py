@@ -150,6 +150,35 @@ class TestLib(unittest.TestCase):
             seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
             self.assertEqual(emu, seal)
 
+    def test_allpass_impulse_response(self):
+        # Schroeder allpass of a unit impulse: y0=-g, y_D=1-g^2, then g^k*(1-g^2) at (k+1)D.
+        gfb = 0.5
+        b = Builder()
+        imp = b.state(1.0)
+        b.assign(imp, b.const(0.0))
+        b.output(lib.allpass(b, imp, 3, gfb, max_delay=12))
+        out = render(b, 13)
+        self.assertAlmostEqual(out[0], -gfb, places=3)
+        self.assertAlmostEqual(out[3], 1 - gfb * gfb, places=3)
+        self.assertAlmostEqual(out[6], gfb * (1 - gfb * gfb), places=3)
+        self.assertAlmostEqual(out[9], gfb * gfb * (1 - gfb * gfb), places=3)
+
+    def test_allpass_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        b.output(lib.allpass(b, nxt, 4, 0.5, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
     def test_negate(self):
         b = Builder()
         b.output(lib.negate(b, b.const(0.375)))

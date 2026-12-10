@@ -147,6 +147,38 @@ def comb(b: Builder, x: Node, delay_samples: int, feedback: float, max_delay: in
     return y
 
 
+def allpass(b: Builder, x: Node, delay_samples: int, feedback: float, max_delay: int | None = None) -> Node:
+    """Schroeder allpass: flat magnitude, frequency-dependent phase -- the diffuser in a reverb.
+
+    Single-buffer form on the bank0 ring: w[n] = x[n] + g*w[n-D]; y[n] = -g*w[n] + w[n-D]. The buffer
+    holds w; each tick reads w[n-D] (an earlier tick, no same-tick loop), forms w and y, writes w.
+    Pairs with `comb` to build a Schroeder/Freeverb network. Built only from already-sealed ops. Keep
+    |feedback| < 1 for stability; D >= 1 keeps read and write slots distinct.
+    """
+    D = int(delay_samples)
+    if D < 1:
+        raise ValueError("delay_samples must be >= 1")
+    need = int(max_delay if max_delay is not None else D) + 1
+    if need <= D:
+        raise ValueError("max_delay must be >= delay_samples")
+    n = 1
+    while n < need:
+        n <<= 1
+    if n > 16384:
+        raise ValueError(f"allpass buffer of {n} slots exceeds bank0 (16384)")
+    g = b.graph
+    base = g.alloc_buffer(n, 0.0)
+    step = 2.0 / n
+    p = b.state(0.0)
+    c = ((-step * D) + 1.0) % 2.0 - 1.0
+    w_del = b._wrap(g.idx_load(base, n, b.wrap(p + b.const(c))._v))   # w[n-D] (read before write)
+    w = x + w_del * feedback
+    y = w_del - w * feedback                            # -g*w + w_del
+    g.idx_store(base, n, p._v, b._lift(w))              # write w at the pointer's slot
+    b.assign(p, b.wrap(p + b.const(step)))
+    return y
+
+
 def one_pole_lp(b: Builder, x: Node, k: float, init: float = 0.0) -> Node:
     """One-pole low-pass: y[n] = y[n-1] + k*(x[n] - y[n-1]), 0 < k <= 1.
 
