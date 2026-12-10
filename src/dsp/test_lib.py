@@ -121,6 +121,35 @@ class TestLib(unittest.TestCase):
             seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
             self.assertEqual(emu, seal)
 
+    def test_comb_impulse_echoes(self):
+        # feedback comb of a unit impulse -> echoes at 0, D, 2D scaled by 1, g, g^2.
+        b = Builder()
+        imp = b.state(1.0)
+        b.assign(imp, b.const(0.0))                       # impulse: 1 at t0, then 0
+        b.output(lib.comb(b, imp, 3, 0.5, max_delay=8))
+        out = render(b, 10)
+        self.assertAlmostEqual(out[0], 1.0, places=3)
+        self.assertAlmostEqual(out[3], 0.5, places=3)
+        self.assertAlmostEqual(out[6], 0.25, places=3)
+        for t in (1, 2, 4, 5):
+            self.assertAlmostEqual(out[t], 0.0, places=3)
+
+    def test_comb_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        b.output(lib.comb(b, nxt, 4, 0.6, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
     def test_negate(self):
         b = Builder()
         b.output(lib.negate(b, b.const(0.375)))

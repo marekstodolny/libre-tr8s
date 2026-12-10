@@ -115,6 +115,38 @@ def delay_mod(b: Builder, x: Node, delay_signal: Node, max_delay: int) -> Node:
     return y
 
 
+def comb(b: Builder, x: Node, delay_samples: int, feedback: float, max_delay: int | None = None) -> Node:
+    """Feedback comb filter: y[n] = x[n] + feedback * y[n - delay_samples]. The echo/reverb core.
+
+    A bank0 ring holds the *output* history. Each tick it reads y delayed D samples (written on an
+    earlier tick, so there is no same-tick loop), forms y = x + g*y_delayed, then writes y at the
+    pointer. An impulse comes out as a train of echoes at D, 2D, 3D, … scaled by g, 2g², …; keep
+    |feedback| < 1 for a decaying (stable) response. Built only from already-sealed ops (the same ring
+    as `delay`), plus one multiply-add. D >= 1 keeps the read and write slots distinct.
+    """
+    D = int(delay_samples)
+    if D < 1:
+        raise ValueError("delay_samples must be >= 1")
+    need = int(max_delay if max_delay is not None else D) + 1
+    if need <= D:
+        raise ValueError("max_delay must be >= delay_samples")
+    n = 1
+    while n < need:
+        n <<= 1
+    if n > 16384:
+        raise ValueError(f"comb buffer of {n} slots exceeds bank0 (16384)")
+    g = b.graph
+    base = g.alloc_buffer(n, 0.0)
+    step = 2.0 / n
+    p = b.state(0.0)
+    c = ((-step * D) + 1.0) % 2.0 - 1.0                # read-tap offset, D slots back, folded to [-1,1)
+    y_del = b._wrap(g.idx_load(base, n, b.wrap(p + b.const(c))._v))   # y[n-D] (read before write)
+    y = x + y_del * feedback
+    g.idx_store(base, n, p._v, b._lift(y))             # write y at the pointer's slot (tick-end)
+    b.assign(p, b.wrap(p + b.const(step)))             # advance one slot
+    return y
+
+
 def one_pole_lp(b: Builder, x: Node, k: float, init: float = 0.0) -> Node:
     """One-pole low-pass: y[n] = y[n-1] + k*(x[n] - y[n-1]), 0 < k <= 1.
 
