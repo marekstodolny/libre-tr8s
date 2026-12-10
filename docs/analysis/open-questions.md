@@ -406,6 +406,16 @@ the question turns to running a program of one's own on the device. The path is 
    The live-path hook site, the reply route, the request framing and the dead-ends are written up
    in [SysEx round-trip](internals/sysex-live-roundtrip.md).
 
+4. **Delay tap interpolation — resolved by acoustic measurement.** Whether the stock delay's tap
+   interpolates between samples (and how) could not be settled by memory inspection, because the tap
+   acts only inside the live audio pipeline. It was instead measured from the **audio output** on a
+   running unit, two independent ways (a swept-delay continuity run and an impulse echo-shape run):
+   the tap **interpolates sub-sample, linearly** — the delay rides the tempo-derived fractional sample
+   count to ~0.01 sample (≈27× tighter than integer-sample snapping), and the impulse echo is a
+   two-sample `[1−f, f]` blend at two different delays. This confirms the composable
+   `delay_mod_frac` model on hardware. [observed] See
+   [delay interpolation](internals/delay-interpolation.md).
+
 ### Blocked work (stated, not resolved)
 
 - **T10 — step-clock internals.** The per-step flam/probability/sub-step emission and the exact

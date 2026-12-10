@@ -71,15 +71,17 @@ f`, lowered to the measured compare + latch + predicated-move sequence.
 
 What is left is deferred rather than guessed (see [roadmap](roadmap.md)):
 
-- **Delay-tap (`tapreq`)** — the native fractional-delay read. Deliberately not shipped: its *own*
-  interpolation is unconfirmable by safe memory-peek means (`tapreq` no-ops in an isolated monitor
-  install, so a with/without diff changes nothing to measure against), and the no-guess rule bars shipping
-  it unmeasured. It is **not** a blocker for the delay feature: **modulated delay** ships as an
+- **Delay-tap (`tapreq`)** — the native fractional-delay read. Deliberately not encoded: `tapreq` no-ops
+  in an isolated monitor install (it depends on the live audio pipeline's per-sample ring state, so a
+  with/without diff changes nothing in memory to seal against), and the no-guess rule bars writing an
+  opcode we cannot seal. It is **not** a blocker for the delay feature: **modulated delay** ships as an
   integer-sample tap, and **fractional (sub-sample) delay** ships as `delay_mod_frac` — linear
   interpolation between the two straddling taps, with `frac(d)` recovered from an identity ramp read
   through the table indexer — both built only from already-sealed indexed-memory ops and sealed bit-exact,
-  independent of the native tap. What remains open is only `tapreq`'s own on-silicon interpolation; an
-  **acoustic** rig (impulse → 2-tap echo split = the fraction) is prepared to measure it.
+  independent of the native tap. The native tap's *behaviour* is no longer open: it was **measured
+  acoustically on a running unit** and **interpolates sub-sample, linearly** — the same `[1−f, f]` blend
+  `delay_mod_frac` composes (see [delay interpolation](../analysis/internals/delay-interpolation.md)). So
+  the composable family is now confirmed against the hardware, not just inferred.
 - **Other-bank (paged) transfers.** A transfer's reference carries the target bank in its top bits.
   **bank 5** (persistent memory, `0xA000` prefix) is already the toolkit's backing store — every output,
   state cell and register spill is a bank-5 store/load, **hardware-confirmed** on the unit (and

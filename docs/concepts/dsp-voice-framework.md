@@ -156,10 +156,11 @@ ranked by weight.
    `delay`, **integer-sample `delay_mod` (modulated delay)**, **fractional `delay_mod_frac` (sub-sample
    linear interpolation)**, and `comb`/`allpass` reverb primitives. The composable fractional delay
    recovers `frac(d)` from an identity ramp read through the table indexer and blends the two straddling
-   taps — sealed bit-exact, independent of any native tap. Only the **native `tapreq` tap's own**
-   interpolation stays unshipped: it no-ops in an isolated monitor install, so it is unconfirmable by
-   safe memory-peek means, and the no-guess rule bars encoding it unmeasured. An **acoustic** measurement
-   rig (impulse through a fractional delay → 2-tap echo split = the fraction) is prepared to settle it.
+   taps — sealed bit-exact, independent of any native tap. The **native `tapreq` tap** stays unencoded
+   (it no-ops in an isolated monitor install, so there is nothing to seal), but its behaviour is no longer
+   open: it was **measured acoustically on a running unit** and **interpolates sub-sample, linearly** —
+   the same 2-tap blend the composable block uses, now confirmed against hardware
+   ([delay interpolation](../analysis/internals/delay-interpolation.md)).
 3. **Remaining transfer / special forms** — the indexed read/write and the full delay family (fixed,
    modulated, fractional) are mapped and shipped; what is left is broadcast / paged loads and the native
    `tapreq` tap, still an open investigation (now with a prepared acoustic path to measure it).
@@ -234,9 +235,10 @@ phase)` operation and a wavetable-oscillator voice are built on it, sealed bit-e
 hardware-confirmed — the slot-array encoder (immediate overlay, AT, and two-transfer TTRR), all enabled.
 The **delay family** is shipped and sealed: fixed `delay`, **integer-sample `delay_mod` (modulated
 delay)**, **fractional `delay_mod_frac` (sub-sample linear interpolation, `frac(d)` from an identity
-ramp)**, and `comb`/`allpass` reverb. Only the native `tapreq` tap's *own* interpolation stays unshipped
-(it no-ops in an isolated install, so it is unconfirmable by safe memory-peek means; an acoustic rig to
-measure it is prepared). The **bit/shape ops** `negate`, shift (`shl`/`shr`/`shrn`) and exponent-extract
+ramp)**, and `comb`/`allpass` reverb. The native `tapreq` tap stays unencoded (it no-ops in an isolated
+install, nothing to seal), but its behaviour is **measured on hardware**: the stock delay **interpolates
+sub-sample, linearly**, confirming the composable model (acoustic measurement,
+[delay interpolation](../analysis/internals/delay-interpolation.md)). The **bit/shape ops** `negate`, shift (`shl`/`shr`/`shrn`) and exponent-extract
 (`frexp`) are shipped and **hardware-confirmed bit-exact** on the 3.0e unit. **297 tests** green. Beyond the toolkit, the stock DSP
 programs are now **live-readable from a running unit** and decode through this instruction set (see the
 [DSP program runtime](../analysis/internals/dsp-runtime.md) note) — a direct cross-check that the open

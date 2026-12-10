@@ -92,17 +92,18 @@ nothing here was encoded unmeasured.
    native fractional-tap instruction. The ramp stores slot numbers as values, so the ring is capped at 512
    slots (max_delay ≲ 510) — ample for modulation effects.
 
-   The one piece deliberately **not** shipped is the DSP's native hardware delay-tap op `tapreq` (with its
-   ring-address companion `f6`, which *is* confirmed on silicon: `rD = (rD + h4) mod 512`). Its *own*
-   fractional-interpolation behaviour is documented from the sister-project corpus but is **not confirmable
-   by safe memory-peek means** on this unit: in an isolated monitor install `tapreq` is a no-op — a
-   with/without-`tapreq` differential changed nothing anywhere in the delay memory — because it depends on
-   the running audio pipeline's per-sample ring state. The remaining way to pin it is **acoustic**: measure
-   the stock delay's interpolation from the audio output (an impulse through a fractional delay comes out as
-   a 2-tap echo whose energy split *is* the fraction). A host-side measurement rig for this is prepared and
-   validated on synthetic and loopback audio; it is gated on connecting the unit's output to an interface.
-   Until then the native tap stays unencoded (no guesses), while the composable `delay` / `delay_mod` /
-   `delay_mod_frac` family delivers the feature. (`max_delay` sizes the ring in all three.)
+   The DSP's native hardware delay-tap op `tapreq` (with its ring-address companion `f6`, confirmed on
+   silicon: `rD = (rD + h4) mod 512`) is deliberately **not encoded** — its opcode stays unwritten because
+   `tapreq` no-ops in an isolated monitor install (it depends on the running audio pipeline's per-sample ring
+   state, so a with/without differential changes nothing in memory to seal against). But its *behaviour* is
+   now **measured on hardware**, acoustically: the stock delay's own interpolation was characterised from the
+   audio output, and **it interpolates sub-sample, linearly** — the same `[1−f, f]` 2-tap blend
+   `delay_mod_frac` composes. Two independent methods on a 3.0e unit agree (see
+   [the measurement write-up](../analysis/internals/delay-interpolation.md)): a tempo-swept delay tracks the
+   exact fractional sample count with a residual of ~0.01 sample (≈27× tighter than integer-sample rounding
+   would give), and an impulse's echo is a 2-tap linear blend (not a single integer tap, and not cubic) at
+   two different delays. So the composable `delay` / `delay_mod` / `delay_mod_frac` family matches the native
+   behaviour, now confirmed rather than assumed. (`max_delay` sizes the ring in all three.)
 
    **Reverb primitives** — *shipped.* `comb(x, D, feedback)` (feedback comb, echo train at D/2D/3D…) and
    `allpass(x, D, feedback)` (Schroeder diffuser, flat magnitude) complete the delay family on the same
