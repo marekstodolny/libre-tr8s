@@ -364,7 +364,17 @@ the question turns to running a program of one's own on the device. The path is 
    unit with a power-cycle on hand (an over-budget program hangs a core) — a session with the owner
    present, not an unattended run.
 4. **Resolve the per-kit effects-selection path:** how a kit's delay/reverb/MFX binds a named DSP
-   program to a core/slot. (In the DSP-side image.)
+   program to a core/slot. (In the DSP-side image.) A route just opened: the running programs are
+   live-readable (next item), so the effect cores' programs can be captured and compared across kits
+   to see which program each slot holds.
+6. *(route opened)* **The stock DSP programs are live-readable.** The per-DSP program/data regions are
+   in the monitor's read window; a powered unit returns real, decodable ISA code on the effect and
+   voice cores (the application image leaves these regions zero-filled, so this is genuinely the
+   runtime microcode). The near-term work is to apply the per-DSP **page layout** so a capture lands
+   on instruction boundaries (a flat read does not), then disassemble a stock effect to see how Roland
+   builds it — which both validates our decoder against real firmware and teaches the effect
+   structure. The programs themselves are Roland's and are never republished; only what is learned, in
+   our own words.
 5. *(confirmed)* The per-tick parameter/envelope aperture (`0x414A0000 + n·0x100000`) **is** written
    by the TR-8S application (sixteen bytes per id, a mode/ramp control word) — the live coefficient
    path is ARM → DSP through that aperture, matching the sibling silicon.

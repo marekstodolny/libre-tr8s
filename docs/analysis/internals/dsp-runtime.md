@@ -129,6 +129,29 @@ sample voices or to a named DSP program for synth voices. Because this container
 rebuildable, the *data* side — which sound plays, with which samples and parameters — is fully open;
 it is the *program* side (the DSP microcode) that is gated behind the undelivered DSP-side image.
 
+## Reading the stock programs from a running unit
+
+The per-DSP program/data regions are memory-mapped and fall inside the
+[live monitor](sysex-live-roundtrip.md)'s read window, so the programs the device is *actually
+running* can be read back from a powered unit — a peek, nothing written. Doing so confirms two things
+observed here: the per-core regions are **populated at runtime** (the application image leaves them
+zero-filled; a live read returns real contents), and the running cores hold **genuine DSP ISA code** —
+a read of an effect core's region decodes, through our [instruction-set](dsp-instruction-set.md)
+knowledge and the sibling's decoder, into the expected op families (multiply-accumulate, the
+coefficient ops, the transfer/port moves, the delay-tap ops). It is the stock synthesis and effect
+microcode, in the open instruction set we documented.
+
+Two practical caveats. First, program memory is **paged** (the per-DSP page maps, and a separate
+indirect program port), so a flat linear read of the aperture does not land on instruction boundaries
+by itself — recovering clean instructions needs the page layout applied, not just a byte grab.
+Second — and this is the clean-room line — those bytes are **Roland's DSP program**: reading them on
+one's own unit to understand and to validate our decoder is one thing; they are never republished.
+What this repository records is the *capability* (the stock programs are live-readable and are real,
+decodable ISA) and what is *learned* from them in our own words, never the program itself.
+
+This closes the loop the other way from running a program of one's own: we can both compile programs
+to this instruction set and read the device's own programs in it.
+
 ## Running a program of one's own
 
 Three levers, of which only the last needs no new firmware-delivery mechanism:
