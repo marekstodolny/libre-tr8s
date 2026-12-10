@@ -350,18 +350,24 @@ the question turns to running a program of one's own on the device. The path is 
    component for it, or is it only ever written by a factory flash? This gates the image-level
    substitution levers. (Needs a survey of all update packages and a full flash dump — the dump
    already captured on a unit is the right artifact.)
-2. **Map the DSP driver's voice-descriptor setters to exact `0x41100000`-block offsets** — the
-   per-setter parameter-feed format. Fully inside the application image; the highest-value *in-reach*
-   task (the driver's code is interleaved with a filename string pool, so it needs a
-   function-boundary pass, not a linear scan).
-3. **Validate the runtime-poke substitution lever in the emulator first:** can a CORE0 write into a
-   DSP program aperture plus an enable call place and start a custom program? Emulate before any
-   device attempt (QUICKSTART rule). Note the ARM emulator does not model the DSP cores, so this
-   checks only the ARM-side mechanics; a full confirmation needs a unit (and a power-cycle on hand —
-   an over-budget program hangs a core).
+2. *(resolved)* **The DSP control block (`0x41100000`) is mapped** — the per-DSP program/instruction
+   page maps, the run/mode "go" word, the indirect data port (`+0x400/+0x404`) and program port
+   (`+0x700/+0x704`), and the driver's write primitives. Written up in
+   [DSP program runtime](internals/dsp-runtime.md). Still open within it: the exact loop that pushes
+   the eight PCM voice-descriptor fields (the field list is carried at lower confidence), the numeric
+   simultaneous-voice count, and the `+0x348` status-bit encoding.
+3. **Validate the runtime-poke substitution lever in the emulator first.** The driver's bring-up is
+   now known: page maps → stage the program through the `+0x700` program port → interrupt/clock
+   enable → run mode at `+0x310`, all ARM-mapped (no reflash, no boot descriptor table needed).
+   Replicate that ARM-side sequence in the emulator to confirm it does not fault CORE0. The emulator
+   does not model the DSP cores, so a full "the custom program actually runs" confirmation needs a
+   unit with a power-cycle on hand (an over-budget program hangs a core) — a session with the owner
+   present, not an unattended run.
 4. **Resolve the per-kit effects-selection path:** how a kit's delay/reverb/MFX binds a named DSP
    program to a core/slot. (In the DSP-side image.)
-5. **Confirm the per-tick parameter/envelope aperture usage** against the sibling silicon's model.
+5. *(confirmed)* The per-tick parameter/envelope aperture (`0x414A0000 + n·0x100000`) **is** written
+   by the TR-8S application (sixteen bytes per id, a mode/ramp control word) — the live coefficient
+   path is ARM → DSP through that aperture, matching the sibling silicon.
 
 1. **Compare the firmware's kernel with the published µT-Kernel 2.00.00 source.** The source is
    already a BYO product (`utk-2.00.00-tree`). Match the system-call table, the init sequence and

@@ -60,11 +60,48 @@ There are two distinct layers, and only the second one actually drives the hardw
    descriptor set documented in [sample playback](sample-playback.md); this page's addition is that
    the DSP driver is the writer and `0x41100000` is the port.
 
-Per-tick coefficient and level updates (the numbers that change while a note sustains) are written to
-the DSP's parameter/envelope aperture by analogy with the sibling silicon; the exact
-setter-to-offset map inside the driver is **not yet pinned** (the driver's code region is interleaved
-with a source-filename string pool that defeats a straight linear read, so it needs a
-function-boundary pass). Marked unknown rather than guessed.
+The driver's write path and the control-block offsets are mapped in the next section. Per-tick
+coefficient and level updates (the numbers that change while a note sustains) are written to a
+separate parameter/envelope aperture, confirmed in the application image (not just inferred from the
+sibling). What remains unpinned is the exact loop that pushes the eight PCM voice-descriptor fields —
+the driver's code region is interleaved with a source-filename string pool that defeats a straight
+linear read — so that field list is carried at lower confidence until a dedicated pass recovers the
+pusher.
+
+## The DSP control block
+
+The driver reaches the DSP cluster through a **system control block at `0x41100000`** and a
+**per-DSP control block at `0x41104000 + n·0x1000`** (six slave cores `n = 0..5`, plus a master
+block). It does not use absolute addresses for these in the runtime path — each block's base is held
+in a RAM pointer table and every field is *base + offset* — so the map below is by offset within a
+block. The driver is the same source file (`bmc_dsp_drv`) as the same-silicon sibling, whose own
+documentation is the authoritative offset map; the TR-8S specifics below were corroborated in the
+application image.
+
+| Offset | Meaning |
+| --- | --- |
+| sys `+0x04` | enable / clock mask (OR-written; the DSP-enable step sets a wide mask) |
+| sys `+0x08` | busy flag (bit 31), polled by the indirect accessors |
+| sys `+0x40..+0x48`, `+0x50..+0x58` | DMA set-up for the external and internal **delay** memories (addr / control / monitor-max) |
+| sys `+0x100..+0x17C` | an array of (descriptor, value) event slots |
+| sys `+0x200` | interrupt enable |
+| sys `+0x348` | refill / status (read; drives the refill callback) |
+| per-DSP `+0x100..+0x140` | **program (PRG) page map** — sixteen 4 KiB pages, then an enable word |
+| per-DSP `+0x200..+0x240` | instruction-page (IPG) map — twelve 1 KiB pages, then an enable word |
+| per-DSP `+0x310` | **run / mode** — the "go" write (a run mode in the top nibble) |
+| per-DSP `+0x400 / +0x404` | **indirect data-memory port** — write (addr \| size), then data |
+| per-DSP `+0x700 / +0x704` | **indirect program-memory port** — the halfword program-load path |
+
+The important structural point: **voice descriptors are not fixed per-voice hardware registers.** A
+voice's fields (the wave pointers, pitch increment and gain) are written into the DSP's *data memory*
+through the `+0x400/+0x404` indirect port; a voice is placed by its data-memory address, not by a
+register-file slot. The whole write path funnels through one primitive accessor (write
+`base+0x400 = addr | size<<28`, then `base+0x404 = data`, then poll the system busy flag); a second
+accessor does a settle-triple-write for a delay-memory field, and a third does bulk clear/fill that
+switches to a DMA descriptor ring above ~64 words. Per-tick coefficient, level and envelope updates
+go to a separate **parameter/envelope aperture** (`0x414A0000 + n·0x100000`), written by several ARM
+sites — sixteen bytes per parameter id, with a mode/ramp control word — so the live, note-by-note
+numbers really do flow ARM → DSP through that aperture, not only inside the DSP.
 
 ## The audio path, end to end
 
@@ -98,15 +135,22 @@ Three levers, of which only the last needs no new firmware-delivery mechanism:
 
 - **Swap a program source block, or patch the loader.** Both live in the DSP-side image, which is not
   part of any update file we can rebuild. Blocked on a DSP-side delivery path we do not have.
-- **Write a program into a DSP aperture at runtime.** The DSP program apertures and the
-  `0x41100000` control block are memory-mapped from the ARM side, so a CORE0 agent that can write
-  memory and call a function — exactly what our documented [live monitor](sysex-live-roundtrip.md)
-  does — can place a program image into a DSP program aperture and trigger the enable step, with no
-  reflash and no DSP-side update. This is the natural bridge from our host-side
-  [DSP toolkit](../../dsp/roadmap.md) (which compiles programs to these very words) to the hardware.
-  The risks are real and DSP-local: an over-budget program hangs that core until a power cycle, and
-  live-rewriting a running program can wedge it mid-write (so an empty program goes in first, the
-  header last). It is a power-cycle risk, not a re-flash risk.
+- **Write a program into a DSP core at runtime.** The whole control interface above is memory-mapped
+  from the ARM side, so a CORE0 agent that can write memory and call a function — exactly what our
+  documented [live monitor](sysex-live-roundtrip.md) does — can replicate the driver's own
+  bring-up: set the program and instruction page maps, stage the program words through the per-DSP
+  **program port** (`+0x700/+0x704`), enable interrupts and the clock mask, and write the run mode to
+  `+0x310`. Crucially, the program-load port is itself ARM-mapped, so this needs **neither a reflash
+  nor the boot descriptor table** — the program bytes go in through the same port the loader uses.
+  This is the natural bridge from our host-side [DSP toolkit](../../dsp/roadmap.md) (which compiles
+  programs to exactly these words) to the hardware. The remaining per-core steps (page maps, enable,
+  run) are ARM-side and replicable; the one thing that must be gotten right is staging the program
+  into the program window through the port rather than assuming the boot copy did it. The risks are
+  real and DSP-local: an over-budget program hangs that core until a power cycle, and live-rewriting a
+  running program can wedge it mid-write (so an empty program goes in first, the header last). It is a
+  power-cycle risk, not a re-flash risk — but, like any change to a running core, a device attempt
+  belongs in a session where the unit can be power-cycled, after an emulator check of the ARM-side
+  sequence.
 
 The open questions that gate the first two levers — where the DSP-side image is delivered from, the
 descriptor table's real contents, and the driver's setter map — are tracked in
