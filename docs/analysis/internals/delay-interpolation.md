@@ -56,6 +56,11 @@ direct-plus-echo. (observed)
 - **Impulse echo shape** (two different delays): the echo was a **two-sample `[1−f, f]` blend**, not a
   single integer tap and not a wider (cubic) kernel, with the recovered fraction matching the swept
   measurement's prediction at each delay. (observed)
+- **Re-confirmed at full bandwidth.** The kernel test was repeated with the capture clocked at a true
+  96 kHz (see the rate note above), so the high-frequency detail that distinguishes a two-tap blend from
+  a wider kernel was preserved. At two mid-sample fractions the linear blend beat integer-snap by ~1.5×
+  **and** beat a cubic kernel by ~1.15× — the band-limited capture could not separate linear from cubic,
+  the full-bandwidth one does. Linear, not cubic. (observed)
 
 Two methods, delays spanning roughly 9,000 to 36,000 samples at the capture rate, agree.
 
