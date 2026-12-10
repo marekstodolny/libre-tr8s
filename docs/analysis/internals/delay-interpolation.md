@@ -76,9 +76,16 @@ non-linear — the top of the range stretches far more milliseconds per step tha
 > which looked like evidence of a 48 kHz internal grid. Re-measuring at 44.1 kHz — not a multiple
 > of any likely internal rate — dissolved that pattern: the fractions are arbitrary, as an
 > interpolating delay placing its tap at the continuous target would give. So the apparent grid
-> was a capture artefact, and **this measurement does not pin the internal processing rate**. The
-> interpolation result itself is unaffected and in fact comes out more cleanly at 44.1 kHz, where
+> was a capture artefact, and **the acoustic measurement does not pin the internal processing rate**.
+> The interpolation result itself is unaffected and in fact comes out more cleanly at 44.1 kHz, where
 > every tap exposes its kernel. (inferred)
+>
+> The rate comes from elsewhere: the firmware's dominant audio constant is **96 kHz** (the engine
+> processing rate — it is also Roland's published figure for the unit), while stored samples are held
+> at 44.1 kHz and resampled up into the engine. Acoustics can't cross-check the 96 kHz directly,
+> because every voice tops out at ~22 kHz — the instruments are 44.1 kHz samples or low-frequency
+> analog models, so the *source* band-limits before the engine's Nyquist is reached. (observed, from
+> static firmware constants)
 
 ## The measurements
 
