@@ -44,7 +44,9 @@ stage description of what is built, see [the toolkit](toolkit.md).
 These were the deferred items; all four are now shipped and (where silicon was involved)
 hardware-confirmed. Each entry keeps the reason it was held back and how it was closed. Only three
 narrow pieces stay deferred, each for a concrete reason, not merely unfinished: the native fractional
-`tapreq` tap (unconfirmable by safe means — see item 2), **broadcast / paged loads** (low value), and a
+`tapreq` tap (unconfirmable by safe means — see item 2), the **pipeline-only banks** (IOMD, MXM, the
+mailbox and the dt2 delay-DMA window — no sealable behaviour in an isolated program; bank 5 persistent
+memory is already the shipped, hardware-confirmed backing store), and a
 front-end surface for `frexp`'s two outputs (item 4). The no-guess rule holds throughout — nothing here
 was encoded unmeasured.
 

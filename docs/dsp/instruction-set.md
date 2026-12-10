@@ -77,7 +77,15 @@ What is left is deferred rather than guessed (see [roadmap](roadmap.md)):
   unmeasured. It is **not** a blocker for **modulated delay**, which is shipped as an integer-sample tap
   built from the already-sealed indexed-memory ops; sub-sample interpolation is the only part that waits
   on `tapreq`.
-- **Broadcast / paged loads** — still deferred, low value.
+- **Other-bank (paged) transfers.** A transfer's reference carries the target bank in its top bits.
+  **bank 5** (persistent memory, `0xA000` prefix) is already the toolkit's backing store — every output,
+  state cell and register spill is a bank-5 store/load, **hardware-confirmed** on the unit (and
+  re-confirmed by a direct store→load→store round-trip). The remaining banks are **not modelled, with
+  reason, not merely deferred**: IOMD (`0x60nn`, output sink, not read back), MXM (`0x80nn`, inter-DSP
+  bus, not kept to the next sample), the mailbox (`0x22nn`) and dt2 (`0x40nn`, the two-page delay-DMA
+  window) have no observable, sealable behaviour inside a single isolated program — they only mean
+  something in the live multi-DSP audio pipeline. The parameter bank (`0xC0nn`) is inferred, not
+  measured. None blocks voice authoring.
 
 The **bit/shape operations** that used to sit here are now shipped: `negate`, the native shift ops
 (`shl`/`shr`/`shrn`) and exponent-extract (`frexp`) are modelled, sealed, and **hardware-confirmed
