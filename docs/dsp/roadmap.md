@@ -59,18 +59,24 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    signed phasor remapped exactly as the wavetable voice remaps its phase), and a read tap at a constant
    phase offset that `wrap` folds to (write − D) mod N. The buffer is a power of two so the step and the
    tap offset are exact in the fixed-point grid, and a half-slot bias keeps the on-a-boundary pointer off
-   the floor edge. Sealed bit-exact; no new silicon measurement needed. The still-open piece is a
-   **modulated (runtime-variable) tap** — the native fractional-delay read `tapreq` paired with the ring
-   address op `f6`. Measurement has gone a long way: `f6` is **confirmed on silicon** (it forms the read
-   address as `rD = (rD + h4) mod 512`, a plain value add — delay-line addresses are ordinary register
-   values, not scaled indices), every encoding is pinned, and `tapreq` is confirmed to write **three
-   results** to a destination triple (with the third quantity distinct from the first two, consistent with
-   an interpolation fraction). What is **not** yet pinned is the exact interpolation formula across those
-   three outputs, because the delay buffer lives in a DSP-driven aperture that the host rig cannot stage
-   with a known ramp — so the returned sample values are the engine's own buffer, not a controlled input.
-   Pinning it needs the writable delay aperture located, or a known signal driven through a real delay
-   effect and tapped. Encoding it on a guess is refused. (`max_delay` already sizes the buffer for a later
-   variable tap.)
+   the floor edge. Sealed bit-exact; no new silicon measurement needed.
+
+   **Modulated (runtime-variable) delay** — *shipped too.* `delay_mod(x, delay_signal, max_delay)` moves
+   the tap with a runtime signal: the same ring and phasor, with the constant offset replaced by
+   `delay_signal · step`, so the read phase `wrap(p − d·step)` lands `d` slots behind each tick with `d`
+   supplied live. The silicon floors the ring index, so the tap snaps to the nearest whole slot — an
+   *integer*-sample modulated delay (chorus/flanger/pitch-mod), built only from already-sealed ops, no new
+   ISA. Sub-sample interpolation is a separate refinement: it needs an in-graph `frac(d)`, reachable only
+   indirectly (e.g. an identity-ramp buffer read back through the indexer).
+
+   The one piece deliberately **not** shipped is the DSP's native hardware delay-tap op `tapreq` (with its
+   ring-address companion `f6`, which *is* confirmed on silicon: `rD = (rD + h4) mod 512`). Its
+   fractional-interpolation result is documented from the sister-project corpus but is **not confirmable by
+   safe means** on this unit: in an isolated monitor install `tapreq` is a no-op — a with/without-`tapreq`
+   differential changed nothing anywhere in the delay memory — because it depends on the running audio
+   pipeline's per-sample ring state, and instrumenting that live is outside the reversible install/restore
+   measurement envelope. So the native tap stays unencoded (no guesses), while the composable `delay_mod`
+   delivers the feature. (`max_delay` sizes the ring in both delays.)
 3. **Multiple wavetables in one program** — *done.* The indexed transfer addresses a single bank
    (bank0, no bank field), so tables now **share bank0 at distinct base offsets**: each `wavetable()`
    appends its samples and folds its base into the read's index with one fused op (exact power-of-two

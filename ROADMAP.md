@@ -46,11 +46,14 @@ What remains:
 - [x] **Ring-buffer delay** — `delay(x, delay_samples, max_delay=…)`, a fixed-tap delay line on the
   sealed indexed-memory ops: signed-phasor write pointer, read tap folded by `wrap` to (write−D) mod N,
   power-of-two buffer + half-slot bias for exact fixed-point addressing. Sealed; no new measurement.
-  Still open: the modulated (runtime-variable) tap `tapreq` + ring-address op `f6`. Measured so far:
-  `f6` confirmed on silicon (read address = (rD+h4) mod 512, plain value add), encodings pinned, `tapreq`
-  confirmed to write 3 outputs (third distinct = likely fraction). Blocked on the exact interpolation
-  formula: the delay buffer is a DSP-driven aperture the host can't stage with a known ramp — needs the
-  writable delay aperture located or a known signal tapped through a real delay. No guessed encoding
+- [x] **Modulated (runtime-variable) delay** — `delay_mod(x, delay_signal, max_delay)`, the tap moves
+  with a runtime signal (chorus/flanger/pitch-mod). Same ring/phasor as `delay`, constant offset replaced
+  by `delay_signal·step`; silicon floors the index so it's an integer-sample modulated delay, built only
+  from already-sealed ops (no new ISA). Sealed. Sub-sample interpolation = separate refinement (needs an
+  in-graph frac). The native hardware tap `tapreq` (+ confirmed ring-addr op `f6` = (rD+h4) mod 512) is
+  deliberately NOT shipped: its interpolation is unconfirmable by safe means — `tapreq` no-ops in an
+  isolated install (with/without diff changed nothing in dt2/bank0/bank5); it needs the live audio
+  pipeline's ring state, outside the reversible install/restore envelope. No guessed encoding
 - [x] **Multiple wavetables per program** — tables now share bank0 at distinct base offsets, the base
   folded into each read's index with one fused op (exact power-of-2 scaling, so bit-exact and sealed)
 - [x] Bit/shape ops — composable `negate`/`scale_pow2`, AND native B-class `shl`/`shr`/`shrn`
