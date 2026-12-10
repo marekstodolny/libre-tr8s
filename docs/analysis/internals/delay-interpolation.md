@@ -80,12 +80,15 @@ non-linear — the top of the range stretches far more milliseconds per step tha
 > The interpolation result itself is unaffected and in fact comes out more cleanly at 44.1 kHz, where
 > every tap exposes its kernel. (inferred)
 >
-> The rate comes from elsewhere: the firmware's dominant audio constant is **96 kHz** (the engine
-> processing rate — it is also Roland's published figure for the unit), while stored samples are held
-> at 44.1 kHz and resampled up into the engine. Acoustics can't cross-check the 96 kHz directly,
-> because every voice tops out at ~22 kHz — the instruments are 44.1 kHz samples or low-frequency
-> analog models, so the *source* band-limits before the engine's Nyquist is reached. (observed, from
-> static firmware constants)
+> The rate comes from elsewhere, and it turns out there are **two** rates. The firmware's dominant
+> audio constant is **96 kHz** — the mix / effect / delay engine runs there (which is why the delay
+> can interpolate at fine sub-sample resolution). But the **voice layer runs at 44.1 kHz**: every
+> instrument we measured — samples, analog-modelled drums, a synth chord, and crucially a raw
+> **white-noise** voice — hard-walls at exactly 22.05 kHz, and the white noise shows the textbook
+> roll-off shoulder of a 44.1 kHz anti-aliasing filter. So the voices are generated at 44.1 kHz and
+> up-sampled into the 96 kHz engine, and no instrument's audio ever exceeds ~22 kHz. (observed —
+> firmware constant for the engine rate, acoustic spectra for the 44.1 kHz voice band.) The delay
+> runs in the 96 kHz engine, so its fractional tap is unaffected by the 44.1 kHz voice band.
 
 ## The measurements
 
