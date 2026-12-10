@@ -1,6 +1,6 @@
 ---
 title: Delay interpolation (measured)
-summary: "An acoustic measurement of the TR-8S stock delay: does its tap interpolate between samples, and how. Result — sub-sample, linear, in both tempo-synced and fixed-time modes — measured on a running unit with no firmware instrumentation; the measurement also pins the internal rate at 48 kHz."
+summary: "An acoustic measurement of the TR-8S stock delay: does its tap interpolate between samples, and how. Result — sub-sample, linear, in both tempo-synced and fixed-time modes — measured on a running unit with no firmware instrumentation."
 status: draft
 sources:
   - our own acoustic measurement of a running 3.0e unit (audio output captured to a host interface)
@@ -59,27 +59,26 @@ direct-plus-echo. (observed)
 
 Two methods, delays spanning roughly 9,000 to 36,000 samples at the capture rate, agree.
 
-## Both delay modes, and a 48 kHz grid
+## Both delay modes
 
 The results above are for the **tempo-synced** delay (time set as a note value). The delay also
 has a **fixed-time** mode (time set as a plain 0–255 value, independent of tempo), which is a
 separate path — the tap time comes from a parameter rather than from the tempo. It was measured
-the same way and **also interpolates sub-sample, linearly**: its taps land *between* whole
-samples (not only on them), and where the echo kernel is readable it is the same two-sample
-`[1−f, f]` blend. So both delay modes share one interpolating engine. (observed)
+the same way and **also interpolates sub-sample, linearly**: across the whole 0–255 range its
+taps land at arbitrary fractional sample positions, the fraction classes as a two-sample
+`[1−f, f]` blend (cubic never fits better), and the fit is clean and repeatable. So both delay
+modes share one interpolating engine. (observed; the fixed-time value-to-time curve is itself
+non-linear — the top of the range stretches far more milliseconds per step than the middle.)
 
-Measuring the fixed-time delays also pins the **internal processing rate at 48 kHz**: the
-longest fixed time is 800.0 ms, which is an exact whole number of samples at 48 k, and every
-fixed-time delay measured lands on a whole, half, or quarter of a 48 k sample. The delay runs on
-a 48 kHz grid and positions its tap at fractional 48 k samples. (observed; the fixed-time
-value-to-time curve is non-linear — the top of the range stretches far more milliseconds per
-step than the middle.) (observed)
-
-> One caveat on method: capturing at 96 kHz — exactly twice the 48 kHz internal rate — hides the
-> echo *shape* whenever a tap lands on a whole or half 48 k sample (those fall on whole 96 k
-> samples), so only some fixed-time points expose the kernel. Capturing at a rate that is not a
-> multiple of 48 kHz removes that blind spot. The *presence* of interpolation is unaffected — it
-> shows directly in the taps that land between samples. (inferred)
+> A method caveat worth recording, because it first misled us. Capturing at exactly twice a
+> suspected internal rate biases the impulse peak onto that doubled grid: measured at 96 kHz, the
+> fixed-time delays *appeared* to snap to tidy fractions (whole/half/quarter of a 48 kHz sample),
+> which looked like evidence of a 48 kHz internal grid. Re-measuring at 44.1 kHz — not a multiple
+> of any likely internal rate — dissolved that pattern: the fractions are arbitrary, as an
+> interpolating delay placing its tap at the continuous target would give. So the apparent grid
+> was a capture artefact, and **this measurement does not pin the internal processing rate**. The
+> interpolation result itself is unaffected and in fact comes out more cleanly at 44.1 kHz, where
+> every tap exposes its kernel. (inferred)
 
 ## Why it matters
 
