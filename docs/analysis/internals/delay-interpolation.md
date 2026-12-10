@@ -60,7 +60,8 @@ direct-plus-echo. (observed)
   96 kHz (see the rate note above), so the high-frequency detail that distinguishes a two-tap blend from
   a wider kernel was preserved. At two mid-sample fractions the linear blend beat integer-snap by ~1.5×
   **and** beat a cubic kernel by ~1.15× — the band-limited capture could not separate linear from cubic,
-  the full-bandwidth one does. Linear, not cubic. (observed)
+  the full-bandwidth one does. Linear, not cubic — confirmed in both tempo-synced and fixed-time
+  modes at full bandwidth (same 1.49× / 1.15× split). (observed)
 
 Two methods, delays spanning roughly 9,000 to 36,000 samples at the capture rate, agree.
 
