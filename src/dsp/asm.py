@@ -513,6 +513,13 @@ def _emit_one(op) -> list:
         # store on 0x0fe0 is NOT read back by load_state (0x0ff0); the state read/write share the
         # 0x0ff0 port -- see measure_scratch. Output store stays on 0x0fe0.)
         return [0x0c03, ((8 + op.src[0]) << 12) | 0x0ff0, 0xa000 | op.dst]
+    if op.prim == 'f6c':               # B-class ring-address companion: rD <- (rD + h4) mod 512
+        # Silicon-measured (local lab): the native tap's address prep. D in the top nibble as 8+D.
+        return [0x0a02, ((8 + op.dst) << 12) | 0x0F6C]
+    if op.prim == 'tapreq':            # native delay tap (mode 0xa9): fetch ring[floor(rR)] -> bank2[h5]
+        # Silicon-measured: reads the hardware delay ring at floor(tap address), raw integer sample;
+        # the destination word (h5) and ring base (h4) are hidden-register state set by hset/f6c.
+        return [0x0c02, (op.src[0] << 12) | 0x0A90 | (op.y & 0xf)]
     raise ValueError(f'unsupported op {op.prim!r}')
 
 
