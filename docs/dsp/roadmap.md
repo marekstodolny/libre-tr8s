@@ -34,7 +34,8 @@ stage description of what is built, see [the toolkit](toolkit.md).
 - A **hardware re-check of the feedback path** that corrected the generated code to use the separate
   state port, confirmed running bit-identical to the emulator on a real unit.
 - **Delay family**, on the sealed indexed-memory ring: fixed `delay`, **integer-sample `delay_mod`**
-  (runtime-variable / modulated delay), and `comb` / `allpass` reverb primitives — all sealed bit-exact,
+  (runtime-variable / modulated delay), **fractional `delay_mod_frac`** (sub-sample linear interpolation,
+  `frac(d)` from an identity ramp), and `comb` / `allpass` reverb primitives — all sealed bit-exact,
   no new silicon measurement needed.
 - **Native bit/shape ops**, confirmed bit-exact on the 3.0e unit: `negate` and `scale_pow2`, the B-class
   shifts `shl` / `shr` / `shrn`, and the exponent-extract `frexp` (two-output, microcode-level).
@@ -44,7 +45,9 @@ stage description of what is built, see [the toolkit](toolkit.md).
 These were the deferred items; all four are now shipped and (where silicon was involved)
 hardware-confirmed. Each entry keeps the reason it was held back and how it was closed. Only two
 narrow pieces stay deferred, each for a concrete reason, not merely unfinished: the native fractional
-`tapreq` tap (unconfirmable by safe means — see item 2), and the **pipeline-only banks** (IOMD, MXM, the
+`tapreq` tap (its own interpolation unconfirmable by safe memory-peek means — see item 2; the composable
+`delay_mod_frac` ships the sub-sample feature meanwhile, and an acoustic rig to settle the native tap is
+prepared), and the **pipeline-only banks** (IOMD, MXM, the
 mailbox and the dt2 delay-DMA window — no sealable behaviour in an isolated program; bank 5 persistent
 memory is already the shipped, hardware-confirmed backing store). The no-guess rule holds throughout —
 nothing here was encoded unmeasured.
@@ -77,17 +80,29 @@ nothing here was encoded unmeasured.
    `delay_signal · step`, so the read phase `wrap(p − d·step)` lands `d` slots behind each tick with `d`
    supplied live. The silicon floors the ring index, so the tap snaps to the nearest whole slot — an
    *integer*-sample modulated delay (chorus/flanger/pitch-mod), built only from already-sealed ops, no new
-   ISA. Sub-sample interpolation is a separate refinement: it needs an in-graph `frac(d)`, reachable only
-   indirectly (e.g. an identity-ramp buffer read back through the indexer).
+   ISA.
+
+   **Fractional (sub-sample) modulated delay** — *shipped.* `delay_mod_frac(x, delay_signal, max_delay)`
+   adds linear interpolation: `y = x[n−⌊d⌋] + f·(x[n−⌊d⌋−1] − x[n−⌊d⌋])` with `f = d − ⌊d⌋`, a 2-tap
+   `[1−f, f]` blend of the two integer taps straddling `d`, so the tap moves *smoothly* (continuous pitch
+   shift). The in-graph `frac(d)` is recovered exactly from an **identity ramp** (`ramp[k]=k`) read through
+   the *table* indexer — whose index is a true floor (no half-slot bias) — giving `⌊d⌋`; `f` is then
+   `d − ⌊d⌋`, and the two taps are ordinary integer-delay ring reads. Built only from already-sealed ops,
+   sealed bit-exact, and checked against a float linear-interpolation reference. It is independent of any
+   native fractional-tap instruction. The ramp stores slot numbers as values, so the ring is capped at 512
+   slots (max_delay ≲ 510) — ample for modulation effects.
 
    The one piece deliberately **not** shipped is the DSP's native hardware delay-tap op `tapreq` (with its
-   ring-address companion `f6`, which *is* confirmed on silicon: `rD = (rD + h4) mod 512`). Its
-   fractional-interpolation result is documented from the sister-project corpus but is **not confirmable by
-   safe means** on this unit: in an isolated monitor install `tapreq` is a no-op — a with/without-`tapreq`
-   differential changed nothing anywhere in the delay memory — because it depends on the running audio
-   pipeline's per-sample ring state, and instrumenting that live is outside the reversible install/restore
-   measurement envelope. So the native tap stays unencoded (no guesses), while the composable `delay_mod`
-   delivers the feature. (`max_delay` sizes the ring in both delays.)
+   ring-address companion `f6`, which *is* confirmed on silicon: `rD = (rD + h4) mod 512`). Its *own*
+   fractional-interpolation behaviour is documented from the sister-project corpus but is **not confirmable
+   by safe memory-peek means** on this unit: in an isolated monitor install `tapreq` is a no-op — a
+   with/without-`tapreq` differential changed nothing anywhere in the delay memory — because it depends on
+   the running audio pipeline's per-sample ring state. The remaining way to pin it is **acoustic**: measure
+   the stock delay's interpolation from the audio output (an impulse through a fractional delay comes out as
+   a 2-tap echo whose energy split *is* the fraction). A host-side measurement rig for this is prepared and
+   validated on synthetic and loopback audio; it is gated on connecting the unit's output to an interface.
+   Until then the native tap stays unencoded (no guesses), while the composable `delay` / `delay_mod` /
+   `delay_mod_frac` family delivers the feature. (`max_delay` sizes the ring in all three.)
 
    **Reverb primitives** — *shipped.* `comb(x, D, feedback)` (feedback comb, echo train at D/2D/3D…) and
    `allpass(x, D, feedback)` (Schroeder diffuser, flat magnitude) complete the delay family on the same

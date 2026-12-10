@@ -121,6 +121,57 @@ class TestLib(unittest.TestCase):
             seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
             self.assertEqual(emu, seal)
 
+    def _ramp_fracdelay_graph(self, d, delayed, max_delay=16):
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.1))
+        b.assign(ph, nxt)
+        b.output(lib.delay_mod_frac(b, nxt, b.const(float(d)), max_delay) if delayed else nxt)
+        return b
+
+    def test_frac_delay_integer_matches_shift(self):
+        # an integer delay signal (f=0) reproduces the fixed delay: out[t] == signal[t-D].
+        D = 4
+        plain = render(self._ramp_fracdelay_graph(D, False), 16)
+        delayed = render(self._ramp_fracdelay_graph(D, True), 16)
+        for t in range(D + 1, 16):
+            self.assertAlmostEqual(delayed[t], plain[t - D], places=3)
+
+    def test_frac_delay_linear_interpolation(self):
+        # d=4.5 must read HALFWAY between taps 4 and 5: compare to an explicit numpy linear-interp
+        # reference over the same ramp input.
+        d = 4.5
+        D = int(d)
+        f = d - D
+        plain = render(self._ramp_fracdelay_graph(d, False), 20)
+        delayed = render(self._ramp_fracdelay_graph(d, True), 20)
+        for t in range(D + 2, 20):
+            ref = plain[t - D] * (1 - f) + plain[t - D - 1] * f
+            self.assertAlmostEqual(delayed[t], ref, places=3)
+
+    def test_frac_delay_moves_sub_sample(self):
+        # d=4.25 and d=4.75 produce different outputs (the tap resolves sub-sample).
+        a = render(self._ramp_fracdelay_graph(4.25, True), 20)
+        c = render(self._ramp_fracdelay_graph(4.75, True), 20)
+        self.assertNotAlmostEqual(a[19], c[19], places=3)
+
+    def test_frac_delay_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        dsig = b.const(4.0) + nxt * b.const(2.0)           # runtime-varying fractional delay ~[2,6]
+        b.output(lib.delay_mod_frac(b, nxt, dsig, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
     def test_comb_impulse_echoes(self):
         # feedback comb of a unit impulse -> echoes at 0, D, 2D scaled by 1, g, g^2.
         b = Builder()

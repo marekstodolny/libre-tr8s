@@ -71,12 +71,15 @@ f`, lowered to the measured compare + latch + predicated-move sequence.
 
 What is left is deferred rather than guessed (see [roadmap](roadmap.md)):
 
-- **Delay-tap (`tapreq`)** — the native fractional-delay read. Deliberately not shipped: its
-  interpolation is unconfirmable by safe means (`tapreq` no-ops in an isolated monitor install, so a
-  with/without diff changes nothing to measure against), and the no-guess rule bars shipping it
-  unmeasured. It is **not** a blocker for **modulated delay**, which is shipped as an integer-sample tap
-  built from the already-sealed indexed-memory ops; sub-sample interpolation is the only part that waits
-  on `tapreq`.
+- **Delay-tap (`tapreq`)** — the native fractional-delay read. Deliberately not shipped: its *own*
+  interpolation is unconfirmable by safe memory-peek means (`tapreq` no-ops in an isolated monitor
+  install, so a with/without diff changes nothing to measure against), and the no-guess rule bars shipping
+  it unmeasured. It is **not** a blocker for the delay feature: **modulated delay** ships as an
+  integer-sample tap, and **fractional (sub-sample) delay** ships as `delay_mod_frac` — linear
+  interpolation between the two straddling taps, with `frac(d)` recovered from an identity ramp read
+  through the table indexer — both built only from already-sealed indexed-memory ops and sealed bit-exact,
+  independent of the native tap. What remains open is only `tapreq`'s own on-silicon interpolation; an
+  **acoustic** rig (impulse → 2-tap echo split = the fraction) is prepared to measure it.
 - **Other-bank (paged) transfers.** A transfer's reference carries the target bank in its top bits.
   **bank 5** (persistent memory, `0xA000` prefix) is already the toolkit's backing store — every output,
   state cell and register spill is a bank-5 store/load, **hardware-confirmed** on the unit (and

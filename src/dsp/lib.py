@@ -115,6 +115,50 @@ def delay_mod(b: Builder, x: Node, delay_signal: Node, max_delay: int) -> Node:
     return y
 
 
+def delay_mod_frac(b: Builder, x: Node, delay_signal: Node, max_delay: int) -> Node:
+    """Fractional (sub-sample) modulated delay: `delay_mod` with LINEAR interpolation between the two
+    neighbouring slots, so the tap moves smoothly rather than snapping to the nearest whole sample.
+
+    `delay_signal` is the delay in SAMPLES at each tick; keep it in [1, max_delay-1]. The read is
+        y = x[n-floor(d)] + f * (x[n-floor(d)-1] - x[n-floor(d)]),   f = d - floor(d)
+    i.e. a 2-tap linear blend [1-f, f] of the two integer taps straddling d. This is the composable
+    construction a chorus/flanger/pitch-vibrato wants (continuous pitch shift from a moving tap), built
+    only from already-sealed, hardware-confirmed ops, so it emulates bit-exactly offline and is
+    independent of any native fractional-tap instruction.
+
+    floor(d) is obtained in-graph with an identity ramp (ramp[k]=k) read through the *table* indexer,
+    whose index is a true floor (no slot-centre bias); f is then d-floor(d), and the two taps are
+    ordinary integer-delay ring reads. Buffer is the next power of two >= max_delay + 2 (<= 16384). The
+    ramp stores the slot numbers 0..n-1 as values, so n must be <= 512 (the RAW range), bounding
+    max_delay at ~510 samples -- ample for modulation effects.
+    """
+    M = int(max_delay)
+    if M < 1:
+        raise ValueError("max_delay must be >= 1")
+    n = 1
+    while n < M + 2:                                    # room for taps at floor(d) and floor(d)+1
+        n <<= 1
+    if n > 512:
+        raise ValueError(f"fractional delay of {n} slots exceeds the RAW ramp range (512); "
+                         f"max_delay must be <= 510")
+    g = b.graph
+    base = g.alloc_buffer(n, 0.0)
+    step = 2.0 / n
+    p = b.state(0.0)
+    g.idx_store(base, n, p._v, b._lift(x))             # write x at the pointer's slot (tick-end)
+    # floor(d): read an identity ramp at phase d/n through the table indexer (floor, no +0.5 bias).
+    ramp = [float(k) for k in range(n)]
+    floor_d = b.wavetable(ramp, delay_signal * b.const(1.0 / n))
+    frac = delay_signal - floor_d                      # fractional part f in [0, 1)
+    rp0 = b.wrap(p - floor_d * b.const(step))           # tap at floor(d): nearest-slot read is exact (D integer)
+    rp1 = b.wrap(p - (floor_d + b.const(1.0)) * b.const(step))   # tap at floor(d)+1
+    tap0 = b._wrap(g.idx_load(base, n, rp0._v))
+    tap1 = b._wrap(g.idx_load(base, n, rp1._v))
+    y = tap0 + (tap1 - tap0) * frac                     # linear interpolation
+    b.assign(p, b.wrap(p + b.const(step)))             # advance one slot
+    return y
+
+
 def comb(b: Builder, x: Node, delay_samples: int, feedback: float, max_delay: int | None = None) -> Node:
     """Feedback comb filter: y[n] = x[n] + feedback * y[n - delay_samples]. The echo/reverb core.
 
