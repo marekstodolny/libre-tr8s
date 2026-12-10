@@ -341,6 +341,28 @@ confirmed live). The DSP `0x10000000` region and **CORE1 RAM (`0x0110xxxx`) are 
 CORE1 item above). Enforcement questions (the 12-byte id field) are testable with a live write where
 the target is in-window. Prefer a live read to a flash where it applies.
 
+**DSP program runtime (Phase 2).** With a complete host-side [DSP compiler](../dsp/roadmap.md) in hand,
+the question turns to running a program of one's own on the device. The path is mapped in
+[DSP program runtime](internals/dsp-runtime.md); the open threads, in rough value order:
+
+1. **Where is the DSP-side (C1) image delivered from?** It is not in any update file we can rebuild;
+   the DSP program and loader live in a separate on-device component. Is there a second update
+   component for it, or is it only ever written by a factory flash? This gates the image-level
+   substitution levers. (Needs a survey of all update packages and a full flash dump — the dump
+   already captured on a unit is the right artifact.)
+2. **Map the DSP driver's voice-descriptor setters to exact `0x41100000`-block offsets** — the
+   per-setter parameter-feed format. Fully inside the application image; the highest-value *in-reach*
+   task (the driver's code is interleaved with a filename string pool, so it needs a
+   function-boundary pass, not a linear scan).
+3. **Validate the runtime-poke substitution lever in the emulator first:** can a CORE0 write into a
+   DSP program aperture plus an enable call place and start a custom program? Emulate before any
+   device attempt (QUICKSTART rule). Note the ARM emulator does not model the DSP cores, so this
+   checks only the ARM-side mechanics; a full confirmation needs a unit (and a power-cycle on hand —
+   an over-budget program hangs a core).
+4. **Resolve the per-kit effects-selection path:** how a kit's delay/reverb/MFX binds a named DSP
+   program to a core/slot. (In the DSP-side image.)
+5. **Confirm the per-tick parameter/envelope aperture usage** against the sibling silicon's model.
+
 1. **Compare the firmware's kernel with the published µT-Kernel 2.00.00 source.** The source is
    already a BYO product (`utk-2.00.00-tree`). Match the system-call table, the init sequence and
    the control-block layouts against the image, and note any difference beyond the version string.
