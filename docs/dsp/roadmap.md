@@ -77,6 +77,11 @@ These are understood but not shipped, each for a concrete reason, not merely unf
    pipeline's per-sample ring state, and instrumenting that live is outside the reversible install/restore
    measurement envelope. So the native tap stays unencoded (no guesses), while the composable `delay_mod`
    delivers the feature. (`max_delay` sizes the ring in both delays.)
+
+   **Reverb primitives** — *shipped.* `comb(x, D, feedback)` (feedback comb, echo train at D/2D/3D…) and
+   `allpass(x, D, feedback)` (Schroeder diffuser, flat magnitude) complete the delay family on the same
+   sealed ring: a Schroeder/Freeverb reverb is now expressible as a composition of these. All read the
+   output/`w` history before writing, so there is no same-tick loop; all sealed bit-exact.
 3. **Multiple wavetables in one program** — *done.* The indexed transfer addresses a single bank
    (bank0, no bank field), so tables now **share bank0 at distinct base offsets**: each `wavetable()`
    appends its samples and folds its base into the read's index with one fused op (exact power-of-two
