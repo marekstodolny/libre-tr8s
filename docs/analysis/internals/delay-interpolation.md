@@ -80,19 +80,21 @@ non-linear — the top of the range stretches far more milliseconds per step tha
 > The interpolation result itself is unaffected and in fact comes out more cleanly at 44.1 kHz, where
 > every tap exposes its kernel. (inferred)
 >
-> The rate comes from elsewhere, and the answer is **44.1 kHz for all audio.** Every source we
-> measured hard-walls at exactly 22.05 kHz: samples, analog-modelled drums, a synth chord, a raw
-> **white-noise** voice (which shows the textbook roll-off shoulder of a 44.1 kHz anti-aliasing
-> filter), and — the decisive one — the **harmonics a distortion effect generates in real time.**
-> Those harmonics cannot come from a 44.1 kHz sample, yet they too stop dead at 22.05 kHz. So the
-> whole audio path — voice synthesis *and* effects *and* the delay — is 44.1 kHz; the delay simply
-> places its tap between 44.1 kHz samples. (observed, six acoustic spectra.)
+> The rate is **96 kHz for all audio** — voice synthesis, effects and the delay alike — which
+> matches the firmware's dominant audio constant (a 96 kHz value in the engine's per-sample math).
+> Two acoustic probes confirm it: the **harmonics a distortion effect generates in real time** run
+> cleanly out to ~47 kHz, and a raw **white-noise** voice carries real energy past 24 kHz — both
+> impossible below a 96 kHz Nyquist, and both ruling out 44.1 kHz and 48 kHz. Stored *samples* are
+> held at 44.1 kHz and up-sampled into the 96 kHz engine, but the synthesis itself runs at 96 kHz.
+> The delay places its tap between 96 kHz samples. (observed — firmware constant plus acoustic
+> spectra.)
 >
-> The firmware does carry a prominent **96 kHz** constant, but it lives in the step-clock / tempo
-> math — it is the **sequencer's timing resolution**, not the audio sample rate. (An earlier draft
-> read it as a 96 kHz audio engine; the distortion-harmonic measurement rules that out, since
-> engine-generated content still band-limits at 22.05 kHz.) (observed; firmware constant cross-read
-> against the acoustic band limit.)
+> A measurement caution that cost us an afternoon, recorded so it isn't repeated: the capture
+> interface must actually be **clocked** at the rate you ask for. Ours (a 96 kHz-capable unit) was
+> configured at 44.1 kHz, and the OS silently *resampled* up to the requested 96 kHz — which
+> imposed a false 22.05 kHz ceiling on every spectrum and briefly looked like a 44.1 kHz device.
+> Verifying the interface's real hardware sample rate, then re-measuring, removed the ceiling and
+> revealed the true 96 kHz band. (observed.)
 
 ## The measurements
 
