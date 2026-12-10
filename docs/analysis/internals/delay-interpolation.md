@@ -80,6 +80,59 @@ non-linear — the top of the range stretches far more milliseconds per step tha
 > interpolation result itself is unaffected and in fact comes out more cleanly at 44.1 kHz, where
 > every tap exposes its kernel. (inferred)
 
+## The measurements
+
+All figures below are our own: delays measured from the captured audio with our own stimuli and
+analysis, on a 3.0e unit. The capture rate is the host interface's; a fixed per-measurement
+latency and a small device-vs-interface clock offset are present and called out where they matter.
+Delays are in samples at the stated capture rate.
+
+![Swept-delay continuity: measured delay tracks the exact fractional sample count, and the residual
+to the clock-corrected fit sits far inside the integer-snap band.](../../assets/img/delay-interpolation.svg)
+
+**Tempo-synced — swept-delay continuity** (1/16 delay, feedback 0, captured at 96 kHz). Theoretical
+delay = 1 440 000 / BPM. A straight-line fit `measured = a·theoretical + b` gives
+`a = 1.0000269` (a +26.9 ppm device-vs-interface clock offset), `b = 5.31 samples` (≈55 µs fixed
+latency), and a **residual of 0.011 sample** — against ~0.289 for integer snapping (≈27× tighter).
+
+| BPM  | theoretical | measured  | sub-sample fraction |
+|------|-------------|-----------|---------------------|
+| 40.0 | 36000.000   | 36006.273 | 0.273 |
+| 69.0 | 20869.565   | 20875.453 | 0.453 |
+| 69.3 | 20779.221   | 20785.091 | 0.091 |
+| 69.5 | 20719.424   | 20725.293 | 0.293 |
+| 69.9 | 20600.858   | 20606.727 | 0.727 |
+| 70.9 | 20310.296   | 20316.133 | 0.133 |
+| 71.4 | 20168.067   | 20173.919 | 0.919 |
+| 71.6 | 20111.732   | 20117.578 | 0.578 |
+| 71.7 | 20083.682   | 20089.531 | 0.531 |
+| 74.1 | 19433.198   | 19439.006 | 0.006 |
+| 74.6 | 19302.949   | 19308.781 | 0.781 |
+
+**Tempo-synced — impulse echo kernel** (two tempos, captured at 96 kHz). The echo fits a two-sample
+`[1−f, f]` blend; the "linear-beats-none" column is the residual ratio of a single-tap fit to the
+linear fit (higher = more clearly interpolating), and a cubic kernel never beat linear.
+
+| BPM   | delay | fraction | class  | linear-beats-none |
+|-------|-------|----------|--------|-------------------|
+| 70.0  | 20577 | 0.42     | linear | 2.1× |
+| 154.0 | 9356  | 0.46     | linear | 1.5× |
+
+**Fixed-time mode** (parameter 0–255, captured at 44.1 kHz so every tap exposes its kernel).
+
+| Time value | delay (44.1 kHz) | fraction | class  | linear-beats-none |
+|------------|------------------|----------|--------|-------------------|
+| 50  | 2648.66  | 0.660 | linear | 2.6× |
+| 100 | 6088.42  | 0.420 | linear | 3.4× |
+| 150 | 11557.00 | 0.000 | none¹  | 1.1× |
+| 200 | 20112.64 | 0.640 | linear | 3.0× |
+| 202 | 20553.58 | 0.580 | linear | 3.4× |
+| 250 | 33563.54 | 0.540 | linear | 3.7× |
+
+¹ This value landed within rounding of a whole sample, so there was no sub-sample offset to
+classify — not a counter-example. The fixed-time value-to-time curve is non-linear: 50→60 ms,
+150→262 ms, 200→456 ms, 250→761 ms, 255→800 ms.
+
 ## Why it matters
 
 The project's composable fractional delay (`delay_mod_frac`, see the
