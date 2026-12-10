@@ -90,6 +90,12 @@ class Builder:
         """a * 2**-(16+k) via the native B-class shift (k in 0..15)."""
         return self._wrap(self.graph.shrn(self._lift(a), k))
 
+    def frexp(self, a: Node) -> tuple:
+        """Split `a` into (mantissa, exponent): a = mantissa * 2**exponent, mantissa in [0.5, 1).
+        The native two-output op (math.frexp on silicon). Returns two Nodes; use either or both."""
+        m, e = self.graph.frexp(self._lift(a))
+        return (self._wrap(m), self._wrap(e))
+
     def abs(self, a: Node) -> Node:
         return self._wrap(self.graph.abs(self._lift(a)))
 

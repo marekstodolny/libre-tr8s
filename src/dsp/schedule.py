@@ -154,10 +154,45 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
                 live.discard(vid)
         free.sort()
 
+    # Multi-output ops (frexp): a producer node writes two registers; two 'proj' nodes alias
+    # output 0 (mantissa) and 1 (exponent). Record which outputs are actually consumed (post-DCE),
+    # so an unused output's register is reclaimed immediately rather than leaked.
+    used_out = {}
+    for v in order:
+        if v.op == 'proj':
+            used_out.setdefault(id(v.args[0]), set()).add(int(v.const))
+    producer_regs = {}               # id(producer) -> {output index: register}
+
     for i, v in enumerate(order):
         arg_ids = {id(a) for a in v.args}
         for a in v.args:                 # reload any spilled source first, protecting the rest
             ensure(id(a), arg_ids)
+        if v.op == 'proj':
+            # a projection owns no instruction: it aliases the producer's output register and
+            # carries that register's liveness from here (release_after frees it at its last use).
+            reg_of[id(v)] = producer_regs[id(v.args[0])][int(v.const)]
+            live.add(id(v))
+            release_after(i, v.args)
+            if id(v) not in last_use:     # dead projection: hand its register back now
+                free.append(reg_of[id(v)]); free.sort(); live.discard(id(v))
+            continue
+        if v.op == 'frexp':
+            # two writes in one instruction: mantissa -> m_reg (dst), exponent -> e_reg (y).
+            x = reg_of[id(v.args[0])]
+            m_reg = alloc(arg_ids)
+            e_reg = alloc(arg_ids | {m_reg})
+            ops.append(ScheduledOp('frexp', m_reg, (x,), None, y=e_reg))
+            outs = used_out.get(id(v), set())
+            regs = {}
+            for idx, r in ((0, m_reg), (1, e_reg)):
+                if idx in outs:
+                    regs[idx] = r        # reserved (not free, not live) until its proj claims it
+                else:
+                    free.append(r)       # output not consumed: reclaim the register
+            free.sort()
+            producer_regs[id(v)] = regs
+            release_after(i, v.args)
+            continue
         dst = alloc(arg_ids)             # dst must not evict a source of this op
         reg_of[id(v)] = dst
         live.add(id(v))

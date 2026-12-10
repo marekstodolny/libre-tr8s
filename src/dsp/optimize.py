@@ -117,6 +117,19 @@ def optimize(graph: Graph) -> Graph:
             mapping[id(v)] = nv
             continue
 
+        if v.op == 'proj':
+            # projection of a multi-output op (frexp): carry the output index (in `const`) and
+            # key CSE on (producer, index) so output 0 and output 1 of one producer never merge.
+            idx = v.const
+            key = ('proj', id(nargs[0]), idx)
+            if key in cse:
+                mapping[id(v)] = cse[key]
+                continue
+            nv = new._node('proj', nargs, idx)
+            cse[key] = nv
+            mapping[id(v)] = nv
+            continue
+
         # Constant folding: every operand already a constant -> evaluate exactly.
         # Guards keep optimize() strictly behaviour-preserving: an unknown op is left
         # for the scheduler's own check; a RAW-overflow (ValueError) is NOT raised here

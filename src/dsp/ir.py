@@ -89,6 +89,17 @@ class Graph:
         assert 0 <= int(k) <= 15, 'shrn amount must be 0..15'
         return self._node('shrn', (a,), float(int(k)))
 
+    def frexp(self, a: Value) -> tuple:
+        """Split `a` into (mantissa, exponent) with a = mantissa * 2**exponent and
+        mantissa in [0.5, 1) -- the native two-output B-class op (math.frexp on silicon).
+
+        Modelled as one producer node ('frexp') plus two projection nodes ('proj', output
+        index 0 = mantissa, 1 = exponent). The scheduler emits a single frexp instruction
+        that writes two registers; each projection aliases its register. Returns two Values;
+        use either or both. (newton could surface the same way; frexp is the first.)"""
+        f = self._node('frexp', (a,))
+        return (self._node('proj', (f,), 0.0), self._node('proj', (f,), 1.0))
+
     def min(self, a: Value, b: Value) -> Value:
         return self._node('min', (a, b))
 
