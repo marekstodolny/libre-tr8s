@@ -84,6 +84,37 @@ def delay(b: Builder, x: Node, delay_samples: int, max_delay: int | None = None)
     return y
 
 
+def delay_mod(b: Builder, x: Node, delay_signal: Node, max_delay: int) -> Node:
+    """Modulated (runtime-variable) delay: like `delay`, but the tap moves with `delay_signal`.
+
+    `delay_signal` is a node giving the delay in SAMPLES at each tick; keep it in [1, max_delay]
+    (the caller owns that — `wrap` makes any value safe, it just wraps the ring). The tap snaps to
+    the nearest whole slot (the silicon floors the ring index), so this is an *integer*-sample
+    modulated delay: a complete variable-delay effect (chorus/flanger/pitch-mod), built only from
+    already-sealed, hardware-confirmed ops (the same bank0 ring and `wrap`-folded phasor as `delay`,
+    with the constant tap offset replaced by `delay_signal * step`). Sub-sample interpolation is a
+    separate refinement. Buffer is the next power of two >= max_delay + 1 (<= 16384 slots).
+    """
+    M = int(max_delay)
+    if M < 1:
+        raise ValueError("max_delay must be >= 1")
+    n = 1
+    while n < M + 1:
+        n <<= 1
+    if n > 16384:
+        raise ValueError(f"delay buffer of {n} slots exceeds bank0 (16384)")
+    g = b.graph
+    base = g.alloc_buffer(n, 0.0)
+    step = 2.0 / n
+    p = b.state(0.0)
+    g.idx_store(base, n, p._v, b._lift(x))             # write x at the pointer's slot (tick-end)
+    # read tap `delay_signal` slots back: phase = wrap(p - d*step). d in [1, max] keeps read != write.
+    rp = b.wrap(p - delay_signal * b.const(step))
+    y = b._wrap(g.idx_load(base, n, rp._v))            # read slot (write_ptr - d) mod n
+    b.assign(p, b.wrap(p + b.const(step)))             # advance one slot
+    return y
+
+
 def one_pole_lp(b: Builder, x: Node, k: float, init: float = 0.0) -> Node:
     """One-pole low-pass: y[n] = y[n-1] + k*(x[n] - y[n-1]), 0 < k <= 1.
 

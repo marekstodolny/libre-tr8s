@@ -82,6 +82,45 @@ class TestLib(unittest.TestCase):
         self.assertEqual(out[:2], [0.0, 0.0])
         self.assertAlmostEqual(out[2], 0.5, places=4)
 
+    def _ramp_delaymod_graph(self, D, delayed):
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.1))
+        b.assign(ph, nxt)
+        b.output(lib.delay_mod(b, nxt, b.const(float(D)), max_delay=8) if delayed else nxt)
+        return b
+
+    def test_delay_mod_constant_matches_shift(self):
+        # a constant delay signal reproduces the fixed delay: out[t] == signal[t-D].
+        D = 2
+        plain = render(self._ramp_delaymod_graph(D, False), 12)
+        delayed = render(self._ramp_delaymod_graph(D, True), 12)
+        for t in range(D, 12):
+            self.assertAlmostEqual(delayed[t], plain[t - D], places=3)
+
+    def test_delay_mod_tap_moves_with_signal(self):
+        # two different constant delay signals read different past samples of the same ramp.
+        d2 = render(self._ramp_delaymod_graph(2, True), 12)
+        d5 = render(self._ramp_delaymod_graph(5, True), 12)
+        self.assertNotAlmostEqual(d2[11], d5[11], places=3)
+
+    def test_delay_mod_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        dsig = b.const(4.0) + nxt * b.const(2.0)          # runtime-varying delay in ~[2,6]
+        b.output(lib.delay_mod(b, nxt, dsig, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
     def test_negate(self):
         b = Builder()
         b.output(lib.negate(b, b.const(0.375)))
