@@ -51,6 +51,10 @@ def _decode_b_core(core):
     """Decode one B-class core word (min/max/shape, header 0x0a02 family) to a ScheduledOp."""
     op = (core >> 9) & 7
     d = (core >> 12) - 8
+    if (core & 0x0FFF) == 0x0F6C:
+        # f6c ring-address companion: rD <- (rD + h4) mod 512 (silicon-measured). Its low 12 bits
+        # are a distinct pattern (0xF6C), checked before the op==7 shape family it would alias.
+        return ScheduledOp("f6c", d, (d,), None)
     if op == 0:
         return ScheduledOp("min", d, ((core >> 6) & 7, core & 7), None)
     if op == 2:
@@ -201,10 +205,14 @@ def disassemble(words):
             w2, k = words[i + 1], words[i + 2]
             ops.append(ScheduledOp("hset", 4 + ((w2 >> 6) & 3), (), k / 16384.0))
         elif h == 0x0C02:
-            # Indexed transfer on bank0: R>=8 field = store r(R-8); R<8 = load into rR. Y low nibble.
             w2 = words[i + 1]
             r, y = w2 >> 12, w2 & 0xF
-            if r >= 8:
+            if (w2 & 0x0FF0) == 0x0A90:
+                # native delay tap (mode 0xa9): fetch ring[floor(rR)] -> bank2[h5]. R is the address
+                # register (load direction, R<8); the dest/ring are hidden-register state (hset/f6c).
+                ops.append(ScheduledOp("tapreq", r, (r,), None, y=y))
+            elif r >= 8:
+                # Indexed transfer on bank0: R>=8 field = store r(R-8); R<8 = load into rR.
                 ops.append(ScheduledOp("stidx", 0, (r - 8,), None, bank=0, y=y))
             else:
                 ops.append(ScheduledOp("ldidx", r, (), None, bank=0, y=y))
