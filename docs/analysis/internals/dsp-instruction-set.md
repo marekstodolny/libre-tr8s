@@ -42,6 +42,19 @@ repeatable; a power-cycle recovers the unit if a restore is ever missed. Each in
 pinned by predicting an output offline from the open model and confirming the hardware agrees, or by
 sweeping an operand to read off the function the silicon actually computes.
 
+## Number format
+
+Every operation works on one 32-bit word in the DSP's own near-fixed-point format: a **sign bit, a
+2-bit exponent, and a 29-bit magnitude** (a block-float-like value = ±magnitude · 2^exponent). Two
+consequences, both measured, shape every result below and the emulator that models them:
+
+- **Arithmetic is exact, then truncated toward zero** at the finest exponent of the terms — so a fused
+  multiply-add truncates *once*, where a separate multiply then add would truncate twice. (observed)
+- **Overflow saturates, it does not wrap.** The representable magnitude tops out just below 512
+  (511.99999905…); a result past that is clamped to the largest representable value, not folded modulo.
+  (observed) The explicit range ops (saturate/wrap/fold) are separate shaping operations, not this
+  ceiling.
+
 ## Unit classes
 
 The DSP groups its work into a handful of **unit classes**, each a family of related operations
@@ -49,15 +62,16 @@ selected by small fields inside the instruction. The classes confirmed by measur
 
 - **Arithmetic (A)** — add, fused multiply-add and multiply-subtract, three-input add, reverse-subtract,
   register move, and a wide multi-input sum. These behave as named: the fused forms compute
-  product-plus-accumulator in one step, and results saturate rather than wrap on overflow.
+  product-plus-accumulator in one step (truncated once, per the number format above).
 - **Compare / select (B)** — minimum and maximum (and their negated variants), logical and arithmetic
   shifts, absolute value, a plus/minus select, and a group of **range operations**: saturate (hard
   clamp), wrap (modulo fold), triangle fold, and phase fold. These are the building blocks of
   oscillator and envelope shaping.
 - **Multiply-accumulate (M)** — the core synthesis operation, with a **selector** (see below).
 - **Conditional (C)** — run or suppress another unit in the same step based on a flag (see below).
-- **Transfer (T)** — move values between registers and memory banks. Plain load and store are confirmed;
-  several special transfer forms are not yet pinned (see "Open frontier").
+- **Transfer (T)** — move values between registers and memory banks. Plain load/store, the indexed
+  (runtime-addressed) read/write, and the native delay tap are confirmed; the indexed/paged *target
+  aperture* per program is the one transfer detail not yet fully pinned (see "Open frontier").
 
 ## The multiply-accumulate selector
 

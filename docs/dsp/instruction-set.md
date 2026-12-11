@@ -41,6 +41,11 @@ Single-word operations on register operands:
 - **absolute value**, and the **range-shaping** operations: **saturate** (hard clamp to ±1), **wrap**
   (modulo fold into [−1, 1)), **triangle fold**. These are the oscillator- and envelope-shaping
   building blocks; `wrap` is the phasor's heart.
+- **Shifts** — `shl` / `shr` / `shrn` (power-of-two scale by a 4-bit immediate; the ISA has no
+  register-variable barrel shift) and **exponent-extract** `frexp` (`x = mantissa·2^exponent`, mantissa
+  in [0.5, 1), a two-output op). Both **hardware-confirmed bit-exact** on the 3.0e unit.
+- **Ring-address** `f6c` — the delay tap's companion: advances a hidden ring address and wraps it modulo
+  the ring length. Silicon-measured; see the native delay tap under *Transfer*.
 
 ## Multiply-accumulate (M class)
 
@@ -66,22 +71,17 @@ f`, lowered to the measured compare + latch + predicated-move sequence.
 - **Indexed store / load** (`stidx` / `ldidx`) — `bank[floor(h6·16384) + Y] ↔ register`, the
   runtime-addressed access behind **wavetable lookup**. Sealed on a real unit (see
   [architecture](architecture.md#memory-feedback-state-output-and-indexed-banks)).
+- **Native delay tap** (`tapreq`) — fetches the delay ring at the **integer part** of the tap address (a
+  raw sample, no hardware interpolation of its own), paired with the `f6c` ring-address step. Sealed on a
+  real unit by preloading the ring with a known ramp through the firmware's ring accessor and reading the
+  tap back. The sub-sample blend a fractional delay needs is done in the program, not by this op (see the
+  delay family in the [roadmap](roadmap.md) and [delay interpolation](../analysis/internals/delay-interpolation.md)).
 
 ## The open frontier
 
-What is left is deferred rather than guessed (see [roadmap](roadmap.md)):
+Every class above is modelled and sealed. What is left is deferred with reason, not guessed (the live
+list lives in the [roadmap](roadmap.md)):
 
-- **Delay-tap (`tapreq`)** — the native fractional-delay read. Deliberately not encoded: `tapreq` no-ops
-  in an isolated monitor install (it depends on the live audio pipeline's per-sample ring state, so a
-  with/without diff changes nothing in memory to seal against), and the no-guess rule bars writing an
-  opcode we cannot seal. It is **not** a blocker for the delay feature: **modulated delay** ships as an
-  integer-sample tap, and **fractional (sub-sample) delay** ships as `delay_mod_frac` — linear
-  interpolation between the two straddling taps, with `frac(d)` recovered from an identity ramp read
-  through the table indexer — both built only from already-sealed indexed-memory ops and sealed bit-exact,
-  independent of the native tap. The native tap's *behaviour* is no longer open: it was **measured
-  acoustically on a running unit** and **interpolates sub-sample, linearly** — the same `[1−f, f]` blend
-  `delay_mod_frac` composes (see [delay interpolation](../analysis/internals/delay-interpolation.md)). So
-  the composable family is now confirmed against the hardware, not just inferred.
 - **Other-bank (paged) transfers.** A transfer's reference carries the target bank in its top bits.
   **bank 5** (persistent memory, `0xA000` prefix) is already the toolkit's backing store — every output,
   state cell and register spill is a bank-5 store/load, **hardware-confirmed** on the unit (and
@@ -91,8 +91,10 @@ What is left is deferred rather than guessed (see [roadmap](roadmap.md)):
   window) have no observable, sealable behaviour inside a single isolated program — they only mean
   something in the live multi-DSP audio pipeline. The parameter bank (`0xC0nn`) is inferred, not
   measured. None blocks voice authoring.
+- **One additive variant carries a fixed bias** (`A.addh`) — unit gain plus a small constant offset of
+  unknown origin, with two sub-forms differing by a rounding step. Measured but its clean role is not yet
+  named, so it is not surfaced as a primitive. See the evidence note's
+  [open frontier](../analysis/internals/dsp-instruction-set.md).
 
-The **bit/shape operations** that used to sit here are now shipped: `negate`, the native shift ops
-(`shl`/`shr`/`shrn`) and exponent-extract (`frexp`) are modelled, sealed, and **hardware-confirmed
-bit-exact** on the 3.0e unit. None of the remaining gaps touch the arithmetic, compare,
-multiply-accumulate, conditional or indexed-memory behaviour the toolkit already builds on.
+None of these touch the arithmetic, compare/shape, multiply-accumulate, conditional, indexed-memory or
+delay-tap behaviour the toolkit already builds on.
