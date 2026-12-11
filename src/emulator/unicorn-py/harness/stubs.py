@@ -101,7 +101,16 @@ class FileStubs:
         if self.writes <= 8:
             self.log.append(("write", f"buf=0x{buf:08x} size={size} count={count} "
                                       f"stream=0x{stream:08x} -> {n} bytes"))
-        return count                          # fwrite returns element count
+        # Model the real device fwrite's register ABI: 0x60057E25 does push {r1,r2,r3,r4,r5,lr}
+        # and then reuses its pushed r1/r2/r3 slots as scratch (strd into [sp]/[sp+8]), so its pop
+        # returns r1=&acc, r2=1, r3=count. fwrite therefore CLOBBERS r1/r2/r3 and preserves r4-r7.
+        # Without this, every Python stub preserves all registers and a dump stub that advances its
+        # chunk loop by r2 (which is 1 on real hardware) passes emu but triangular-over-writes on the
+        # device (see the dump-all post-mortem). Modeling it makes that whole bug class fail in emu.
+        h.uc.reg_write(UC_ARM_REG_R1, STACK_TOP - 0x40)   # &acc, a plausible live stack address
+        h.uc.reg_write(UC_ARM_REG_R2, 1)
+        h.uc.reg_write(UC_ARM_REG_R3, count & 0xFFFFFFFF)
+        return count                          # fwrite returns element count (lands in r0)
 
     def load_file(self, data):
         """Seed the captured image with bytes the firmware will read back (m5)."""
