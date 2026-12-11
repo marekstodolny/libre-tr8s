@@ -18,3 +18,4 @@ format-specific (PCMT records). A pipeline worker should prefer them over a new 
 | `word-table` | dump a run of little-endian u32 words from an address (vector tables, pointer arrays) | `python3 -I src/analysis/word-table/word_table.py IMAGE BASE START COUNT` |
 | `allrefs` | deeper "who references ADDR?" than `disasm-xref` — also counts tail branches (`b`/`b.w`) and `movw`+`movt` pointer construction, so "unreferenced" is not claimed from one scan | `python3 -I src/analysis/allrefs/allrefs.py IMAGE BASE ADDR [WINDOW]` |
 | `pcmt_dump` | dump the PCMT (pcm-tone) records of a `.t8p`/`.tr8s` container with the +0x00..+0x1F field view (channel/gain/reserve) | `python3 -I src/analysis/pcmt_dump/pcmt_dump.py FILE [--limit N]` |
+| `dsp-multicore-census` | packet word-order and per-field value census of the DSP microcode bank (the ISA grammar, not a program dump) | `python3 -I src/analysis/dsp-multicore-census/census.py IMAGE --reveng DIR [--test]` |
