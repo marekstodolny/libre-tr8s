@@ -29,6 +29,12 @@ disassembly, samples, or keys.
 - **Clean-room documentation** — descriptions of the update-file structure, the memory map, the
   record/container layouts, and the MIDI/SysEx protocol, **written in our own words**. Short
   illustrative snippets as evidence are fine; wholesale dumps are not (see below).
+- **Facts about the hardware** — addresses, offsets, struct/field layouts, register maps, and the
+  **DSP's instruction set** (opcode/field encodings and what each instruction computes). These
+  describe the *silicon*, like a datasheet; they are facts, not Roland's creative expression, and
+  may be published in our own tables and code. Our toolkit's assembler/disassembler
+  (`src/dsp/`) already carries the ISA it has measured. The line is **the instruction set, not the
+  programs written in it** — see the matching ❌ item.
 - **OSS-derived components** — if the device ships GPL/LGPL/MIT code, modified copies **under
   their original licenses**, with notices intact.
 
@@ -39,8 +45,12 @@ disassembly, samples, or keys.
 - **Decompiler / disassembler output** — Ghidra or IDA dumps: pasted pseudocode, large blocks of
   the firmware's disassembly, `FUN_…` / `DAT_…` listings. Not in files, not in code comments, not
   in issues. Describe behaviour; don't paste the manufacturer's code.
-- **Sound samples and DSP algorithms** — PCM / WAV assets and the synthesis microcode are
-  copyrighted independently of the code. Out.
+- **Sound samples and Roland's own DSP programs** — PCM / WAV assets, and Roland's synthesis and
+  effect **microcode as shipped** (the specific voice/effect programs in the firmware), are
+  copyrighted expression, independent of the code. Out — the same as any firmware bytes. This is
+  distinct from the **instruction set** those programs are written in: the ISA grammar and
+  encodings are facts and MAY be published (see the ✅ list). Publish what the chip's instructions
+  *are*; never dump Roland's actual programs verbatim.
 - **Manufacturer cryptographic keys / protection circumvention** — private keys, or material
   whose purpose is to bypass signing/encryption/DRM. Circumventing technical protection measures
   is governed by Art. 6 of Directive 2001/29/EC and is treated **more strictly** than code
@@ -52,9 +62,11 @@ disassembly, samples, or keys.
   achieve interoperability, but forbids passing that decompiled code to others beyond what's
   necessary. Our public artifacts are therefore *our-own-words* docs and *clean* diffs — not the
   firmware's C/asm.
-- **Addresses and tiny snippets** in notes are evidence, not redistribution; keep them minimal.
-  A long verbatim run of the firmware's instructions is a redistribution — keep those in private,
-  un-committed working notes, not in the published repo.
+- **Addresses, offsets and field layouts are facts** — publishable as evidence and in tooling (see
+  the ✅ list), not something to ration. What crosses the line is a **long verbatim run of the
+  firmware's own instructions or data** — Roland's actual program, reproduced — which is
+  redistribution; keep those in private, un-committed working notes. The test is *facts about the
+  code vs. a copy of the code*, not whether an address appears.
 - **Byte patches** must be minimal. An offset/old/new table of a handful of bytes is a change
   description; dumping a large original region as "context" is republishing code.
 
