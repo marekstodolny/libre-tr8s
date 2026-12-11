@@ -622,8 +622,9 @@ def _find_xfer_partner(ops, i, consumed, allow_ttrr=_TTRR_HW_CONFIRMED):
             break
         b_xfer = _transfer_core(b) is not None
         if a_xfer and b_xfer:
-            # TTRR (two transfers) is not hardware-confirmed -- off unless the caller opts in
-            # (allow_ttrr); defaults to _TTRR_HW_CONFIRMED (False). AT below is confirmed and always on.
+            # TTRR (two transfers) is hardware-confirmed and on by default (allow_ttrr defaults to
+            # _TTRR_HW_CONFIRMED, True); pass allow_ttrr=False to force two single-transfer packets.
+            # AT below is also confirmed and always on.
             ok = (allow_ttrr and _packable_transfers(a, b) and _mem_can_hoist(b, spanned))
             packet = _ttrr_words(a, b) if ok else None
         elif a_xfer and _a_core(b) is not None:

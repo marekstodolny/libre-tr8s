@@ -50,7 +50,11 @@ MXM, the mailbox and the dt2 delay-DMA window — no sealable behaviour in an is
 persistent memory is already the shipped, hardware-confirmed backing store). The no-guess rule holds
 throughout — nothing here was encoded unmeasured.
 
-1. **General multi-unit packing** — *mostly shipped.* Beyond the slot-free AA/AB forms, a packet whose
+1. **Pairwise packet packing** — *shipped, pairwise.* The packer fuses adjacent-hoistable ops into
+   one packet for four confirmed two-slot shapes: **AA/AB** (two A-class ops), **AT** (A-class op +
+   slot-reference transfer), **TTRR** (two transfers), and **immediate-overlay** (constant + A-op).
+   It does **not** yet pack three or more units into a packet, nor fuse a MAC or a conditional with a
+   neighbour — see the "Open edges" section for that remaining, more general packing. Beyond the slot-free AA/AB forms, a packet whose
    second op needs an **immediate** or whose transfer names its data address through a **slot-array
    reference** is now encoded, decoded and sealed: a slot-array model plus assembler and disassembler
    extensions (the layout is specified by [`roland-plugout-reveng`](../similar-projects.md); see [prior
@@ -142,6 +146,15 @@ The core is proven; these are the loose ends — none blocks use of the toolkit,
 for a concrete reason rather than merely unfinished. They live in the evidence notes; listed here so
 the edge between done and not-done stays visible.
 
+- **General (3+ slot, heterogeneous) packet packing.** The packer is pairwise: it fuses at most two
+   ops, over the four confirmed shapes (AA/AB, AT, TTRR, immediate-overlay). A real BMC packet can
+   dispatch more slots in one tick (arithmetic + MAC + transfer + conditional together), and the
+   current scheduler never packs three or more, never fuses a MAC with a neighbour, and treats a
+   conditional/select as a hoist barrier (forced single, with a reserved scratch register). Closing
+   this needs the pairwise packer replaced by a real multi-slot bin-packer **and** the MAC- and
+   conditional-in-parallel commit behaviour measured on silicon first (the seal cannot cover what is
+   unmeasured). The payoff is more density → headroom (more voices / higher rates per program).
+   See [toolkit → scheduler](toolkit.md).
 - **The `A.addh` additive variant's role.** It computes input-plus-operand at unit gain but with a
   small unexplained constant bias, and two sub-forms differ by a rounding step. Its clean use is not
   yet named, so it is not surfaced in the front end. Needs more hardware probing.
