@@ -236,9 +236,12 @@ These are genuinely unresolved and were not forced to a conclusion.
   conditional execution — and a few small divergences from the independent open model were pinned
   (transposed absolute-value operands, a complement that is bitwise not arithmetic, non-plain special
   transfer modes). What each class computes is written up, behaviour-only, in
-  [DSP instruction set](internals/dsp-instruction-set.md). Two edges remain open: one additive variant
-  carries an unexplained fixed bias, and the indexed/paged/tap transfer forms write an aperture that is
-  not yet mapped — both need the DSP driver's address map rather than more probing. *(As before: the
+  [DSP instruction set](internals/dsp-instruction-set.md). The **native delay-tap** form is now
+  resolved too: sealed on hardware (ring preloaded with a known ramp through the firmware accessor), it
+  returns the ring sample at the integer part of the tap address — a raw sample, bit-exact, with no
+  hardware interpolation — paired with a ring-address wrap step. One edge remains open: one additive
+  variant carries an unexplained fixed bias, and the indexed/paged transfer forms' exact target
+  aperture per program is still being pinned against the now-known loader map. *(As before: the
   method, encodings and measured words stay machine-local; only the behaviour is published.)*
 
   > *Correction note:* an earlier pass of this section stated the ARM "never parses" the microcode and
@@ -341,6 +344,49 @@ confirmed live). The DSP `0x10000000` region and **CORE1 RAM (`0x0110xxxx`) are 
 CORE1 item above). Enforcement questions (the 12-byte id field) are testable with a live write where
 the target is in-window. Prefer a live read to a flash where it applies.
 
+**DSP program runtime (Phase 2).** With a complete host-side [DSP compiler](../dsp/roadmap.md) in hand,
+the question turns to running a program of one's own on the device. The path is mapped in
+[DSP program runtime](internals/dsp-runtime.md); the open threads, in rough value order:
+
+1. **Where is the DSP-side (C1) image delivered from?** It is not in any update file we can rebuild;
+   the DSP program and loader live in a separate on-device component. Is there a second update
+   component for it, or is it only ever written by a factory flash? This gates the image-level
+   substitution levers. (Needs a survey of all update packages and a full flash dump — the dump
+   already captured on a unit is the right artifact.)
+2. *(resolved)* **The DSP control block (`0x41100000`) is mapped** — the per-DSP program/instruction
+   page maps, the run/mode "go" word, the indirect data port (`+0x400/+0x404`) and program port
+   (`+0x700/+0x704`), and the driver's write primitives. Written up in
+   [DSP program runtime](internals/dsp-runtime.md). Still open within it: the exact loop that pushes
+   the eight PCM voice-descriptor fields (the field list is carried at lower confidence), the numeric
+   simultaneous-voice count, and the `+0x348` status-bit encoding.
+3. **Validate the runtime-poke substitution lever in the emulator first.** The driver's bring-up is
+   now known: page maps → stage the program through the `+0x700` program port → interrupt/clock
+   enable → run mode at `+0x310`, all ARM-mapped (no reflash, no boot descriptor table needed).
+   Replicate that ARM-side sequence in the emulator to confirm it does not fault CORE0. The emulator
+   does not model the DSP cores, so a full "the custom program actually runs" confirmation needs a
+   unit with a power-cycle on hand (an over-budget program hangs a core) — a session with the owner
+   present, not an unattended run.
+4. **Resolve the per-kit effects-selection path:** how a kit's delay/reverb/MFX binds a named DSP
+   program to a core/slot. (In the DSP-side image.) A route just opened: the running programs are
+   live-readable (next item), so the effect cores' programs can be captured and compared across kits
+   to see which program each slot holds.
+6. *(route opened)* **The stock DSP programs are live-readable.** The per-DSP program/data regions are
+   in the monitor's read window; a powered unit returns real, decodable ISA code on the effect and
+   voice cores (the application image leaves these regions zero-filled, so this is genuinely the
+   runtime microcode). **Framing resolved:** a flat read does not decode because the image stores each
+   instruction word's two halfwords swapped; undo the pairwise swap and a captured effect/VCA core
+   decodes into real VLIW instructions at ~two-thirds coverage on the first pass — a direct cross-check
+   that our instruction set matches real firmware. The decoded-as-raw remainder is **not** unknown
+   operations (the multiply-accumulate and coefficient ops are already modelled on both sides) — it is
+   a framing gap: the sibling decoder's packet tables were tuned for the other microcode family, and a
+   mid-capture slice has no declared start or length. Reading a stock effect end to end needs the
+   family's packet forms and the program's true bounds (from the on-device descriptor table), not new
+   op semantics. The programs themselves are Roland's and are never republished; only what is learned,
+   in our own words.
+5. *(confirmed)* The per-tick parameter/envelope aperture (`0x414A0000 + n·0x100000`) **is** written
+   by the TR-8S application (sixteen bytes per id, a mode/ramp control word) — the live coefficient
+   path is ARM → DSP through that aperture, matching the sibling silicon.
+
 1. **Compare the firmware's kernel with the published µT-Kernel 2.00.00 source.** The source is
    already a BYO product (`utk-2.00.00-tree`). Match the system-call table, the init sequence and
    the control-block layouts against the image, and note any difference beyond the version string.
@@ -363,7 +409,39 @@ the target is in-window. Prefer a live read to a flash where it applies.
    The live-path hook site, the reply route, the request framing and the dead-ends are written up
    in [SysEx round-trip](internals/sysex-live-roundtrip.md).
 
+4. **Delay tap interpolation — resolved by acoustic measurement.** Whether the stock delay's tap
+   interpolates between samples (and how) could not be settled by memory inspection, because the tap
+   acts only inside the live audio pipeline. It was instead measured from the **audio output** on a
+   running unit, two independent ways (a swept-delay continuity run and an impulse echo-shape run):
+   the tap **interpolates sub-sample, linearly** — the delay rides the tempo-derived fractional sample
+   count to ~0.01 sample (≈27× tighter than integer-sample snapping), and the impulse echo is a
+   two-sample `[1−f, f]` blend at two different delays. This confirms the composable
+   `delay_mod_frac` model on hardware. [observed] See
+   [delay interpolation](internals/delay-interpolation.md).
+
+5. **DSP audio output path — resolved: it is hardware serial, with no writable buffer.** We looked
+   for a memory buffer carrying the final stereo output (which a host could patch to change the sound)
+   and found there is none. On a running unit, the one mixer window that reads as the live signal is a
+   **read-only monitor** — it tracks the audio but writes to it are regenerated every sample; the cells
+   stock code actually stores output to are a different (write-only, hardware-consumed) set; and the
+   application only brings up a codec clock/serial block, never a window-to-codec DMA. The audio leaves
+   the DSP over its own **serial-audio (SIO) ports**, routed to the DAC in hardware. [observed, with
+   the SIO slot/codec detail inferred] So **the sound cannot be changed by writing memory on the output
+   side** — the levers are upstream (the program and its source), and the program window self-refreshes
+   while stock parameters live CPU-side. See [DSP audio output path](internals/dsp-audio-output.md) and
+   [on-device DSP probing](internals/on-device-dsp-probing.md).
+
 ### Blocked work (stated, not resolved)
+
+- **Hearing a voice we designed, on the device — blocked by delivery, not by understanding.** The
+  instruction set, the delay tap and the output path are all measured; what remains is getting a
+  program *we* wrote to run on the unit. On-device peek/poke cannot do it: the output is hardware
+  serial (no buffer to drive), the running program window self-refreshes from a source (an aperture
+  poke is erased within ~1 s), and whole-window replacement overruns the engine into noise rather than
+  adding a clean voice. Making the device play our synthesis means delivering a changed program through
+  the device's own loader — a firmware-delivery step this project deliberately does not take.
+  **Blocked (by scope).** See [on-device DSP probing](internals/on-device-dsp-probing.md) and
+  [DSP audio output path](internals/dsp-audio-output.md).
 
 - **T10 — step-clock internals.** The per-step flam/probability/sub-step emission and the exact
   tempo→pulse-cadence arithmetic sit behind runtime-constructed C++ player vtables

@@ -42,6 +42,19 @@ repeatable; a power-cycle recovers the unit if a restore is ever missed. Each in
 pinned by predicting an output offline from the open model and confirming the hardware agrees, or by
 sweeping an operand to read off the function the silicon actually computes.
 
+## Number format
+
+Every operation works on one 32-bit word in the DSP's own near-fixed-point format: a **sign bit, a
+2-bit exponent, and a 29-bit magnitude** (a block-float-like value = ±magnitude · 2^exponent). Two
+consequences, both measured, shape every result below and the emulator that models them:
+
+- **Arithmetic is exact, then truncated toward zero** at the finest exponent of the terms — so a fused
+  multiply-add truncates *once*, where a separate multiply then add would truncate twice. (observed)
+- **Overflow saturates, it does not wrap.** The representable magnitude tops out just below 512
+  (511.99999905…); a result past that is clamped to the largest representable value, not folded modulo.
+  (observed) The explicit range ops (saturate/wrap/fold) are separate shaping operations, not this
+  ceiling.
+
 ## Unit classes
 
 The DSP groups its work into a handful of **unit classes**, each a family of related operations
@@ -49,15 +62,16 @@ selected by small fields inside the instruction. The classes confirmed by measur
 
 - **Arithmetic (A)** — add, fused multiply-add and multiply-subtract, three-input add, reverse-subtract,
   register move, and a wide multi-input sum. These behave as named: the fused forms compute
-  product-plus-accumulator in one step, and results saturate rather than wrap on overflow.
+  product-plus-accumulator in one step (truncated once, per the number format above).
 - **Compare / select (B)** — minimum and maximum (and their negated variants), logical and arithmetic
   shifts, absolute value, a plus/minus select, and a group of **range operations**: saturate (hard
   clamp), wrap (modulo fold), triangle fold, and phase fold. These are the building blocks of
   oscillator and envelope shaping.
 - **Multiply-accumulate (M)** — the core synthesis operation, with a **selector** (see below).
 - **Conditional (C)** — run or suppress another unit in the same step based on a flag (see below).
-- **Transfer (T)** — move values between registers and memory banks. Plain load and store are confirmed;
-  several special transfer forms are not yet pinned (see "Open frontier").
+- **Transfer (T)** — move values between registers and memory banks. Plain load/store, the indexed
+  (runtime-addressed) read/write, and the native delay tap are confirmed; the indexed/paged *target
+  aperture* per program is the one transfer detail not yet fully pinned (see "Open frontier").
 
 ## The multiply-accumulate selector
 
@@ -108,6 +122,24 @@ output exactly on the first try. A few genuine divergences were pinned on hardwa
 These are the kind of small, local corrections expected when validating a cross-product model against the
 exact part; the overall structure held up well.
 
+## The native delay tap
+
+The DSP has a **native delay-tap** operation that reads the engine's delay ring directly. We sealed
+its behaviour on hardware by preloading the delay ring with a known ramp (through the firmware's own
+ring accessor) and reading back what the tap returns:
+
+- The tap returns the ring sample at the **integer part** of the tap address — a single raw sample,
+  **bit-exact**, with **no hardware interpolation** of its own. A tap at address 10.5 returns ring
+  entry 10; a tap at 100.75 returns entry 100. (observed)
+- It is driven by a companion **ring-address** step that advances an address and wraps it to the ring
+  length (a modulo over the ring size), so successive taps walk the ring correctly.
+
+This fits the separately [measured stock delay](delay-interpolation.md): since the hardware tap is a
+plain integer fetch, the sub-sample **linear blend** the stock delay exhibits is done *in the program*
+(two taps and a weighted mix), not by the tap instruction. The toolkit models the tap and its
+ring-address companion as first-class operations so a voice can express a native delay line; see the
+[toolkit](../../dsp/toolkit.md).
+
 ## Open frontier
 
 Two areas are measured but **not resolved**, and are the honest edge of what this method reaches without
@@ -116,9 +148,10 @@ more static work:
 - **One additive variant carries a fixed bias.** It computes input-plus-operand with exactly unit gain,
   but with a small constant offset of unknown origin, and two of its sub-forms differ by a rounding step.
   Its clean role is not yet named.
-- **Indexed, paged and tap transfer forms** do not write the result aperture the plain load/store use.
-  Their output goes to a different memory aperture that is not yet mapped, or depends on page registers set
-  earlier. Resolving them needs the DSP driver's address map, not more blind probing.
+- **The indexed and paged transfer forms** write a different memory aperture than the plain load/store,
+  depending on page registers set earlier. The loader's aperture map (see
+  [DSP program runtime](dsp-runtime.md)) now names most of these windows, but which one a given paged
+  transfer lands in, in a given program, is not yet fully pinned.
 
 Neither gap touches the arithmetic, compare, multiply-accumulate or conditional behaviour above, which is
 the part that matters for understanding and eventually re-creating voices.

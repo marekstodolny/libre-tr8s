@@ -10,7 +10,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from primitives import PRIMS  # noqa: E402
+from primitives import PRIMS, SHIFT_MODE, shift_word, frexp_parts  # noqa: E402
 from raw import raw32, unraw32  # noqa: E402
 
 
@@ -33,7 +33,7 @@ class Emulator:
         for op in self.program.ops:
             if op.prim == 'const':
                 regs[op.dst] = raw32(op.imm)
-            elif op.prim == 'load_state':
+            elif op.prim in ('load_state', 'load'):
                 regs[op.dst] = mem.get(op.cell, 0)
             elif op.prim == 'copy':
                 regs[op.dst] = regs[op.src[0]]
@@ -47,6 +47,11 @@ class Emulator:
                 self.banks.setdefault(op.bank, {})[self._bank_index(op.bank, op.y)] = regs[op.src[0]]
             elif op.prim == 'ldidx':
                 regs[op.dst] = self.banks.get(op.bank, {}).get(self._bank_index(op.bank, op.y), 0)
+            elif op.prim in SHIFT_MODE:
+                regs[op.dst] = shift_word(regs[op.src[0]], SHIFT_MODE[op.prim], op.y)
+            elif op.prim == 'frexp':
+                # two writes: mantissa -> rD, exponent -> rY (op.y names the exponent register).
+                regs[op.dst], regs[op.y] = frexp_parts(regs[op.src[0]])
             elif op.prim == 'newton':
                 # A.newton: Newton-Raphson reciprocal step, 3 coupled writes. src = (D, D+1, Y);
                 # all three reads come from the pre-op register file (parallel commit), then

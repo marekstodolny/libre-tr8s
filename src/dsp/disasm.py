@@ -51,6 +51,10 @@ def _decode_b_core(core):
     """Decode one B-class core word (min/max/shape, header 0x0a02 family) to a ScheduledOp."""
     op = (core >> 9) & 7
     d = (core >> 12) - 8
+    if (core & 0x0FFF) == 0x0F6C:
+        # f6c ring-address companion: rD <- (rD + h4) mod 512 (silicon-measured). Its low 12 bits
+        # are a distinct pattern (0xF6C), checked before the op==7 shape family it would alias.
+        return ScheduledOp("f6c", d, (d,), None)
     if op == 0:
         return ScheduledOp("min", d, ((core >> 6) & 7, core & 7), None)
     if op == 2:
@@ -62,7 +66,78 @@ def _decode_b_core(core):
         if name is None:
             raise ValueError(f"unsupported B-shape selector {sel} in 0x{core:04x}")
         return ScheduledOp(name, d, (d,), None)
+    if op == 6:
+        # SFU family: mode (bits 5-4). mode 0 = frexp (rD=mantissa, rY=exponent, rX=input, Y=exp reg);
+        # modes 1/2/3 = shl/shr/shrn with Y (bits 3-0) the shift amount (in-place form, src==dst).
+        mode = (core >> 4) & 3
+        if mode == 0:
+            return ScheduledOp("frexp", d, ((core >> 6) & 7,), None, y=core & 0xF)
+        name = {1: "shl", 2: "shr", 3: "shrn"}[mode]
+        return ScheduledOp(name, d, ((core >> 6) & 7,), None, y=core & 0xF)
     raise ValueError(f"unsupported B op {op} in core 0x{core:04x}")
+
+
+def _decode_transfer(w, slots):
+    """Decode one slot-addressed transfer word (class 0xFE port) against a slot array.
+
+    Same field split as the single-transfer 0x0c03 packet; the address word comes from
+    slots[Y>>1]. An odd Y has no slot meaning and is rejected, never guessed.
+    """
+    y = w & 0xF
+    if y & 1:
+        raise ValueError(f"transfer word 0x{w:04x}: odd Y nibble {y} has no slot")
+    idx = y >> 1
+    if idx >= len(slots):
+        raise ValueError(f"transfer word 0x{w:04x}: slot {idx} outside slot array of {len(slots)}")
+    d = w >> 12
+    k = slots[idx] & 0x0FFF
+    port = w & 0x0FF0
+    if d >= 8:
+        prim = "store" if port == 0x0FE0 else "store_state"
+        return ScheduledOp(prim, k, (d - 8,), None)
+    prim = "load" if port == 0x0FE0 else "load_state"
+    return ScheduledOp(prim, d, (), None, cell=k)
+
+
+_IMM_BITS = {1: 16, 2: 24, 3: 32}
+
+
+def _read_imm(core, slots):
+    """Read the immediate a unit word (mY != 0) carries from the slot stream.
+
+    Width comes from mY, start bit is 8*Y, MSB-first; the value sits in the TOP nbits of a raw32.
+    """
+    nbits = _IMM_BITS[(core >> 4) & 3]
+    start = 8 * (core & 15)
+    stream = 0
+    for w in slots:
+        stream = (stream << 16) | w
+    total = 16 * len(slots)
+    if start + nbits > total:
+        raise ValueError(f"unit 0x{core:04x}: immediate overruns the {len(slots)}-word slot array")
+    val = (stream >> (total - start - nbits)) & ((1 << nbits) - 1)
+    return unraw32(val << (32 - nbits))
+
+
+def _decode_imm_unit(core, slots):
+    """Decode a unit word whose mY != 0 (immediate-bearing). Only the movi form maps today."""
+    if (core >> 12) < 8 and (core >> 9) & 7 == 0 and (core >> 6) & 7 == 1:
+        return ScheduledOp("const", core >> 12, (), _read_imm(core, slots))
+    raise ValueError(f"unsupported immediate-bearing unit 0x{core:04x}")
+
+
+def _decode_aa_slots(body):
+    """AA-class packet with a slot array: two A-class units then the slot stream."""
+    if len(body) < 3:
+        raise ValueError("AA slot packet: truncated")
+    slots = body[2:]
+    ops = []
+    for core in body[:2]:
+        if (core >> 4) & 3:
+            ops.append(_decode_imm_unit(core, slots))
+        else:
+            ops.append(_decode_a_core(core))
+    return ops
 
 
 def disassemble(words):
@@ -85,6 +160,11 @@ def disassemble(words):
             # AA packet: two independent A-class ops, position order preserved.
             ops.append(_decode_a_core(words[i + 1]))
             ops.append(_decode_a_core(words[i + 2]))
+        elif (h >> 5) == 0x0A8 and length >= 4:
+            body = words[i + 1:i + length]
+            if len(body) != length - 1:
+                raise ValueError("AA: truncated packet")
+            ops.extend(_decode_aa_slots(body))
         elif h == 0x1603:
             # AB packet: an independent A-class op then a B-class op (min/max). The measured
             # class layout is A word first, then B word.
@@ -125,10 +205,14 @@ def disassemble(words):
             w2, k = words[i + 1], words[i + 2]
             ops.append(ScheduledOp("hset", 4 + ((w2 >> 6) & 3), (), k / 16384.0))
         elif h == 0x0C02:
-            # Indexed transfer on bank0: R>=8 field = store r(R-8); R<8 = load into rR. Y low nibble.
             w2 = words[i + 1]
             r, y = w2 >> 12, w2 & 0xF
-            if r >= 8:
+            if (w2 & 0x0FF0) == 0x0A90:
+                # native delay tap (mode 0xa9): fetch ring[floor(rR)] -> bank2[h5]. R is the address
+                # register (load direction, R<8); the dest/ring are hidden-register state (hset/f6c).
+                ops.append(ScheduledOp("tapreq", r, (r,), None, y=y))
+            elif r >= 8:
+                # Indexed transfer on bank0: R>=8 field = store r(R-8); R<8 = load into rR.
                 ops.append(ScheduledOp("stidx", 0, (r - 8,), None, bank=0, y=y))
             else:
                 ops.append(ScheduledOp("ldidx", r, (), None, bank=0, y=y))
@@ -141,7 +225,25 @@ def disassemble(words):
                 prim = "store" if port == 0x0FE0 else "store_state"
                 ops.append(ScheduledOp(prim, k, (d - 8,), None))
             else:
-                ops.append(ScheduledOp("load_state", d, (), None, cell=k))
+                prim = "load" if port == 0x0FE0 else "load_state"
+                ops.append(ScheduledOp(prim, d, (), None, cell=k))
+        elif (h >> 5) == 0x0F0 and length == 5:
+            # TTRR packet: two transfer words then a 2-entry slot array.
+            body = words[i + 1:i + length]
+            if len(body) != 4:
+                raise ValueError("TTRR: truncated packet")
+            slots = body[2:]
+            ops.append(_decode_transfer(body[0], slots))
+            ops.append(_decode_transfer(body[1], slots))
+        elif (h >> 5) == 0x0C0 and length >= 4:
+            # AT packet: an A-class ALU core word, one transfer word, then the slot array.
+            # (A-class only: an A sum8 and a B word are not distinguishable by core alone.)
+            body = words[i + 1:i + length]
+            if len(body) != length - 1:
+                raise ValueError("AT: truncated packet")
+            slots = body[2:]
+            ops.append(_decode_a_core(body[0]))
+            ops.append(_decode_transfer(body[1], slots))
         elif h == 0x0803:
             # M-class coefficient MAC: x*y + c*z. w1 = D,op1,X,Y ; w2 = Z,op2,C.
             w1, w2 = words[i + 1], words[i + 2]
@@ -167,6 +269,8 @@ def run_words(words, init, out_cell, ticks, banks=None, bank_sizes=None):
         if op.prim not in ("store", "store_state", "hset", "stidx"):
             regs.append(op.dst)
         regs.extend(op.src)
+        if op.prim == "frexp":
+            regs.append(op.y)        # frexp's Y is the exponent destination register (shift/stidx Y is not)
     # Bank table data and init memory are not encoded in the word stream (like init, they are
     # separate memory inputs), so the caller supplies them for the seal.
     prog = Program(ops=ops, state_cells={}, out_cell=out_cell,

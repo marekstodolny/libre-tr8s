@@ -7,6 +7,8 @@ aux_links:
 aux_links_new_tab: true
 theme: just-the-docs
 search_enabled: true
+mermaid:
+  version: "11.4.1"
 plugins:
   - jekyll-relative-links
 relative_links:

@@ -14,6 +14,23 @@ cooperating processors, and understanding that division is the first thing to ge
 right, because it sets the hard limit on what owner modifications can and cannot
 change.
 
+```mermaid
+flowchart TB
+    FLASH["NOR flash<br/>encrypted firmware"] --> BMC
+    SDRAM["SDRAM<br/>working memory"] --> BMC
+    SD["SD card"] --> BMC
+    MIDI["USB + DIN MIDI"] --> BMC
+    subgraph BMC["Roland BMC SoC"]
+        CORE0["ARM CORE0 — control<br/>sequencer · UI · pages<br/>files · MIDI/SysEx"]
+        CORE1["ARM CORE1 — audio engine<br/>DAC/amp · sample DMA<br/>DSP load · verify · enable"]
+        DSP["BMC DSP cluster<br/>master + 2 slaves<br/>per-sample synthesis"]
+        CORE0 -->|"voice descriptors<br/>(mailbox)"| DSP
+        CORE1 --> DSP
+    end
+    SUB["panel sub-CPU<br/>STM32F1 class<br/>buttons · encoders"] -->|"UART events"| CORE0
+    DSP --> OUT["DAC + amp → audio out"]
+```
+
 ## The three processors
 
 **1. The ARM application processor.** This is the main brain and the part we can

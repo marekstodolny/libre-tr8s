@@ -54,6 +54,48 @@ class TestWavetable(unittest.TestCase):
         seal = run_words(packed, prog.init, prog.out_cell, 64, prog.banks, prog.bank_sizes)
         self.assertEqual(emu, seal)
 
+    def test_two_wavetables_in_one_program(self):
+        # Two wavetables now co-exist in one program: both share bank0 at distinct base offsets,
+        # the base folded into each read's index. Each reads its own table independently.
+        t0 = [0.1, 0.2, 0.3, 0.4]
+        t1 = [-0.5, -0.25, 0.25, 0.5, 0.75, 0.875]
+        b = Builder()
+        a = b.wavetable(t0, b.const(0.5))     # t0[floor(0.5*4)] = t0[2] = 0.3
+        c = b.wavetable(t1, b.const(0.5))     # t1[floor(0.5*6)] = t1[3] = 0.5
+        b.output(a + c)
+        self.assertAlmostEqual(Emulator(compile_graph(b)).samples(1)[0], 0.3 + 0.5, places=5)
+
+    def test_two_wavetables_each_slot_reachable(self):
+        # every slot of both tables is addressable after concatenation into bank0.
+        # (exact binary fractions so the raw32 round-trip compares equal)
+        t0 = [0.125, 0.25, 0.375, 0.5]
+        t1 = [-0.5, -0.25, 0.25, 0.5, 0.75, 0.875]
+        for i, v0 in enumerate(t0):
+            b = Builder()
+            r0 = b.wavetable(t0, b.const((i + 0.25) / len(t0)))
+            _ = b.wavetable(t1, b.const(0.0))   # second table present (forces base offset on it)
+            b.output(r0)
+            self.assertEqual(Emulator(compile_graph(b)).samples(1), [v0])
+        for j, v1 in enumerate(t1):
+            b = Builder()
+            _ = b.wavetable(t0, b.const(0.0))
+            r1 = b.wavetable(t1, b.const((j + 0.25) / len(t1)))
+            b.output(r1)
+            self.assertEqual(Emulator(compile_graph(b)).samples(1), [v1])
+
+    def test_two_wavetables_seal_packed(self):
+        t0 = [0.1, 0.2, 0.3, 0.4]
+        t1 = [-0.5, -0.25, 0.25, 0.5]
+        b = Builder()
+        ph = b.state(0.0)
+        b.assign(ph, b.wrap(ph + b.const(0.01)))
+        b.output(b.wavetable(t0, ph) + b.wavetable(t1, ph))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(32)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 32, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -405,15 +405,27 @@ class TestIndexedMemory(unittest.TestCase):
         with self.assertRaises(ValueError):
             assemble(Program(ops, {}, 0, 1, {}))
 
-    def test_two_wavetables_rejected(self):
-        # the DSL assigns a fresh bank per wavetable(); two of them cannot be encoded yet.
+    def test_dsl_two_wavetables_share_bank0(self):
+        # The DSL now packs multiple wavetables into bank0 at distinct base offsets, so two of them
+        # assemble cleanly (indexed ops all name bank0). Behaviour is covered in test_wavetable.
         from dsl import Builder                 # noqa: E402
         from compiler import compile_graph      # noqa: E402
         b = Builder()
         ph = b.const(0.5)
         b.output(b.wavetable([0.0, 0.25, 0.5, 0.75], ph) + b.wavetable([-1.0, -0.5, 0.0, 0.5], ph))
+        prog = compile_graph(b)
+        self.assertEqual({op.bank for op in prog.ops if op.prim in ('stidx', 'ldidx')}, {0})
+        assemble(prog)      # does not raise
+
+    def test_raw_multi_bank_still_rejected(self):
+        # The asm-level guard stays: a hand-built program naming two DIFFERENT indexed banks cannot be
+        # encoded (the indexed transfer has no bank field) and is refused rather than miscompiled.
+        ops = [ScheduledOp('hset', 6, (), 0.0),
+               ScheduledOp('ldidx', 0, (), None, bank=0, y=0),
+               ScheduledOp('ldidx', 1, (), None, bank=1, y=0),
+               ScheduledOp('store', 0, (0,), None)]
         with self.assertRaises(ValueError):
-            assemble(compile_graph(b))
+            assemble(Program(ops, {}, 0, 2, {}, {0: {0: 0}, 1: {0: 0}}, {0: 1, 1: 1}))
 
     def test_memory_seal_roundtrip(self):
         # register-form hset + stidx/ldidx round-trip: run_words(assemble) == Emulator, bit-exact.
@@ -422,6 +434,216 @@ class TestIndexedMemory(unittest.TestCase):
                ScheduledOp('ldidx', 2, (), None, bank=0, y=0), ScheduledOp('store', 0, (2,), None)]
         prog = Program(ops, {}, 0, 3, {})
         self.assertEqual(run_words(assemble(prog), {}, 0, 4), Emulator(prog).samples(4))
+
+
+class TestTransferPacking(unittest.TestCase):
+    @staticmethod
+    def _nn(w):
+        return len([x for x in w if x != 0x0001])
+
+    def _consts(self):
+        return [ScheduledOp('const', 0, (), 0.1), ScheduledOp('const', 1, (), 0.4)]
+
+    def test_pack_two_independent_stores_shrinks(self):
+        # TTRR (two-transfer) packing is HW-confirmed (measure_slotpack phases E+F) and on by default.
+        prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
+                                         ScheduledOp('store', 1, (1,), None)], {}, 0, 2, {})
+        self.assertLess(self._nn(assemble(prog, pack=True)),
+                        self._nn(assemble(prog, pack=False)))
+        self.assertIn(0x1e05, assemble(prog, pack=True))
+
+    def test_ttrr_on_by_default(self):
+        # TTRR is hardware-confirmed (measure_slotpack phases E+F: both transfers commit to distinct
+        # cells, store 0x0fe0 and store_state 0x0ff0 forms) and ON by default: two independent stores
+        # fuse into one TTRR packet under pack=True. allow_ttrr=False opts out (two single 0x0c03 packets).
+        prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
+                                         ScheduledOp('store', 1, (1,), None)], {}, 0, 2, {})
+        self.assertIn(0x1e05, assemble(prog, pack=True))
+        self.assertNotIn(0x1e05, assemble(prog, pack=True, allow_ttrr=False))
+
+    def test_two_stores_to_same_cell_not_ttrr_packed(self):
+        # Intra-packet alias guard: two register-independent stores to the SAME cell must NOT co-pack
+        # as TTRR -- on silicon two stores to one cell commit in undefined order. The seal cannot catch
+        # this (both sides emulate sequentially and match), so only this test guards it.
+        prog = Program(self._consts() + [ScheduledOp('store', 0, (0,), None),
+                                         ScheduledOp('store', 0, (1,), None)], {}, 0, 2, {})
+        self.assertNotIn(0x1e05, assemble(prog, pack=True))
+
+    def test_load_encodes_on_data_port(self):
+        # `load` is a memory read on the DATA port 0x0fe0 (pairs with `store`), distinct from load_state
+        # (state port 0x0ff0). Single-transfer packet: [0x0c03, (dst<<12)|0x0fe0, 0xa000|cell].
+        prog = Program([ScheduledOp('load', 2, (), None, cell=0x123)], {}, 0, 3, {})
+        self.assertEqual([w for w in assemble(prog, pack=False) if w != 0x0001],
+                         [0x0c03, (2 << 12) | 0x0fe0, 0xa000 | 0x123])
+
+    def test_load_reads_what_store_wrote(self):
+        # store 0.375 to a cell, read it back with `load`, store to the out cell (0). Seal holds.
+        ops = [ScheduledOp('const', 0, (), 0.375), ScheduledOp('store', 0x50, (0,), None),
+               ScheduledOp('load', 1, (), None, cell=0x50), ScheduledOp('store', 0, (1,), None)]
+        prog = Program(ops, {}, 0, 2, {})
+        self.assertEqual(run_words(assemble(prog, pack=True), {}, 0, 1), Emulator(prog).samples(1))
+        self.assertAlmostEqual(Emulator(prog).samples(1)[0], 0.375, places=5)
+
+    def test_two_independent_loads_pack_ttrr(self):
+        # Two memory loads of distinct cells are register- and alias-independent -> they co-pack as TTRR.
+        ops = [ScheduledOp('load', 0, (), None, cell=0x10), ScheduledOp('load', 1, (), None, cell=0x20),
+               ScheduledOp('store', 0, (0,), None)]
+        prog = Program(ops, {}, 0, 2, {0x10: 0.2, 0x20: 0.7})
+        self.assertIn(0x1e05, assemble(prog, pack=True))
+        self.assertEqual(run_words(assemble(prog, pack=True), {0x10: 0.2, 0x20: 0.7}, 0, 1),
+                         Emulator(prog).samples(1))
+
+    def test_pack_seal_transfers(self):
+        ops = self._consts() + [
+            ScheduledOp('store_state', 5, (0,), None), ScheduledOp('store', 6, (1,), None),
+            ScheduledOp('load_state', 2, (), None, cell=5),
+            ScheduledOp('load_state', 3, (), None, cell=7),
+            ScheduledOp('add', 4, (0, 1), None),
+            ScheduledOp('store', 0, (4,), None), ScheduledOp('store', 1, (3,), None)]
+        prog = Program(ops, {}, 0, 5, {7: 0.25})
+        packed = assemble(prog, pack=True)
+        self.assertLess(self._nn(packed), self._nn(assemble(prog)))
+        self.assertTrue(0x1e05 in packed or 0x1804 in packed)   # packing really happened
+        self.assertEqual(run_words(packed, {7: 0.25}, 0, 3), Emulator(prog).samples(3))
+
+    def test_dependent_store_load_not_packed(self):
+        ops = self._consts() + [ScheduledOp('store_state', 9, (0,), None),
+                                ScheduledOp('load_state', 2, (), None, cell=9),
+                                ScheduledOp('store', 0, (2,), None)]
+        w = assemble(Program(ops, {}, 0, 3, {}), pack=True)
+        self.assertNotIn(0x1e05, w)
+        self.assertNotIn(0x1804, w)
+
+    def test_indexed_op_never_slot_packed(self):
+        ops = [ScheduledOp('const', 0, (), 0.25), ScheduledOp('hset', 6, (0,), None),
+               ScheduledOp('ldidx', 1, (), None, bank=0, y=0),
+               ScheduledOp('const', 2, (), 0.5),
+               ScheduledOp('store', 3, (2,), None), ScheduledOp('store', 0, (2,), None)]
+        w = assemble(Program(ops, {}, 0, 3, {}), pack=True, allow_ttrr=True)
+        self.assertIn(0x0c02, w)          # ldidx kept as indexed mode packet
+        self.assertIn(0x1e05, w)          # the two stores pack (TTRR opted in)
+        self.assertEqual(w.count(0x0c02), 1)
+
+    def test_pack_off_is_byte_identical(self):
+        ops = self._consts() + [ScheduledOp('add', 2, (0, 1), None),
+                                ScheduledOp('store', 0, (2,), None), ScheduledOp('store', 1, (0,), None)]
+        prog = Program(ops, {}, 0, 3, {})
+        self.assertEqual(assemble(prog, pack=False), assemble(prog))
+        self.assertNotIn(0x1e05, assemble(prog))
+
+    def test_at_fuses_a_op_and_store_and_seals(self):
+        ops = self._consts() + [ScheduledOp('add', 2, (0, 1), None),
+                                ScheduledOp('store', 1, (0,), None),
+                                ScheduledOp('store', 0, (2,), None)]
+        prog = Program(ops, {}, 0, 3, {})
+        packed = assemble(prog, pack=True)
+        self.assertIn(0x1804, packed)
+        self.assertEqual(run_words(packed, {}, 0, 2), Emulator(prog).samples(2))
+
+    def test_b_op_not_fused_as_at_alu(self):
+        for p in ('min', 'max'):
+            ops = self._consts() + [ScheduledOp(p, 2, (0, 1), None),
+                                    ScheduledOp('store', 1, (0,), None)]
+            w = assemble(Program(ops, {}, 0, 3, {}), pack=True)
+            self.assertNotIn(0x1804, w)
+
+
+    def test_load_not_hoisted_across_same_cell_store(self):
+        # add r2; store_state C <- r2 (RAW on the add, so it cannot pair); load_state r3 <- C
+        # WOULD pair with the add as an AT packet by hoisting past the store -- only the
+        # memory-hoist guard forbids it (registers alone allow it).
+        ops = [ScheduledOp('const', 0, (), 0.1), ScheduledOp('const', 1, (), 0.2),
+               ScheduledOp('add', 2, (0, 1), None),
+               ScheduledOp('store_state', 5, (2,), None),
+               ScheduledOp('load_state', 3, (), None, cell=5),
+               ScheduledOp('store', 0, (3,), None)]
+        prog = Program(ops, {}, 0, 4, {5: 0.3})
+        packed = assemble(prog, pack=True)
+        want = Emulator(prog).samples(4)
+        self.assertEqual(run_words(packed, {5: 0.3}, 0, 4), want)
+        self.assertEqual(run_words(assemble(prog, pack=False), {5: 0.3}, 0, 4), want)
+
+    def test_seeded_fuzz_transfer_pack_seal(self):
+        import random
+        rng = random.Random(8675309)
+        init = {1: 0.1, 2: -0.2, 3: 0.3}
+        packed_count = 0
+        for _ in range(500):
+            ops = [ScheduledOp('const', r, (), 0.05 * (r + 1)) for r in range(6)]
+            for _ in range(rng.randint(4, 10)):
+                k = rng.choice(('store', 'store_state', 'load_state', 'add', 'mul', 'min'))
+                if k == 'load_state':
+                    ops.append(ScheduledOp(k, rng.randrange(6), (), None, cell=rng.randint(1, 3)))
+                elif k in ('store', 'store_state'):
+                    ops.append(ScheduledOp(k, rng.randint(1, 3), (rng.randrange(6),), None))
+                else:
+                    ops.append(ScheduledOp(k, rng.randrange(6), (rng.randrange(6), rng.randrange(6)), None))
+            base = Program(ops, {}, 0, 6, init)
+            packed = assemble(base, pack=True)
+            if 0x1e05 in packed or 0x1804 in packed:
+                packed_count += 1
+            for c in (0, 1, 2, 3):
+                prog = Program(ops, {}, c, 6, init)
+                self.assertEqual(run_words(packed, init, c, 3), Emulator(prog).samples(3))
+        self.assertGreater(packed_count, 100)
+
+
+class TestImmediatePacking(unittest.TestCase):
+    @staticmethod
+    def _nn(w):
+        return len([x for x in w if x != 0x0001])
+
+    def _prog(self):
+        ops = [ScheduledOp('const', 0, (), 0.1), ScheduledOp('const', 1, (), 0.4),
+               ScheduledOp('add', 2, (0, 1), None),
+               ScheduledOp('const', 3, (), -0.3),
+               ScheduledOp('add', 4, (2, 3), None),
+               ScheduledOp('store', 0, (4,), None)]
+        return Program(ops, {}, 0, 5, {})
+
+    def test_pack_const_with_alu_shrinks(self):
+        prog = self._prog()
+        self.assertLess(self._nn(assemble(prog, pack=True)), self._nn(assemble(prog, pack=False)))
+
+    def test_pack_imm_seal(self):
+        prog = self._prog()
+        packed = assemble(prog, pack=True)
+        self.assertIn(0x1505, packed)
+        self.assertEqual(run_words(packed, {}, 0, 4), Emulator(prog).samples(4))
+
+    def test_pack_imm_independent_nonadjacent_seal(self):
+        ops = [ScheduledOp('const', 0, (), 0.25), ScheduledOp('const', 1, (), 0.5),
+               ScheduledOp('add', 2, (0, 1), None), ScheduledOp('const', 3, (), 0.125),
+               ScheduledOp('store', 0, (2,), None), ScheduledOp('store', 1, (3,), None)]
+        prog = Program(ops, {}, 0, 4, {})
+        packed = assemble(prog, pack=True)
+        self.assertIn(0x1505, packed)
+        self.assertEqual(run_words(packed, {}, 0, 3), Emulator(prog).samples(3))
+
+    def test_pack_imm_dependent_not_packed(self):
+        ops = [ScheduledOp('const', 0, (), 0.1), ScheduledOp('add', 1, (0, 0), None),
+               ScheduledOp('store', 0, (1,), None)]
+        w = assemble(Program(ops, {}, 0, 2, {}), pack=True)
+        self.assertNotIn(0x1505, w)
+
+    def test_pack_off_is_byte_identical(self):
+        prog = self._prog()
+        self.assertEqual(assemble(prog, pack=False), assemble(prog))
+
+    # Fallback: a const's 32-bit immediate always fits an empty 2-slot array, so the
+    # SlotError fallback is unreachable for const+A; _imm_packet returns None only on overlay
+    # failure and the pass then emits separate packets.
+    def test_imm_packet_fallback_path(self):
+        import asm
+        orig = asm.imm_bits_from_raw
+        asm.imm_bits_from_raw = lambda r, n: (1 << n)    # does not fit -> SlotError
+        try:
+            prog = self._prog()
+            w = asm.assemble(prog, pack=True)
+            self.assertNotIn(0x1505, w)
+            self.assertEqual(run_words(w, {}, 0, 3), Emulator(prog).samples(3))
+        finally:
+            asm.imm_bits_from_raw = orig
 
 
 if __name__ == '__main__':

@@ -342,6 +342,58 @@ class TestDisasm(unittest.TestCase):
         self.assertEqual(run_words(assemble(prog), prog.init, prog.out_cell, 0), [])
 
 
+    def test_disasm_ttrr_two_stores_match_single(self):
+        a = disassemble([0x0c03, (9 << 12) | 0x0fe0, 0xa000 | 0x123])
+        b = disassemble([0x0c03, (10 << 12) | 0x0ff0, 0xa000 | 0x045])
+        ops = disassemble([0x1e05, (9 << 12) | 0x0fe0, (10 << 12) | 0x0ff2,
+                           0xa000 | 0x123, 0xa000 | 0x045])
+        self.assertEqual(ops, a + b)
+        self.assertEqual([o.prim for o in ops], ["store", "store_state"])
+
+    def test_disasm_ttrr_load_and_store(self):
+        l = disassemble([0x0c03, (3 << 12) | 0x0ff0, 0xa000 | 0x010])
+        s = disassemble([0x0c03, (8 + 2 << 12) | 0x0fe0, 0xa000 | 0x020])
+        ops = disassemble([0x1e05, (3 << 12) | 0x0ff0, (10 << 12) | 0x0fe2,
+                           0xa000 | 0x010, 0xa000 | 0x020])
+        self.assertEqual(ops, l + s)
+
+    def test_disasm_ttrr_sister_structure(self):
+        # First transfer 0x0fe0 is a DATA-port load (the corpus `ld` stereo-input read) -> prim "load";
+        # the data port (0x0fe0) distinguishes it from a state-port load_state (0x0ff0).
+        ops = disassemble([0x1e05, 0x0fe0, 0x9fe2, 0x0400, 0x0401])
+        self.assertEqual(len(ops), 2)
+        self.assertEqual((ops[0].prim, ops[0].dst, ops[0].cell), ("load", 0, 0x400))
+        self.assertEqual((ops[1].prim, ops[1].dst, ops[1].src), ("store", 0x401, (1,)))
+
+    def test_disasm_load_vs_load_state_by_port(self):
+        # A load transfer decodes by port: 0x0fe0 -> "load" (data/memory), 0x0ff0 -> "load_state" (state).
+        ld = disassemble([0x0c03, (2 << 12) | 0x0fe0, 0xa000 | 0x011])
+        lds = disassemble([0x0c03, (2 << 12) | 0x0ff0, 0xa000 | 0x011])
+        self.assertEqual((ld[0].prim, ld[0].dst, ld[0].cell), ("load", 2, 0x011))
+        self.assertEqual((lds[0].prim, lds[0].dst, lds[0].cell), ("load_state", 2, 0x011))
+
+    def test_disasm_at_alu_plus_store(self):
+        alu = disassemble([0x0902, 0x2C01])
+        st = disassemble([0x0c03, (10 << 12) | 0x0fe0, 0xa000 | 0x0ab])
+        ops = disassemble([0x1804, 0x2C01, (10 << 12) | 0x0fe0, 0xa000 | 0x0ab])
+        self.assertEqual(ops, alu + st)
+
+    def test_disasm_at_followed_by_next_packet(self):
+        ops = disassemble([0x1804, 0x2C01, (10 << 12) | 0x0fe0, 0xa000 | 0x0ab,
+                           0x0902, 0x2C01])
+        self.assertEqual([o.prim for o in ops], ["add", "store", "add"])
+
+    def test_disasm_odd_y_deterministic(self):
+        # An odd Y has no slot: rejected, never silently misdecoded.
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                disassemble([0x1e05, (9 << 12) | 0x0fe1, (10 << 12) | 0x0fe2,
+                             0xa000 | 1, 0xa000 | 2])
+
+    def test_disasm_slot_out_of_range_rejected(self):
+        with self.assertRaises(ValueError):
+            disassemble([0x1804, 0x2C01, (10 << 12) | 0x0fe2, 0xa000 | 1])
+
     def test_decode_memory_ops(self):
         self.assertEqual(disassemble([0x0b03, 0x4090, 0x1000])[0],
                          ScheduledOp("hset", 6, (), 0.25))
@@ -353,6 +405,35 @@ class TestDisasm(unittest.TestCase):
                          ScheduledOp("stidx", 0, (1,), None, bank=0, y=0))
         self.assertEqual(disassemble([0x0c02, 0x2280])[0],
                          ScheduledOp("ldidx", 2, (), None, bank=0, y=0))
+
+    def test_disasm_const_single_still_works(self):
+        op = self.one([0x0904, 0x1430, 0x2800, 0x0000])
+        self.assertEqual((op.prim, op.dst, op.src), ("const", 1, ()))
+        self.assertEqual(op.imm, unraw32(0x28000000))
+
+    def test_disasm_aa_const_plus_a(self):
+        movi, a_core = (3 << 12) | 0x0070, 0x6000 | (6 << 9) | (1 << 6) | 2   # const r3 ; add r6 = r1 + r2
+        ops = disassemble([0x1505, movi, a_core, 0x2800, 0x0000])
+        want = disassemble([0x0904, movi, 0x2800, 0x0000]) + disassemble([0x0902, a_core])
+        self.assertEqual(ops, want)
+        self.assertEqual([o.prim for o in ops], ["const", "add"])
+
+    def test_disasm_aa_imm16_and_imm24(self):
+        a_core = 0x6000 | (6 << 9) | (1 << 6) | 2
+        # imm16 (mY=1, Y=0): top 16 bits only
+        ops = disassemble([0x1505, 0x2050, a_core, 0x2800, 0x0000])
+        self.assertEqual(ops[0].imm, unraw32(0x28000000))
+        # imm24 (mY=2, Y=1): bytes 1..3 of the stream, value in the top 24 bits
+        ops = disassemble([0x1505, 0x2061, a_core, 0xff28, 0x0000])
+        self.assertEqual((ops[0].prim, ops[0].dst), ("const", 2))
+        self.assertEqual(ops[0].imm, unraw32(0x28000000))
+        # imm16 at byte 2 reads the second slot word
+        ops = disassemble([0x1505, 0x2052, a_core, 0x0000, 0x2800])
+        self.assertEqual(ops[0].imm, unraw32(0x28000000))
+
+    def test_disasm_aa_imm_overrun_rejected(self):
+        with self.assertRaises(ValueError):
+            disassemble([0x1505, 0x2073, 0x6000, 0x2800, 0x0000])   # imm32 at byte 3
 
 
 if __name__ == "__main__":

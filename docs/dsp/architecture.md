@@ -69,7 +69,7 @@ for correct code:
   written to the output port is **not** read back by the state read — the two ports are separate, so
   the toolkit never crosses them.
 - **Indexed banks** — runtime-addressed memory. A write/read pair (`stidx`/`ldidx`) lands at `bank[floor(h6
-  · 16384) + Y]`, which is what makes **wavetable lookup** and (in future) **modulated delay**
+  · 16384) + Y]`, which is what makes **wavetable lookup** and **modulated delay** (both shipped)
   possible. This was sealed on a real unit: a value written at one index reads back at that index, and
   two values at two indices each read back their own, so the address genuinely tracks the phase
   register rather than aliasing one cell.

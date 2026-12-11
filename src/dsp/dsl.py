@@ -78,6 +78,24 @@ class Builder:
     def tri(self, a: Node) -> Node:
         return self._wrap(self.graph.tri(self._lift(a)))
 
+    def shl(self, a: Node, k: int) -> Node:
+        """a * 2**k via the native B-class shift (k in 0..15)."""
+        return self._wrap(self.graph.shl(self._lift(a), k))
+
+    def shr(self, a: Node, k: int) -> Node:
+        """a * 2**-k via the native B-class shift (k in 0..15)."""
+        return self._wrap(self.graph.shr(self._lift(a), k))
+
+    def shrn(self, a: Node, k: int) -> Node:
+        """a * 2**-(16+k) via the native B-class shift (k in 0..15)."""
+        return self._wrap(self.graph.shrn(self._lift(a), k))
+
+    def frexp(self, a: Node) -> tuple:
+        """Split `a` into (mantissa, exponent): a = mantissa * 2**exponent, mantissa in [0.5, 1).
+        The native two-output op (math.frexp on silicon). Returns two Nodes; use either or both."""
+        m, e = self.graph.frexp(self._lift(a))
+        return (self._wrap(m), self._wrap(e))
+
     def abs(self, a: Node) -> Node:
         return self._wrap(self.graph.abs(self._lift(a)))
 
@@ -85,6 +103,10 @@ class Builder:
         return self._wrap(self.graph.clamp(self._lift(a)))
 
     # binary ops --------------------------------------------------------
+    def rsub(self, a: Node, b: Node) -> Node:
+        """b - a (A.rsub computes rY - rX; here a=X, b=Y)."""
+        return self._wrap(self.graph.rsub(self._lift(a), self._lift(b)))
+
     def min(self, a: Node, b: Node) -> Node:
         return self._wrap(self.graph.min(self._lift(a), self._lift(b)))
 

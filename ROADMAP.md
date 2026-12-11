@@ -31,26 +31,46 @@ The public host-side toolkit for authoring voices is **built and substantially c
 for the authoritative status. Done and hardware-confirmed bit-exact: the whole pipeline (IR,
 optimizer, scheduler/allocator with register spilling, assembler, emulator, independent disassembler,
 Python front end), the single-operation arithmetic set, the multi-operation ops (conditional select,
-coefficient multiply-accumulate, Newton reciprocal), slot-free AA/AB packing, filter blocks + biquad
-design, and **runtime-indexed memory with wavetable voices** (sealed on silicon).
+coefficient multiply-accumulate, Newton reciprocal), packet packing (AA/AB + AT + immediate overlay),
+filter blocks + biquad design, and **runtime-indexed memory with wavetable voices** (sealed on silicon).
 
 What remains:
 
-- [ ] **General multi-unit packing** — a slot-array encoder for packets whose second op needs an
-  immediate or a compare/multiply operand (beyond the slot-free AA/AB forms). Additive, not a
-  rewrite; payoff is density → headroom. Best done demand-driven, when a voice needs it
-- [ ] **Modulated delay** (`tapreq`) — needs the multi-tap delay behaviour measured on silicon
-  before it can be encoded; a ring-buffer delay on the sealed indexed-memory ops is the fallback
-- [ ] **Multiple wavetables per program** — the indexed transfer addresses one bank today (a second
-  is rejected, not miscompiled); packing tables into one bank at offsets is a follow-up
-- [ ] Remaining bit/shape ops (negate, shift, exponent-extract) — low value, not blocking
-  (reverse-subtract already covers negation; a couple of shaping encodings need re-measuring)
+- [x] **General multi-unit packing** — a slot-array encoder for packets whose transfer names its data
+  through a slot reference, or whose op folds in an immediate. Built, sealed, and (for the AT and
+  immediate-overlay shapes) hardware-confirmed to commit in parallel; enabled. Payoff is density →
+  headroom. The two-transfer **TTRR** shape is encoded, sealed and **hardware-confirmed** on the unit —
+  both transfers in a packet commit their own value to their own cell (measured for the store and
+  state-store port forms) — so it is **enabled** alongside AT and immediate overlay. An earlier apparent
+  "collapse" was a probe bug (writing and reading cells through mismatched data ports), not silicon
+- [x] **Ring-buffer delay** — `delay(x, delay_samples, max_delay=…)`, a fixed-tap delay line on the
+  sealed indexed-memory ops: signed-phasor write pointer, read tap folded by `wrap` to (write−D) mod N,
+  power-of-two buffer + half-slot bias for exact fixed-point addressing. Sealed; no new measurement.
+- [x] **Modulated (runtime-variable) delay** — `delay_mod(x, delay_signal, max_delay)`, the tap moves
+  with a runtime signal (chorus/flanger/pitch-mod). Same ring/phasor as `delay`, constant offset replaced
+  by `delay_signal·step`; silicon floors the index so it's an integer-sample modulated delay, built only
+  from already-sealed ops (no new ISA). Sealed. Sub-sample interpolation = separate refinement (needs an
+  in-graph frac). The native hardware tap `tapreq` (+ confirmed ring-addr op `f6` = (rD+h4) mod 512) is
+  deliberately NOT shipped: its interpolation is unconfirmable by safe means — `tapreq` no-ops in an
+  isolated install (with/without diff changed nothing in dt2/bank0/bank5); it needs the live audio
+  pipeline's ring state, outside the reversible install/restore envelope. No guessed encoding
+- [x] **Multiple wavetables per program** — tables now share bank0 at distinct base offsets, the base
+  folded into each read's index with one fused op (exact power-of-2 scaling, so bit-exact and sealed)
+- [x] Bit/shape ops — composable `negate`/`scale_pow2`, AND native B-class `shl`/`shr`/`shrn`
+  (rD=rX·2^k) **confirmed bit-exact on the 3.0e unit** (7/7 device words match) and sealed. Native
+  `frexp` (mantissa·2^exp) also **bit-exact on silicon** and integrated at microcode level (asm/emu/
+  disasm, sealed, 2-output like Newton); `Builder.frexp(a)` surfaces its two outputs via a new
+  multi-output IR node, sealed bit-exact
 
 ## Near-term — help wanted (good pickups)
 
 - [ ] Compare the firmware kernel with the published µT-Kernel 2.00.00 source — settles the
   "2.00.01" version-string question
-- [ ] Decode the 55-record DSP program-load array — where does it source its programs?
+- [~] Decode the 55-record DSP program-load array — where does it source its programs? *Partly: the
+  CORE1 descriptor table maps `{src 0x60CFxxxx → dst 0x41xx0000}`; the stock programs are now
+  live-readable from the DSP apertures on a running unit and decode through our ISA (see
+  [DSP program runtime](docs/analysis/internals/dsp-runtime.md)). The cross-core delivery map still
+  wants a full flash dump.*
 - [ ] Derive the init-file 12-byte `+0x20` id algorithm (and test enforcement with a live write)
 - [ ] Trace the panel sub-CPU's runtime data path to the main processor
 - [ ] Is the ARM's second core (CORE1) released at all, or only its MIDI module dead? — a live
@@ -60,8 +80,11 @@ What remains:
 ## Near-term — blocked / needs hardware
 
 - [ ] Who enforces the `+0x50` image CRC at boot — needs a boot-ROM dump or a power-on trace
-- [ ] Which bytes are the DSP's *operational* program (in-image payloads vs. the external
-  `0x10000000` region) — needs a live read/dump + decode
+- [x] Which bytes are the DSP's *operational* program (in-image payloads vs. the external
+  `0x10000000` region) — **answered**: the running programs are live-readable from the per-DSP
+  apertures (`0x41x80000`) and, once the swapped-halfword framing is undone, decode as real VLIW
+  microcode through our ISA; the application image leaves those regions zero-filled, so it is genuinely
+  the runtime program (see [DSP program runtime](docs/analysis/internals/dsp-runtime.md))
 
 ## Longer-term (direction, not scheduled)
 

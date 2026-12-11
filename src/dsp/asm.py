@@ -12,6 +12,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from raw import raw32, unraw32  # noqa: E402
+from slots import SlotArray, SlotError, imm_bits_from_raw  # noqa: E402
+from primitives import SHIFT_MODE  # noqa: E402
 
 WINDOW_WORDS = 1378
 NOP = 0x0001
@@ -211,10 +213,12 @@ def _reg_rw(op):
     """
     if op.prim in ('store', 'store_state'):
         return set(op.src), set()
-    if op.prim in ('const', 'load_state'):
+    if op.prim in ('const', 'load_state', 'load'):
         return set(), {op.dst}
     if op.prim == 'newton':
         return set(op.src), set(op.src)              # reads and writes D, D+1, Y
+    if op.prim == 'frexp':
+        return set(op.src), {op.dst, op.y}           # reads input X, writes mantissa D and exponent Y
     if op.prim == 'select':
         return set(op.src), {op.dst, LATCH_SCRATCH_REG}
     if op.prim == 'hset':
@@ -238,6 +242,197 @@ def _can_hoist(mover, spanned):
     return True
 
 
+# --- Reference-slot transfer packing (opt-in) ------------------------------
+# Slot-reference transfers (store/store_state/load_state) name their data address through
+# a slot-array reference word (Y = slot<<1) instead of the single-transfer 0x0c03 layout, so
+# two of them (TTRR) or one beside an A-class ALU op (AT) can share a packet. Indexed
+# transfers (stidx/ldidx, mode 0x28) are never routed through a reference slot.
+TTRR_HEADER = 0x1e05     # cls 0x0f0, len 5: header, 2 transfer words, 2 reference slots
+AT_HEADER = 0x1804       # cls 0x0c0, len 4: header, A core word, transfer word, 1 reference slot
+_MEM_PRIMS = frozenset({'store', 'store_state', 'load_state', 'load', 'stidx', 'ldidx'})
+
+# HARDWARE-CONFIRMED (controller live measurement, v3.00, measure_slotpack): an AT packet
+# [AT_HEADER, A_core, transfer, ref] dispatches BOTH units in parallel-commit -- the A-class op
+# and the memory transfer each took effect, with results read bit-exact on the reliable 0x100 cell
+# (A result 0.75 and the transfer's stored value, both matching their stand-alone values, chip-exact
+# operands). So an independent A-op fused with a slot-reference transfer is sound on silicon, under
+# the same register-independence guard as AA/AB. AT packing is therefore enabled.
+#
+# HARDWARE-CONFIRMED: the TWO-transfer form (TTRR). Two register- and alias-independent slot-reference
+# transfers in one packet [TTRR_HEADER, 2x transfer, 2x ref] each commit to their own cell, measured on
+# the unit (v3.00, measure_slotpack phases E+F, Dec 2026):
+#   - Phase F (store form, port 0x0fe0 -- the exact words the packer emits, 0x8fe0/0x9fe2, the corpus
+#     stereo-output form): a TTRR store r0->cellA, r1->cellB, read back through a 0x0fe0 memory load,
+#     returned cellA=0.25 AND cellB=0.8 -- both transfers committed their own distinct value.
+#   - Phase E (store_state form, port 0x0ff0) independently confirmed the same, read via load_state.
+#   - Corpus corroboration: the sister SYSTEM-8 firmware (same BMC DSP family) uses distinct-register
+#     store+store TTRR pervasively (201 instances; st r0+st r1 stereo output) -- which requires it to work.
+# An earlier campaign appeared to show a "collapse" (both cells reading the second value); that was a
+# PROBE BUG, not silicon: it wrote cells with `store` (port 0x0fe0) but read them with `load_state`
+# (port 0x0ff0), and per schedule.py load_state only reads back a store_state (0x0ff0) write -- so the
+# readback never observed the stored cells. Pairing the ports (write/read same port) resolved it.
+# TTRR is therefore ENABLED by default, under the same _regs_independent + _mem_independent (distinct
+# address, or two loads) guards as the other packed forms -- the SOLE guard the assemble<->emulate seal
+# cannot provide (both sides run sequentially). The emulator models distinct per-transfer commit, which
+# now matches hardware, so the seal is valid for TTRR too.
+_TTRR_HW_CONFIRMED = True
+
+
+def _transfer_core(op):
+    """(kind, r_field, ref_word, port) of a slot-reference transfer op, else None.
+
+    kind is 'store' or 'load'; r_field is the transfer word's top nibble (8+reg for a store,
+    the destination register for a load); the transfer word is (r_field<<12)|port|Y."""
+    if op.prim == 'store':
+        return ('store', 8 + op.src[0], 0xa000 | op.dst, 0x0fe0)
+    if op.prim == 'store_state':
+        return ('store', 8 + op.src[0], 0xa000 | op.dst, 0x0ff0)
+    if op.prim == 'load_state':
+        return ('load', op.dst, 0xa000 | op.cell, 0x0ff0)
+    if op.prim == 'load':
+        return ('load', op.dst, 0xa000 | op.cell, 0x0fe0)   # data-port memory read (pairs with `store`)
+    return None
+
+
+def _transfer_cell(op):
+    return op.dst if op.prim in ('store', 'store_state') else op.cell
+
+
+def _mem_independent(a, b):
+    """True if memory ops a,b cannot alias. Transfer cells are statically known: two ops
+    conflict when they hit the same cell and either writes. Any indexed op (address not
+    statically known) is conservatively treated as aliasing everything.
+
+    SOLE guard for the hardware parallel-commit contract on transfer pairs, and NOT covered
+    by the assemble<->emulate seal (both sides run sequentially, so a wrongly-packed aliasing
+    pair would still match). Change only with hardware reasoning, never on green tests.
+    """
+    if a.prim in ('stidx', 'ldidx') or b.prim in ('stidx', 'ldidx'):
+        return False
+    if _transfer_cell(a) != _transfer_cell(b):
+        return True
+    # same cell index is safe only when BOTH ops are reads (two loads of one cell get the same value);
+    # a store/store_state is a write, so any pair involving one is treated as aliasing.
+    return a.prim in ('load_state', 'load') and b.prim in ('load_state', 'load')
+
+
+def _regs_independent(a, b):
+    ar, aw = _reg_rw(a)
+    br, bw = _reg_rw(b)
+    return not ((aw & br) or (aw & bw) or (ar & bw))
+
+
+def _packable_transfers(a, b):
+    """True if a,b are both slot-reference transfers, register-independent, and
+    memory-alias-safe (a store never packs with an equal-address load or store).
+
+    SOLE guard for the hardware parallel-commit contract on transfer pairs, and NOT covered
+    by the assemble<->emulate seal (both sides run sequentially, so a wrongly-packed aliasing
+    pair would still match). Change only with hardware reasoning, never on green tests.
+    """
+    if _transfer_core(a) is None or _transfer_core(b) is None:
+        return False
+    return _regs_independent(a, b) and _mem_independent(a, b)
+
+
+def _packable_at(alu, xfer):
+    """True if an A-class ALU op (never B-class: the AT decoder has no B detection) and a
+    slot-reference transfer are register-independent."""
+    if _a_core(alu) is None or _transfer_core(xfer) is None:
+        return False
+    return _regs_independent(alu, xfer)
+
+
+def _xfer_word(op, slot_array, slot):
+    kind, r, ref, port = _transfer_core(op)
+    slot_array.claim_reference(slot, ref)
+    return (r << 12) | port | slot_array.transfer_y(slot)
+
+
+def _ttrr_words(a, b):
+    sa = SlotArray(0, 2)
+    wa = _xfer_word(a, sa, 0)
+    wb = _xfer_word(b, sa, 1)
+    return [TTRR_HEADER, wa, wb] + sa.words()
+
+
+def _at_words(alu, xfer):
+    sa = SlotArray(0, 1)
+    wx = _xfer_word(xfer, sa, 0)
+    return [AT_HEADER, _a_core(alu), wx] + sa.words()
+
+
+def _mem_can_hoist(mover, spanned):
+    """True if memory op `mover` may move before every op in `spanned` without aliasing."""
+    return all(_mem_independent(mover, op) for op in spanned if op.prim in _MEM_PRIMS)
+
+
+# --- Immediate-overlay packing (opt-in) ------------------------------------
+# A `const` (movi, imm32 at byte 0) co-packs with an independent single-word A-op in one
+# AA-class slot packet: [header, movi unit, A unit, imm slot words]. The immediate lives in
+# the shared slot array rather than in its own packet's trailing words.
+AA_IMM_CLASS = 0xA8       # header = (class << 5) | length
+_MOVI_CORE = 0x0070       # op bits (movi) | mY=3 (imm32) | Y=0 (byte 0)
+
+
+def _imm_operand(op):
+    """(byte, nbits, raw32) of an op carrying an immediate, else None. Only `const` today."""
+    if op.prim == 'const':
+        return (0, 32, raw32(op.imm))
+    return None
+
+
+def _imm_packet(const, alu):
+    """Packet words for a const + A-op pair, or None if their immediates cannot share the
+    slot array (SlotError)."""
+    byte, nbits, r = _imm_operand(const)
+    sa = SlotArray(0, 2)
+    try:
+        sa.overlay_immediate(imm_bits_from_raw(r, nbits), nbits, at_bit=8 * byte)
+    except SlotError:
+        return None
+    body = [(const.dst << 12) | _MOVI_CORE, _a_core(alu)] + sa.words()
+    return [(AA_IMM_CLASS << 5) | (len(body) + 1)] + body
+
+
+def _packable_imm(a, b):
+    """True if one of a,b is a `const` and the other a single-word register A-op (never B,
+    AT or transfer), the pair is register-independent, and the const's immediate fits the
+    shared slot array.
+
+    SOLE guard for the hardware parallel-commit contract on immediate pairs, and NOT covered
+    by the assemble<->emulate seal (both sides run sequentially, so a wrongly-packed dependent
+    pair would still match). Change only with hardware reasoning, never on green tests.
+    """
+    if a.prim != 'const':
+        a, b = b, a
+    if a.prim != 'const' or _a_core(b) is None:
+        return False
+    if not _regs_independent(a, b):
+        return False
+    return _imm_packet(a, b) is not None
+
+
+def _find_imm_partner(ops, i, consumed):
+    """(index, packet words) for the nearest later op forming a const+A-op immediate packet
+    with ops[i], hoist-safe past everything between; or None."""
+    a = ops[i]
+    if a.prim != 'const' and _a_core(a) is None:
+        return None
+    spanned = []
+    for j in range(i + 1, len(ops)):
+        if j in consumed:
+            continue
+        b = ops[j]
+        if b.prim in _HOIST_BARRIERS:
+            break
+        if _packable_imm(a, b) and _can_hoist(b, spanned):
+            const, alu = (a, b) if a.prim == 'const' else (b, a)
+            return j, _imm_packet(const, alu)
+        spanned.append(b)
+    return None
+
+
 def _emit_one(op) -> list:
     """Lower a single scheduled op to its own packet's words."""
     if op.prim == 'const':
@@ -245,6 +440,8 @@ def _emit_one(op) -> list:
         return [0x0904, (op.dst << 12) | 0x0070, (r >> 16) & 0xffff, r & 0xffff]
     if op.prim == 'load_state':
         return [0x0c03, (op.dst << 12) | 0x0ff0, 0xa000 | op.cell]
+    if op.prim == 'load':
+        return [0x0c03, (op.dst << 12) | 0x0fe0, 0xa000 | op.cell]   # data-port memory read
     if op.prim in _A_CORE_OPBITS or op.prim == 'sum3':   # add/rsub/mul/sum3: one A-class core word
         return [0x0902, _a_core(op)]
     if op.prim == 'macd':             # rX*rY + rD ; args (x, y, d)
@@ -266,6 +463,15 @@ def _emit_one(op) -> list:
         return _shape_words(op.dst, op.src[0], 0x0ed0, False)
     if op.prim == 'clamp':
         return _shape_words(op.dst, op.src[0], 0x0ed0, True)
+    if op.prim == 'frexp':            # B-class split: rD=mantissa, rY=exponent, rX=input (mode 0)
+        return [0x0a02, ((8 + op.dst) << 12) | 0x0c00 | ((op.src[0] & 7) << 6) | (op.y & 0xF)]
+    if op.prim in SHIFT_MODE:         # B-class shift rD = rX*2^k; emit in-place (the measured form)
+        words = []
+        if op.dst != op.src[0]:
+            words += [0x0902, (op.dst << 12) | 0x0040 | op.src[0]]   # A.mov.r src -> dst
+        mode = SHIFT_MODE[op.prim]
+        words += [0x0a02, ((8 + op.dst) << 12) | 0x0c00 | ((op.dst & 7) << 6) | (mode << 4) | (op.y & 0xF)]
+        return words
     if op.prim == 'cmac':             # M-class x*y + c*z ; args (x, y, c, z) ; writes rD directly
         x, y, c, z = op.src
         w1 = (op.dst << 12) | 0x0800 | (x << 6) | y   # op1=4 (coeff-MAC), mY=0, Y=y
@@ -307,6 +513,13 @@ def _emit_one(op) -> list:
         # store on 0x0fe0 is NOT read back by load_state (0x0ff0); the state read/write share the
         # 0x0ff0 port -- see measure_scratch. Output store stays on 0x0fe0.)
         return [0x0c03, ((8 + op.src[0]) << 12) | 0x0ff0, 0xa000 | op.dst]
+    if op.prim == 'f6c':               # B-class ring-address companion: rD <- (rD + h4) mod 512
+        # Silicon-measured (local lab): the native tap's address prep. D in the top nibble as 8+D.
+        return [0x0a02, ((8 + op.dst) << 12) | 0x0F6C]
+    if op.prim == 'tapreq':            # native delay tap (mode 0xa9): fetch ring[floor(rR)] -> bank2[h5]
+        # Silicon-measured: reads the hardware delay ring at floor(tap address), raw integer sample;
+        # the destination word (h5) and ring base (h4) are hidden-register state set by hset/f6c.
+        return [0x0c02, (op.src[0] << 12) | 0x0A90 | (op.y & 0xf)]
     raise ValueError(f'unsupported op {op.prim!r}')
 
 
@@ -315,7 +528,7 @@ def _emit_one(op) -> list:
 LATCH_SCRATCH_REG = 7
 
 
-def assemble(program, pack=False) -> list:
+def assemble(program, pack=False, allow_ttrr=_TTRR_HW_CONFIRMED) -> list:
     if program.n_regs > MAX_REGS:
         raise ValueError(f'program needs {program.n_regs} registers; max {MAX_REGS}')
     # The indexed transfer (stidx/ldidx) encodes no bank field: on silicon there is a single
@@ -350,7 +563,15 @@ def assemble(program, pack=False) -> list:
             i += 1
             continue
         partner = _find_partner(ops, i, consumed) if pack else None
-        if partner is not None:
+        xpartner = _find_xfer_partner(ops, i, consumed, allow_ttrr) if (pack and partner is None) else None
+        ipartner = _find_imm_partner(ops, i, consumed) if (pack and partner is None and xpartner is None) else None
+        if xpartner is None and ipartner is not None:
+            xpartner = ipartner
+        if xpartner is not None:
+            j, packet = xpartner
+            words += packet
+            consumed.add(j)
+        elif partner is not None:
             # ops[i] and the (possibly non-adjacent) ops[partner] share one packet (AA or
             # AB); the partner is hoisted back to here, proven independent of all it crosses.
             words += _pack_words(ops[i], ops[partner])
@@ -381,4 +602,40 @@ def _find_partner(ops, i, consumed):
                 and _can_hoist(ops[j], spanned):
             return j
         spanned.append(ops[j])
+    return None
+
+
+def _find_xfer_partner(ops, i, consumed, allow_ttrr=_TTRR_HW_CONFIRMED):
+    """(index, packet words) for the nearest later op that fuses with ops[i] as a TTRR
+    (transfer+transfer) or AT (A-class ALU + transfer) packet, or None. Hoist safety reuses
+    `_can_hoist` for registers plus a memory-alias check for transfers."""
+    a = ops[i]
+    a_xfer = _transfer_core(a) is not None
+    if not a_xfer and _a_core(a) is None:
+        return None
+    spanned = []
+    for j in range(i + 1, len(ops)):
+        if j in consumed:
+            continue
+        b = ops[j]
+        if b.prim in _HOIST_BARRIERS:
+            break
+        b_xfer = _transfer_core(b) is not None
+        if a_xfer and b_xfer:
+            # TTRR (two transfers) is hardware-confirmed and on by default (allow_ttrr defaults to
+            # _TTRR_HW_CONFIRMED, True); pass allow_ttrr=False to force two single-transfer packets.
+            # AT below is also confirmed and always on.
+            ok = (allow_ttrr and _packable_transfers(a, b) and _mem_can_hoist(b, spanned))
+            packet = _ttrr_words(a, b) if ok else None
+        elif a_xfer and _a_core(b) is not None:
+            ok = _packable_at(b, a)
+            packet = _at_words(b, a) if ok else None
+        elif b_xfer and _a_core(a) is not None:
+            ok = _packable_at(a, b) and _mem_can_hoist(b, spanned)
+            packet = _at_words(a, b) if ok else None
+        else:
+            ok, packet = False, None
+        if ok and _can_hoist(b, spanned):
+            return j, packet
+        spanned.append(b)
     return None

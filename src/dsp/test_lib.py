@@ -32,6 +32,240 @@ class TestLib(unittest.TestCase):
         self.assertTrue(all(out[i] <= out[i + 1] + TOL for i in range(len(out) - 1)))
         self.assertAlmostEqual(out[-1], 0.5, delta=1e-2)
 
+    def test_ring_delay_constant(self):
+        # a 3-sample ring-buffer delay of a constant: 0 while the buffer (init 0) drains, then 0.5.
+        b = Builder()
+        b.output(lib.delay(b, b.const(0.5), 3))
+        self.assertEqual(render(b, 7), [0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 0.5])
+
+    def _ramp_delay_graph(self, D, delayed):
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.1))
+        b.assign(ph, nxt)
+        b.output(lib.delay(b, nxt, D) if delayed else nxt)
+        return b
+
+    def test_ring_delay_matches_shift(self):
+        # delay(signal, D)[t] == signal[t-D] (0 before the signal reaches the tap).
+        D = 2
+        plain = render(self._ramp_delay_graph(D, False), 12)
+        delayed = render(self._ramp_delay_graph(D, True), 12)
+        for t in range(D):
+            self.assertAlmostEqual(delayed[t], 0.0, places=4)
+        for t in range(D, 12):
+            self.assertAlmostEqual(delayed[t], plain[t - D], places=4)
+
+    def test_ring_delay_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        b.output(lib.delay(b, nxt, 5, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
+    def test_ring_delay_coexists_with_wavetable(self):
+        # a delay buffer and a wavetable share bank0 at distinct offsets.
+        b = Builder()
+        wt = b.wavetable([0.0, 0.25, 0.5, 0.75], b.const(0.5))   # -> 0.5
+        d = lib.delay(b, wt, 2)
+        b.output(d)
+        out = render(b, 5)
+        self.assertEqual(out[:2], [0.0, 0.0])
+        self.assertAlmostEqual(out[2], 0.5, places=4)
+
+    def _ramp_delaymod_graph(self, D, delayed):
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.1))
+        b.assign(ph, nxt)
+        b.output(lib.delay_mod(b, nxt, b.const(float(D)), max_delay=8) if delayed else nxt)
+        return b
+
+    def test_delay_mod_constant_matches_shift(self):
+        # a constant delay signal reproduces the fixed delay: out[t] == signal[t-D].
+        D = 2
+        plain = render(self._ramp_delaymod_graph(D, False), 12)
+        delayed = render(self._ramp_delaymod_graph(D, True), 12)
+        for t in range(D, 12):
+            self.assertAlmostEqual(delayed[t], plain[t - D], places=3)
+
+    def test_delay_mod_tap_moves_with_signal(self):
+        # two different constant delay signals read different past samples of the same ramp.
+        d2 = render(self._ramp_delaymod_graph(2, True), 12)
+        d5 = render(self._ramp_delaymod_graph(5, True), 12)
+        self.assertNotAlmostEqual(d2[11], d5[11], places=3)
+
+    def test_delay_mod_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        dsig = b.const(4.0) + nxt * b.const(2.0)          # runtime-varying delay in ~[2,6]
+        b.output(lib.delay_mod(b, nxt, dsig, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
+    def _ramp_fracdelay_graph(self, d, delayed, max_delay=16):
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.1))
+        b.assign(ph, nxt)
+        b.output(lib.delay_mod_frac(b, nxt, b.const(float(d)), max_delay) if delayed else nxt)
+        return b
+
+    def test_frac_delay_integer_matches_shift(self):
+        # an integer delay signal (f=0) reproduces the fixed delay: out[t] == signal[t-D].
+        D = 4
+        plain = render(self._ramp_fracdelay_graph(D, False), 16)
+        delayed = render(self._ramp_fracdelay_graph(D, True), 16)
+        for t in range(D + 1, 16):
+            self.assertAlmostEqual(delayed[t], plain[t - D], places=3)
+
+    def test_frac_delay_linear_interpolation(self):
+        # d=4.5 must read HALFWAY between taps 4 and 5: compare to an explicit numpy linear-interp
+        # reference over the same ramp input.
+        d = 4.5
+        D = int(d)
+        f = d - D
+        plain = render(self._ramp_fracdelay_graph(d, False), 20)
+        delayed = render(self._ramp_fracdelay_graph(d, True), 20)
+        for t in range(D + 2, 20):
+            ref = plain[t - D] * (1 - f) + plain[t - D - 1] * f
+            self.assertAlmostEqual(delayed[t], ref, places=3)
+
+    def test_frac_delay_moves_sub_sample(self):
+        # d=4.25 and d=4.75 produce different outputs (the tap resolves sub-sample).
+        a = render(self._ramp_fracdelay_graph(4.25, True), 20)
+        c = render(self._ramp_fracdelay_graph(4.75, True), 20)
+        self.assertNotAlmostEqual(a[19], c[19], places=3)
+
+    def test_frac_delay_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        dsig = b.const(4.0) + nxt * b.const(2.0)           # runtime-varying fractional delay ~[2,6]
+        b.output(lib.delay_mod_frac(b, nxt, dsig, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
+    def test_comb_impulse_echoes(self):
+        # feedback comb of a unit impulse -> echoes at 0, D, 2D scaled by 1, g, g^2.
+        b = Builder()
+        imp = b.state(1.0)
+        b.assign(imp, b.const(0.0))                       # impulse: 1 at t0, then 0
+        b.output(lib.comb(b, imp, 3, 0.5, max_delay=8))
+        out = render(b, 10)
+        self.assertAlmostEqual(out[0], 1.0, places=3)
+        self.assertAlmostEqual(out[3], 0.5, places=3)
+        self.assertAlmostEqual(out[6], 0.25, places=3)
+        for t in (1, 2, 4, 5):
+            self.assertAlmostEqual(out[t], 0.0, places=3)
+
+    def test_comb_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        b.output(lib.comb(b, nxt, 4, 0.6, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
+    def test_allpass_impulse_response(self):
+        # Schroeder allpass of a unit impulse: y0=-g, y_D=1-g^2, then g^k*(1-g^2) at (k+1)D.
+        gfb = 0.5
+        b = Builder()
+        imp = b.state(1.0)
+        b.assign(imp, b.const(0.0))
+        b.output(lib.allpass(b, imp, 3, gfb, max_delay=12))
+        out = render(b, 13)
+        self.assertAlmostEqual(out[0], -gfb, places=3)
+        self.assertAlmostEqual(out[3], 1 - gfb * gfb, places=3)
+        self.assertAlmostEqual(out[6], gfb * (1 - gfb * gfb), places=3)
+        self.assertAlmostEqual(out[9], gfb * gfb * (1 - gfb * gfb), places=3)
+
+    def test_allpass_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        ph = b.state(0.0)
+        nxt = b.wrap(ph + b.const(0.03))
+        b.assign(ph, nxt)
+        b.output(lib.allpass(b, nxt, 4, 0.5, max_delay=9))
+        prog = compile_graph(b)
+        emu = Emulator(prog).samples(40)
+        for words in (assemble(prog), assemble(prog, pack=True)):
+            seal = run_words(words, prog.init, prog.out_cell, 40, prog.banks, prog.bank_sizes)
+            self.assertEqual(emu, seal)
+
+    def test_negate(self):
+        b = Builder()
+        b.output(lib.negate(b, b.const(0.375)))
+        self.assertAlmostEqual(render(b, 1)[0], -0.375, places=5)
+
+    def test_negate_of_negative(self):
+        b = Builder()
+        b.output(lib.negate(b, b.const(-0.5)))
+        self.assertAlmostEqual(render(b, 1)[0], 0.5, places=5)
+
+    def test_scale_pow2_attenuate(self):
+        b = Builder()
+        b.output(lib.scale_pow2(b, b.const(0.5), -2))   # 0.5 * 2**-2 = 0.125
+        self.assertAlmostEqual(render(b, 1)[0], 0.125, places=5)
+
+    def test_scale_pow2_amplify(self):
+        b = Builder()
+        b.output(lib.scale_pow2(b, b.const(0.1), 3))    # 0.1 * 8 = 0.8
+        self.assertAlmostEqual(render(b, 1)[0], 0.8, places=4)
+
+    def test_scale_pow2_zero_is_identity(self):
+        b = Builder()
+        b.output(lib.scale_pow2(b, b.const(0.3), 0))
+        self.assertAlmostEqual(render(b, 1)[0], 0.3, places=5)
+
+    def test_scale_pow2_seal(self):
+        from asm import assemble          # noqa: E402
+        from disasm import run_words      # noqa: E402
+        from emu import Emulator          # noqa: E402
+        from compiler import compile_graph  # noqa: E402
+        b = Builder()
+        b.output(lib.scale_pow2(b, lib.negate(b, b.const(0.2)), 2))
+        prog = compile_graph(b)
+        self.assertEqual(run_words(assemble(prog, pack=True), prog.init, prog.out_cell, 3,
+                                   prog.banks, prog.bank_sizes), Emulator(prog).samples(3))
+
     def test_one_pole_lp_k1_passthrough(self):
         # k=1 passes the input straight through (y = y_prev + 1*(x - y_prev) = x).
         b = Builder()

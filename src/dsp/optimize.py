@@ -95,6 +95,41 @@ def optimize(graph: Graph) -> Graph:
             mapping[id(v)] = nv
             continue
 
+        if v.op in ('shl', 'shr', 'shrn'):
+            # native shift: the amount rides in `const`; fold a constant input, else carry the amount
+            # and key CSE on (op, src, amount) so two different shifts of one value never merge.
+            from primitives import shift_word, SHIFT_MODE  # noqa: E402
+            k = int(v.const)
+            if nargs[0].op == 'const':
+                try:
+                    w = shift_word(raw32(nargs[0].const), SHIFT_MODE[v.op], k)
+                except ValueError:
+                    w = None
+                if w is not None and raw32(unraw32(w)) == w:
+                    mapping[id(v)] = const_node(w)
+                    continue
+            key = (v.op, id(nargs[0]), k)
+            if key in cse:
+                mapping[id(v)] = cse[key]
+                continue
+            nv = new._node(v.op, nargs, float(k))
+            cse[key] = nv
+            mapping[id(v)] = nv
+            continue
+
+        if v.op == 'proj':
+            # projection of a multi-output op (frexp): carry the output index (in `const`) and
+            # key CSE on (producer, index) so output 0 and output 1 of one producer never merge.
+            idx = v.const
+            key = ('proj', id(nargs[0]), idx)
+            if key in cse:
+                mapping[id(v)] = cse[key]
+                continue
+            nv = new._node('proj', nargs, idx)
+            cse[key] = nv
+            mapping[id(v)] = nv
+            continue
+
         # Constant folding: every operand already a constant -> evaluate exactly.
         # Guards keep optimize() strictly behaviour-preserving: an unknown op is left
         # for the scheduler's own check; a RAW-overflow (ValueError) is NOT raised here
@@ -122,7 +157,17 @@ def optimize(graph: Graph) -> Graph:
         new.assign(mapping[id(s)], mapping[id(val)])
     new.output(mapping[id(graph.out)])
 
-    roots = [new.out] + [s for s, _ in new.assignments] + [val for _, val in new.assignments]
+    # Carry indexed stores (side effects): remap their index and data values. They are DCE roots
+    # (not reachable from the output), and the bank0 buffer they write must survive even if no
+    # idx_read above happened to carry it.
+    for scaled, data in graph.idx_stores:
+        new.idx_stores.append((mapping[id(scaled)], mapping[id(data)]))
+    if graph.idx_stores and 0 in graph.banks:
+        new.banks.setdefault(0, dict(graph.banks[0]))
+        new.bank_sizes.setdefault(0, graph.bank_sizes[0])
+
+    roots = ([new.out] + [s for s, _ in new.assignments] + [val for _, val in new.assignments]
+             + [idx for idx, _ in new.idx_stores] + [data for _, data in new.idx_stores])
     keep = _reachable(roots)
     new.nodes = [v for v in new.nodes if id(v) in keep]
     return new

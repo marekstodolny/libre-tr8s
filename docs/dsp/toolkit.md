@@ -14,13 +14,16 @@ firmware bytes. This page walks the pipeline stage by stage; for the hands-on pa
 voice](writing-a-voice.md), and for the longer rationale see [DSP voice framework —
 direction](../concepts/dsp-voice-framework.md).
 
-The flow is one direction, bottom to top:
+The flow is one direction — a signal description in, microcode (and audio to check it) out:
 
-```
-raw codec → primitives → dataflow IR → optimizer → scheduler/allocator
-          → assembler (+ packet packing) → microcode words
-                                         ↘ emulator → samples → WAV
-            independent disassembler ──── the seal ────┘
+```mermaid
+flowchart TB
+    codec["raw codec"] --> prim["primitives"] --> ir["dataflow IR"] --> opt["optimizer"]
+    opt --> sched["scheduler +<br/>allocator"] --> asm["assembler<br/>(+ packet packing)"]
+    asm --> words["microcode words"]
+    asm --> emu["emulator"] --> samples["samples → WAV"]
+    words --> dis["independent<br/>disassembler"]
+    dis -. "the seal" .-> emu
 ```
 
 ## The stages
@@ -59,10 +62,28 @@ hardware-measured facts shape it:
   bounded by the register count.
 
 **Assembler** (`asm.py`) — lowers packets to microcode words, padding to the install window. It also
-does **look-ahead packet packing**: two independent arithmetic ops ride one packet ("AA"), and an
-arithmetic op plus a min/max op ride one packet ("AB"), both slot-free with register operands and
-both hardware-confirmed to commit in parallel. Packing is opt-in and changes **density only, never
-results** — guarded by the register-independence test that the seal cannot check for it.
+does **look-ahead packet packing**, fusing independent ops into one packet to raise density without
+changing results. Several packet shapes are supported:
+
+- **AA / AB** — two independent arithmetic ops, or an arithmetic op plus a min/max op, both slot-free
+  with register operands.
+- **AT** — an arithmetic op beside a memory transfer that names its data address through a
+  **slot-array reference** (the general multi-unit packet layout, where transfers and immediate
+  operands share one slot array).
+- **Immediate overlay** — a constant folded into a co-packed arithmetic op's immediate field, read
+  from a bitstream laid over the slot array.
+
+AA, AB, AT, immediate packing **and the two-transfer TTRR shape** are all **hardware-confirmed** to
+commit in parallel on the unit, and are on when packing is requested. TTRR packs two slot-reference
+transfers (two independent stores, two loads, or a store beside a load) into one packet; measured on the
+unit, both transfers commit their own value to their own cell. An earlier campaign *appeared* to show the
+two transfers collapsing onto one value — that was a **probe bug**, not silicon: the probe wrote cells
+through one data port but read them back through a different one (the readback could only observe writes
+on its own port), so it never saw the stored cells. Pairing the ports resolved it, and reading the exact
+store form the packer emits (the same form the prior-art firmware uses for stereo output) returned both
+distinct values. Packing is opt-in overall and changes **density only, never results** — guarded by the
+register-independence and alias-safety tests that the seal cannot check for it. (`allow_ttrr=False` can
+still force two single packets.)
 
 **Emulator** (`emu.py`) — runs a scheduled program offline, tick by tick, over raw words. It is the
 behavioural ground truth: a voice can be heard and checked with no hardware. Registers, feedback
@@ -92,7 +113,10 @@ the indexed-memory path. The one thing the seal **cannot** catch is a wrongly-pa
 
 - The **single-operation arithmetic set**, hardware-confirmed bit-for-bit.
 - The **multi-operation operations** the chip delivers only inside packets — conditional select, the
-  coefficient multiply-accumulate, the Newton reciprocal step — plus slot-free **AA/AB packing**.
+  coefficient multiply-accumulate, the Newton reciprocal step — plus **AA / AB / AT / immediate**
+  packing (hardware-confirmed) and the **slot-array encoder** that packs transfers and immediates into
+  one multi-unit packet (two-transfer TTRR hardware-confirmed on the unit and enabled, alongside AT and
+  immediate overlay).
 - **Register spilling** to state-cell scratch slots.
 - A **block library** (`lib.py`): one-pole low/high-pass, DC blocker, FIR, biquad, one-sample delay —
   built only from confirmed ops, so they emulate exactly — with **biquad coefficient design**

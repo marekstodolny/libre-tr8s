@@ -6,7 +6,8 @@ Phase 1 is single-unit-per-packet: one op per packet, correct but not dense.
 
 Op kinds (ScheduledOp.prim):
   'const'       dst <- imm
-  'load_state'  dst <- memory word `cell` (imm = initial value)
+  'load_state'  dst <- memory word `cell` via the state port 0x0ff0 (imm = initial value)
+  'load'        dst <- memory word `cell` via the data port 0x0fe0 (pairs with `store`)
   <primitive>   dst <- prim(src...)
   'store'       memory word `dst` <- register src[0]  (dst is a MEMORY WORD,
                 not a register, for this kind only)
@@ -67,18 +68,26 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
         # reject it. Cap here rather than fail loudly at assemble time.
         max_regs = min(max_regs, 7)
     order = _topo(graph)
-    stored = [v for _, v in graph.assignments] + [graph.out]
     assert len({id(s) for s, _ in graph.assignments}) == len(graph.assignments), \
         'state assigned more than once'
 
-    # Last-use index per value, in terms of op position. Node ops come first
-    # (position == index in order); stores come after, at len(order)+k.
+    # Tick-end side effects, in emission order: indexed stores (read-before-write for a delay),
+    # then state assignments, then the output store. Each reads one or two values that must stay
+    # live until its position.
+    side = ([('idx', idx, data) for (idx, data) in graph.idx_stores]
+            + [('assign', s, v) for (s, v) in graph.assignments]
+            + [('out', graph.out, None)])
+
+    # Last-use index per value, in terms of op position. Node ops come first (position == index in
+    # order); side effects come after, at len(order)+pos, taking the MAX over all uses.
     last_use = {}
     for i, v in enumerate(order):
         for a in v.args:
             last_use[id(a)] = i
-    for k, v in enumerate(stored):
-        last_use[id(v)] = len(order) + k
+    for pos, item in enumerate(side):
+        for val in item[1:]:
+            if isinstance(val, Value):
+                last_use[id(val)] = max(last_use.get(id(val), -1), len(order) + pos)
 
     state_cells, init, nxt = {}, {}, 0
     for v in order:
@@ -145,10 +154,45 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
                 live.discard(vid)
         free.sort()
 
+    # Multi-output ops (frexp): a producer node writes two registers; two 'proj' nodes alias
+    # output 0 (mantissa) and 1 (exponent). Record which outputs are actually consumed (post-DCE),
+    # so an unused output's register is reclaimed immediately rather than leaked.
+    used_out = {}
+    for v in order:
+        if v.op == 'proj':
+            used_out.setdefault(id(v.args[0]), set()).add(int(v.const))
+    producer_regs = {}               # id(producer) -> {output index: register}
+
     for i, v in enumerate(order):
         arg_ids = {id(a) for a in v.args}
         for a in v.args:                 # reload any spilled source first, protecting the rest
             ensure(id(a), arg_ids)
+        if v.op == 'proj':
+            # a projection owns no instruction: it aliases the producer's output register and
+            # carries that register's liveness from here (release_after frees it at its last use).
+            reg_of[id(v)] = producer_regs[id(v.args[0])][int(v.const)]
+            live.add(id(v))
+            release_after(i, v.args)
+            if id(v) not in last_use:     # dead projection: hand its register back now
+                free.append(reg_of[id(v)]); free.sort(); live.discard(id(v))
+            continue
+        if v.op == 'frexp':
+            # two writes in one instruction: mantissa -> m_reg (dst), exponent -> e_reg (y).
+            x = reg_of[id(v.args[0])]
+            m_reg = alloc(arg_ids)
+            e_reg = alloc(arg_ids | {m_reg})
+            ops.append(ScheduledOp('frexp', m_reg, (x,), None, y=e_reg))
+            outs = used_out.get(id(v), set())
+            regs = {}
+            for idx, r in ((0, m_reg), (1, e_reg)):
+                if idx in outs:
+                    regs[idx] = r        # reserved (not free, not live) until its proj claims it
+                else:
+                    free.append(r)       # output not consumed: reclaim the register
+            free.sort()
+            producer_regs[id(v)] = regs
+            release_after(i, v.args)
+            continue
         dst = alloc(arg_ids)             # dst must not evict a source of this op
         reg_of[id(v)] = dst
         live.add(id(v))
@@ -161,6 +205,9 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
             ph = reg_of[id(v.args[0])]
             ops.append(ScheduledOp('hset', 6, (ph,), None))
             ops.append(ScheduledOp('ldidx', dst, (), None, bank=graph.bank_of[id(v)], y=0))
+        elif v.op in ('shl', 'shr', 'shrn'):
+            # native B-class shift: one src, the 4-bit shift amount carried in the node's const.
+            ops.append(ScheduledOp(v.op, dst, (reg_of[id(v.args[0])],), None, y=int(v.const)))
         else:
             assert v.op in PRIMS, f'unknown op {v.op}'
             assert v.op not in ('cond', 'flag'), 'conditional ops unsupported in Phase 1'
@@ -172,14 +219,27 @@ def schedule(graph: Graph, max_regs: int = 8) -> Program:
             free.sort()
             live.discard(id(v))
 
-    for k, (s, v) in enumerate(graph.assignments):
-        # state feedback cell uses the 0x0ff0 port (store_state); the output below uses the
-        # 0x0fe0 data port. HW: load_state only reads back a store_state write, never a store.
-        ensure(id(v), set())
-        ops.append(ScheduledOp('store_state', state_cells[s], (reg_of[id(v)],), None))
-        release_after(len(order) + k, (v,))
-    ensure(id(graph.out), set())
-    ops.append(ScheduledOp('store', out_cell, (reg_of[id(graph.out)],), None))
+    for pos, item in enumerate(side):
+        if item[0] == 'idx':
+            # indexed write: hset h6 <- index register, then stidx bank0 <- data register. Each
+            # indexed access carries its own hset immediately before it, so sharing h6 with a
+            # wavetable/buffer read in the same tick is safe (set-use, set-use).
+            _, idx_val, data_val = item
+            ensure(id(idx_val), {id(data_val)})
+            ensure(id(data_val), {id(idx_val)})
+            ops.append(ScheduledOp('hset', 6, (reg_of[id(idx_val)],), None))
+            ops.append(ScheduledOp('stidx', 0, (reg_of[id(data_val)],), None, bank=0, y=0))
+            release_after(len(order) + pos, (idx_val, data_val))
+        elif item[0] == 'assign':
+            # state feedback cell uses the 0x0ff0 port (store_state); the output below uses the
+            # 0x0fe0 data port. HW: load_state only reads back a store_state write, never a store.
+            _, s, v = item
+            ensure(id(v), set())
+            ops.append(ScheduledOp('store_state', state_cells[s], (reg_of[id(v)],), None))
+            release_after(len(order) + pos, (v,))
+        else:   # 'out'
+            ensure(id(graph.out), set())
+            ops.append(ScheduledOp('store', out_cell, (reg_of[id(graph.out)],), None))
 
     return Program(ops, state_cells, out_cell, n_regs, init,
                    dict(graph.banks), dict(graph.bank_sizes))
