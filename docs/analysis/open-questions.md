@@ -236,9 +236,12 @@ These are genuinely unresolved and were not forced to a conclusion.
   conditional execution — and a few small divergences from the independent open model were pinned
   (transposed absolute-value operands, a complement that is bitwise not arithmetic, non-plain special
   transfer modes). What each class computes is written up, behaviour-only, in
-  [DSP instruction set](internals/dsp-instruction-set.md). Two edges remain open: one additive variant
-  carries an unexplained fixed bias, and the indexed/paged/tap transfer forms write an aperture that is
-  not yet mapped — both need the DSP driver's address map rather than more probing. *(As before: the
+  [DSP instruction set](internals/dsp-instruction-set.md). The **native delay-tap** form is now
+  resolved too: sealed on hardware (ring preloaded with a known ramp through the firmware accessor), it
+  returns the ring sample at the integer part of the tap address — a raw sample, bit-exact, with no
+  hardware interpolation — paired with a ring-address wrap step. One edge remains open: one additive
+  variant carries an unexplained fixed bias, and the indexed/paged transfer forms' exact target
+  aperture per program is still being pinned against the now-known loader map. *(As before: the
   method, encodings and measured words stay machine-local; only the behaviour is published.)*
 
   > *Correction note:* an earlier pass of this section stated the ARM "never parses" the microcode and
@@ -416,7 +419,29 @@ the question turns to running a program of one's own on the device. The path is 
    `delay_mod_frac` model on hardware. [observed] See
    [delay interpolation](internals/delay-interpolation.md).
 
+5. **DSP audio output path — resolved: it is hardware serial, with no writable buffer.** We looked
+   for a memory buffer carrying the final stereo output (which a host could patch to change the sound)
+   and found there is none. On a running unit, the one mixer window that reads as the live signal is a
+   **read-only monitor** — it tracks the audio but writes to it are regenerated every sample; the cells
+   stock code actually stores output to are a different (write-only, hardware-consumed) set; and the
+   application only brings up a codec clock/serial block, never a window-to-codec DMA. The audio leaves
+   the DSP over its own **serial-audio (SIO) ports**, routed to the DAC in hardware. [observed, with
+   the SIO slot/codec detail inferred] So **the sound cannot be changed by writing memory on the output
+   side** — the levers are upstream (the program and its source), and the program window self-refreshes
+   while stock parameters live CPU-side. See [DSP audio output path](internals/dsp-audio-output.md) and
+   [on-device DSP probing](internals/on-device-dsp-probing.md).
+
 ### Blocked work (stated, not resolved)
+
+- **Hearing a voice we designed, on the device — blocked by delivery, not by understanding.** The
+  instruction set, the delay tap and the output path are all measured; what remains is getting a
+  program *we* wrote to run on the unit. On-device peek/poke cannot do it: the output is hardware
+  serial (no buffer to drive), the running program window self-refreshes from a source (an aperture
+  poke is erased within ~1 s), and whole-window replacement overruns the engine into noise rather than
+  adding a clean voice. Making the device play our synthesis means delivering a changed program through
+  the device's own loader — a firmware-delivery step this project deliberately does not take.
+  **Blocked (by scope).** See [on-device DSP probing](internals/on-device-dsp-probing.md) and
+  [DSP audio output path](internals/dsp-audio-output.md).
 
 - **T10 — step-clock internals.** The per-step flam/probability/sub-step emission and the exact
   tempo→pulse-cadence arithmetic sit behind runtime-constructed C++ player vtables

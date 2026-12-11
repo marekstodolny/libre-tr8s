@@ -39,8 +39,27 @@ runtime from the separate component, not by the application image.
   per-DSP **program aperture** and verifies it by read-back (copy-then-compare); a per-DSP control
   block page-maps the program and an enable step starts the cores. Effects and some voices are
   **slot programs** appended per patch, implying a base load at boot plus per-kit (re)loads.
-- **unknown:** the exact TR-8S descriptor-table contents, the loader code, and whether programs are
-  re-loaded on every kit change or only at boot — all in the DSP-side image we do not have.
+- **unknown:** the exact TR-8S descriptor-table contents and whether programs are re-loaded on every
+  kit change — details that live in firmware structures we do not fully have.
+
+### Confirmed on the running unit
+
+Later on-device probing (see [on-device DSP probing](on-device-dsp-probing.md)) upgraded two of the
+"inferred" points above to **observed**:
+
+- **The copy-and-verify is continuous, not one-shot.** The loader re-copies each program block into
+  its aperture and re-verifies it on an ongoing basis — on the order of once a second or faster, not
+  only at boot. A partial edit poked into a program window is copied back over within about a second,
+  so **a running program cannot be persistently changed by writing its aperture**. (observed)
+- **The copy source in SDRAM is writable and stable.** The loader *reads* each block's SDRAM source
+  and never writes it, so a host write into that source survives the refresh where the same write into
+  the aperture is erased. This is the one on-device write that both takes and persists. (observed) It
+  applies to data/coefficient and mixer blocks; the running *program* window itself has no single
+  static source we could pin, so this lever does not extend to swapping the program wholesale.
+
+Neither of these makes it possible to *change the sound* by memory writes — see
+[DSP audio output path](dsp-audio-output.md) for why the output side has no writable buffer, and the
+"parameters" section below for why stock voice parameters are held on the CPU side.
 
 ## How parameters reach the DSP
 

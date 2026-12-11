@@ -24,6 +24,16 @@ owner-run concern outside this framework (see [safety model](safety-model.md),
 [firmware container](firmware-image-and-encryption.md)). Because it carries no keys, no Roland code
 and no firmware bytes, the whole framework is clean-room and public.
 
+**Why host-side is the only honest shape.** On-device probing settled whether a voice could instead be
+injected into the running engine by writing memory — and it cannot. The audio output is a hardware
+serial stream with no writable buffer, the running program window self-refreshes from a source within
+about a second (a poke is erased), and stock voice parameters live on the CPU side, not as lone DSP
+coefficients. See [DSP audio output path](../analysis/internals/dsp-audio-output.md) and
+[on-device DSP probing](../analysis/internals/on-device-dsp-probing.md). So getting a designed voice to
+*sound* means the device's own loader installing a changed program — a firmware-delivery step — which is
+exactly the owner-run concern this framework stops short of. The framework's job is to make a correct
+program; delivery stays separate and out of scope.
+
 ## Why not just hand-write microcode
 
 The hard, distinctive part of this target is **not syntax** — it is **scheduling**. The BMC DSP is a

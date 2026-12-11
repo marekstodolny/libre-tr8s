@@ -43,14 +43,12 @@ stage description of what is built, see [the toolkit](toolkit.md).
 ## Shipped — the once-deferred list, and how
 
 These were the deferred items; all four are now shipped and (where silicon was involved)
-hardware-confirmed. Each entry keeps the reason it was held back and how it was closed. Only two
-narrow pieces stay deferred, each for a concrete reason, not merely unfinished: the native fractional
-`tapreq` tap (its own interpolation unconfirmable by safe memory-peek means — see item 2; the composable
-`delay_mod_frac` ships the sub-sample feature meanwhile, and an acoustic rig to settle the native tap is
-prepared), and the **pipeline-only banks** (IOMD, MXM, the
-mailbox and the dt2 delay-DMA window — no sealable behaviour in an isolated program; bank 5 persistent
-memory is already the shipped, hardware-confirmed backing store). The no-guess rule holds throughout —
-nothing here was encoded unmeasured.
+hardware-confirmed. Each entry keeps the reason it was held back and how it was closed. The native
+`tapreq` tap, once deferred, is now **sealed on silicon and built into the toolchain** (item 2). One
+piece stays deferred for a concrete reason, not merely unfinished: the **pipeline-only banks** (IOMD,
+MXM, the mailbox and the dt2 delay-DMA window — no sealable behaviour in an isolated program; bank 5
+persistent memory is already the shipped, hardware-confirmed backing store). The no-guess rule holds
+throughout — nothing here was encoded unmeasured.
 
 1. **General multi-unit packing** — *mostly shipped.* Beyond the slot-free AA/AB forms, a packet whose
    second op needs an **immediate** or whose transfer names its data address through a **slot-array
@@ -92,13 +90,17 @@ nothing here was encoded unmeasured.
    native fractional-tap instruction. The ramp stores slot numbers as values, so the ring is capped at 512
    slots (max_delay ≲ 510) — ample for modulation effects.
 
-   The DSP's native hardware delay-tap op `tapreq` (with its ring-address companion `f6`, confirmed on
-   silicon: `rD = (rD + h4) mod 512`) is deliberately **not encoded** — its opcode stays unwritten because
-   `tapreq` no-ops in an isolated monitor install (it depends on the running audio pipeline's per-sample ring
-   state, so a with/without differential changes nothing in memory to seal against). But its *behaviour* is
-   now **measured on hardware**, acoustically: the stock delay's own interpolation was characterised from the
-   audio output, and **it interpolates sub-sample, linearly** — the same `[1−f, f]` 2-tap blend
-   `delay_mod_frac` composes. Two independent methods on a 3.0e unit agree (see
+   **Native hardware delay-tap `tapreq`** — *now shipped and sealed.* The op was long deferred because it
+   no-ops in an isolated monitor install (it reads the running pipeline's delay ring, so a plain
+   with/without differential sees nothing). It was sealed by **preloading that ring** with a known ramp
+   through the firmware's own ring accessor and reading the tap back: the tap returns the ring sample at
+   the **integer part** of the tap address — a raw sample, **bit-exact**, with **no hardware
+   interpolation** — paired with its ring-address wrap companion. It is now encoded, decoded by the
+   independent disassembler, and round-trip + silicon-match tested in the toolchain. Because the hardware
+   tap is a plain integer fetch, the sub-sample blend stays a program-level job — which the composable
+   `delay_mod_frac` already provides. That composition was *also* confirmed acoustically: the stock
+   delay's interpolation, characterised from the audio output, **interpolates sub-sample, linearly** — the
+   same `[1−f, f]` 2-tap blend. Two independent methods on a 3.0e unit agree (see
    [the measurement write-up](../analysis/internals/delay-interpolation.md)): a tempo-swept delay tracks the
    exact fractional sample count with a residual of ~0.01 sample (≈27× tighter than integer-sample rounding
    would give), and an impulse's echo is a 2-tap linear blend (not a single integer tap, and not cubic) at
