@@ -12,10 +12,11 @@ status: draft
 > see [the toolkit](../dsp/toolkit.md) for the stage-by-stage reference and [roadmap](../dsp/roadmap.md)
 > for current status.
 
-This is the plan for a **reusable, public toolchain for writing voices for the TR-8S's BMC DSP** —
-for the community and for this project to develop in. It stands on the measured instruction behaviour
-in [DSP instruction set](../analysis/internals/dsp-instruction-set.md). For the hands-on path — writing
-a voice, compiling it and rendering a WAV — see [Authoring a voice](../guides/authoring-a-voice.md).
+This is a **reusable, public toolchain for writing voices for the TR-8S's BMC DSP** — for the community
+and for this project to develop in. Its core is built and proven on hardware; it stands on the measured
+instruction behaviour in [DSP instruction set](../analysis/internals/dsp-instruction-set.md). For the
+hands-on path — writing a voice, compiling it and rendering a WAV — see
+[Authoring a voice](../guides/authoring-a-voice.md).
 
 **What it is:** host-side developer tooling that takes a signal description and produces DSP
 microcode, with an emulator to hear and check it offline. **What it is not:** it is *not* a flasher
@@ -79,39 +80,52 @@ everything offline.
 
 - A sibling reverse-engineering project on the **same BMC silicon** (SYSTEM-1/8 and Fantom-0 lineage)
   already provides a working **assembler, emulator and hand-authored example voices**. The core
-  (layers 4–5, and seed primitives) is largely a matter of adopting and **correcting** that work with
-  this project's hardware-measured differences, not building from zero.
+  (layers 4–5, and seed primitives) was built by adopting and **correcting** that work with this
+  project's hardware-measured differences, rather than from zero.
 - This project's own **clean-room ISA behaviour** write-up anchors the primitive library.
 - For any eventual hardware step, an ARM-side emulator already exists in this repo; that path is
   separate from the DSP framework.
 
-## Plan
+## What it is today
 
-### Phase 1 — the core (complete)
+The core is **built and proven on hardware** — in Python, test-first, under `src/dsp/` (302 tests
+green): a number codec, the primitive library, the dataflow IR, the optimizer, the scheduler +
+allocator with register spilling, the assembler, a bit-exact emulator and an independent disassembler,
+driven by a Python front end. A voice compiles to microcode and renders to a 96 kHz WAV offline.
 
-Build and prove the reusable core, **in Python**, test-first:
+Instruction and block coverage is broad and **hardware-confirmed bit-for-bit**: the single-operation
+arithmetic set; the multi-operation operations the device only delivers inside a packet (conditional
+select, coefficient multiply-accumulate, the Newton reciprocal step); the bit/shape ops (`negate`,
+`shl`/`shr`/`shrn`, `frexp`); runtime register-indexed memory; the full delay family (fixed, integer
+and fractional modulated, `comb`/`allpass`) and the native delay tap `tapreq`; plus a composable block
+library (one-pole and biquad filters, DC blocker, FIR) with biquad coefficient design.
 
-- the **primitive library** of hardware-confirmed operations,
-- the **dataflow IR** (a typed value graph),
-- the **scheduler + allocator** (the real work),
-- a **bit-exact emulator** that models the measured number format and unit semantics, so its output can
-  be checked word-for-word against real hardware,
-- a thin, owned **signal-graph front end** to drive it,
-- deliverable: a **hello-world phasor** rendered to audio, then a **440 Hz sine** as the first real voice.
+Packet packing is **pairwise** — two slots per packet, over four confirmed shapes (AA/AB, AT, TTRR,
+immediate overlay). The main remaining engineering is **general packing** (three or more slots, and
+fusing a MAC or a conditional with a neighbour), gated on first measuring those forms' parallel-commit
+behaviour on silicon.
 
-Decisions for Phase 1: licensed **GPL-3.0-or-later** (a voice you author is your own — compiler output is
-not covered); the sibling project's work is **reimplemented** here (credited) except its small, standalone
-number-format codec, which is adopted under its MIT licence; built **test-first** (a known graph → expected
-microcode and expected samples, before the code). The sine's oscillator method is chosen from evidence of
-how the device itself makes a tone, not guessed.
+It is licensed **GPL-3.0-or-later** (a voice you author is your own — compiler output is not covered)
+and built test-first (a known graph → expected microcode and expected samples, before the code). The
+sibling project's work is reimplemented here and credited, except its small, standalone number-format
+codec, adopted under its MIT licence; the oscillator method is chosen from evidence of how the device
+itself makes a tone, not guessed.
 
-### Phase 2 — hardening (complete)
+Beyond the toolkit, the stock DSP programs are now **live-readable from a running unit** and decode
+through this instruction set (see [DSP program runtime](../analysis/internals/dsp-runtime.md)) — a
+direct cross-check that the open ISA matches real firmware.
 
-Phase 2 closed the loop between the assembler and the emulator and re-checked the whole toolchain
-against silicon. `disasm.py` is an **independent** word-stream decoder (derived from the ISA field
-layouts, not by inverting the assembler), and the `run_words` seal
-(`run_words(assemble(prog)) == Emulator(prog).samples(…)`) gives the assembler's bit-level encoding
-behavioural ground truth. Two hardware findings shaped the tools and are worth keeping:
+For the itemised, always-current status of every operation and block, and the full list of open edges,
+see the **[roadmap](../dsp/roadmap.md)** — the single source of status; this page stays the "why it is
+shaped this way" essay and does not duplicate that ledger.
+
+## How it was proven on hardware
+
+The assembler and the emulator are sealed together: `disasm.py` is an **independent** word-stream
+decoder (derived from the ISA field layouts, not by inverting the assembler), and the `run_words` seal
+(`run_words(assemble(prog)) == Emulator(prog).samples(…)`) gives the encoding behavioural ground truth.
+On top of that, framework programs are run on a real unit and compared to the emulator value by value.
+Two findings from that re-check shaped the tools:
 
 - **The emulator had the multiply wrong, and hardware caught it.** A framework program run on a real
   unit disagreed with the emulator by one least-significant bit on the multiply: the chip *truncates*
@@ -125,14 +139,12 @@ behavioural ground truth. Two hardware findings shaped the tools and are worth k
   emulator alone could not have revealed this.
 
 The hardware re-check is a standing cross-check; its harness is machine-local and never a dependency
-of the public tests. For the live, itemised status of every operation and block — shipped,
-hardware-confirmed, or still an open edge — see the **[roadmap](../dsp/roadmap.md)**; this essay does
-not duplicate that ledger.
+of the public tests.
 
-### Future — to consider (deferred)
+## Future front ends (deferred)
 
-Higher-level authoring front ends, each an adapter that lowers into the same IR. None is a dependency of
-Phase 1; they are picked up only once the core is proven on hardware.
+The core is proven, so the swappable front door is the natural next reach — higher-level authoring
+languages, each an adapter that lowers into the same IR, picked up when a need appears.
 
 - **FAUST** — the dominant open-source DSP language, with a large standard library and an existing
   community. No off-the-shelf backend emits custom microcode, so this means consuming FAUST's signal
@@ -148,8 +160,9 @@ Phase 1; they are picked up only once the core is proven on hardware.
   free; a large, multi-stage effort. *Consider only if this grows into a serious platform.*
 - **A Rust / WebAssembly port + browser playground** — rebuild the proven Python core in Rust and compile
   it to WebAssembly, so the whole thing — compiler and emulator — runs in a web page with no install: write
-  a voice, hear it simulated, get the microcode. This is the "for people" delivery, but it is a **separate
-  milestone after the Python core is proven**, not part of Phase 1. *Consider once Phase 1 works end-to-end.*
+  a voice, hear it simulated, get the microcode. This is the **"for people" delivery** — the item that
+  turns the project's research toolchain into something the community uses, and it needs no device, no key
+  and no new reverse-engineering. *The strongest next bet now that the core is proven.*
 
 ## Boundaries (what stays out, always)
 
@@ -161,28 +174,3 @@ The framework and everything above is public. These never enter it, published or
 
 The framework's output is microcode and simulations of your own voices. What a person does with their own
 unit is their own business and is not part of this tool.
-
-## Current state
-
-The Phase-1 core and the Phase-2 hardening are both **complete**: a number codec, the primitive
-library, the dataflow IR, the optimizer, the scheduler + allocator with register spilling, the
-assembler, a bit-exact emulator and an independent disassembler — driven by a Python front end, built
-test-first under `src/dsp/` (302 tests green).
-
-Instruction and block coverage is broad and **hardware-confirmed bit-for-bit**: the single-operation
-arithmetic set; the multi-operation operations the device only delivers inside a packet (conditional
-select, coefficient multiply-accumulate, the Newton reciprocal step); the bit/shape ops (`negate`,
-`shl`/`shr`/`shrn`, `frexp`); runtime register-indexed memory; the full delay family (fixed, integer
-and fractional modulated, `comb`/`allpass`) and the native delay tap `tapreq`; plus a composable block
-library (one-pole and biquad filters, DC blocker, FIR) with biquad coefficient design.
-
-Packet packing is **pairwise** — two slots per packet, over four confirmed shapes (AA/AB, AT, TTRR,
-immediate overlay). The main remaining engineering is **general packing** (three or more slots, and
-fusing a MAC or a conditional with a neighbour), which is gated on first measuring those forms'
-parallel-commit behaviour on silicon.
-
-Beyond the toolkit, the stock DSP programs are now **live-readable from a running unit** and decode
-through this instruction set (see [DSP program runtime](../analysis/internals/dsp-runtime.md)) — a
-direct cross-check that the open ISA matches real firmware. For the itemised, always-current status and
-the full list of open edges, see the **[roadmap](../dsp/roadmap.md)** — the single source of status; this
-essay stays the "why it is shaped this way" page.
