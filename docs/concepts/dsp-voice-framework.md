@@ -46,6 +46,18 @@ representation and a scheduler**, and the authoring language is a swappable fron
 
 ## Architecture (layers, bottom-up)
 
+```mermaid
+flowchart TB
+    FE["7 · front end (authoring language)"] --> IR
+    subgraph core["reusable core (layers 1–6)"]
+        direction TB
+        IR["2 · dataflow IR"] --> OPT["3 · optimizer"] --> SCH["4 · scheduler + allocator"]
+        SCH --> ASM["5 · assembler"] --> EMU["6 · emulator"]
+        PRIM["1 · primitive library<br/>(hardware-confirmed ops)"] --> IR
+    end
+    EMU --> OUT["microcode + samples (offline)"]
+```
+
 1. **Primitive library** — the instruction behaviours confirmed on hardware (multiply-accumulate with
    its product gate and coefficient path, add/subtract, min/max, saturate/wrap/triangle/phase shaping,
    a Newton-Raphson reciprocal step, conditional execution, load/store/tap). Each is a typed node with

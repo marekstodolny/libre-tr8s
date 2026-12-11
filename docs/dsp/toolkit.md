@@ -14,13 +14,16 @@ firmware bytes. This page walks the pipeline stage by stage; for the hands-on pa
 voice](writing-a-voice.md), and for the longer rationale see [DSP voice framework —
 direction](../concepts/dsp-voice-framework.md).
 
-The flow is one direction, bottom to top:
+The flow is one direction — a signal description in, microcode (and audio to check it) out:
 
-```
-raw codec → primitives → dataflow IR → optimizer → scheduler/allocator
-          → assembler (+ packet packing) → microcode words
-                                         ↘ emulator → samples → WAV
-            independent disassembler ──── the seal ────┘
+```mermaid
+flowchart LR
+    codec["raw codec"] --> prim["primitives"] --> ir["dataflow IR"] --> opt["optimizer"]
+    opt --> sched["scheduler +<br/>allocator"] --> asm["assembler<br/>(+ packet packing)"]
+    asm --> words["microcode words"]
+    asm --> emu["emulator"] --> samples["samples → WAV"]
+    words --> dis["independent<br/>disassembler"]
+    dis -. "the seal" .-> emu
 ```
 
 ## The stages

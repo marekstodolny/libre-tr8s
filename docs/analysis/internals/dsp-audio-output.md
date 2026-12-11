@@ -65,6 +65,22 @@ DSP, not an address in RAM.
 - **unknown (needs hardware):** a direct read of the master engine's serial-transmit state during
   playback would pin the slot; it is not reachable from the memory views we have.
 
+```mermaid
+flowchart LR
+    V["DSP voices<br/>(per engine)"] --> MIX["mixer"]
+    MIX --> MON["MX window<br/>(mxmon)<br/>read-only monitor"]
+    MIX --> SIO["serial-audio<br/>SIO ports"] --> DAC["DAC → audio out"]
+    HOST["host peek/poke"] -. "reads (observes audio)" .-> MON
+    HOST -x|"writes do nothing"| MON
+    classDef real fill:#cde8cd,stroke:#2e7d32;
+    classDef mon fill:#f5d9d9,stroke:#b71c1c;
+    class SIO,DAC real;
+    class MON mon;
+```
+
+The green path is the real signal to the DAC (hardware serial, no RAM buffer); the red box is the
+monitor the host can *read* but not drive.
+
 ## Consequence
 
 Because the output is a hardware serial stream with no intervening RAM buffer, **you cannot change the

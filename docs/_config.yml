@@ -11,6 +11,8 @@ plugins:
   - jekyll-include-cache
   - jekyll-seo-tag
 search_enabled: true
+mermaid:
+  version: "11.4.1"
 defaults:
   - scope:
       path: ""
