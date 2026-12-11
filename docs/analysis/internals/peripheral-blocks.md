@@ -46,6 +46,7 @@ materialised and used in all four images. The well-evidenced ones:
 | `0x40068000`–`0x4006C000` | a boot-zeroed buffer bank in two halves; four slots are latched into `0x200006A4`/`+8` and pended as **IRQ 87–90** | per-channel **streaming-buffer RAM** — *observed* (feeds the bridge below) |
 | `0x40080000` | base + per-channel sub-ports `+0x400`/`500`/`600`/`700`/`810` | **USB bridge / host controller** — *inferred* (a sibling names this block `g_dwUsbBridgeBlk`) |
 | `0x40105000` | `+0x80`/`+0x84` command/data | hardware **CRC-32** engine — *inferred* (the image path builds no software CRC table) |
+| `0x41100000` | an address / data / status trio: set a word address, trigger, poll a busy flag, read a 16-bit word | **external NOR flash controller** — *observed* (reads the ~64 MiB PCM sample/wave store a word at a time; the flash is not flat-mapped, so this controller is the only way in — see the [memory map](../../concepts/memory-map.md)) |
 
 Several more bases are chip-common but touched only lightly (`0x40050000` reads `+0x00`/`+0x04`/`+0x10`;
 `0x40051000` a single `+0x54` store; `0x40055000` likewise) and are not yet identified. The access
@@ -73,7 +74,9 @@ image, so we cannot yet say what engine it is. [observed → the identity is **u
   used, with matching access shape, in all four BMC-family images; the boot memory-region
   registration sequence is identical across them. `0x40068000`–`0x4006C000` is a boot-zeroed buffer
   bank whose four slots drive IRQ 87–90; `0x4003E000` is boot-configured from an eighteen-entry table
-  and its `+0x60` status drives IRQ 17; `0x40105000` is driven as a hardware CRC block.
+  and its `+0x60` status drives IRQ 17; `0x40105000` is driven as a hardware CRC block;
+  `0x41100000` is the external-NOR controller, confirmed by driving it a word at a time and
+  reading back the sample/wave store.
 - **Inferred:** the functional roles — DMA controller (`0x40001000`), clock/strap (`0x40054000`),
   USB/IPC (`0x40062000`), the USB bridge (`0x40080000`), the CRC engine (`0x40105000`). These are
   shape-based guesses, some leaning on sibling-firmware names, not confirmed identities.

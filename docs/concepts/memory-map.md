@@ -65,6 +65,17 @@ related paths), not from a compressed blob inside the update. A **section table*
 small **section-pointer table** — both also in the zeroed span — describe each bank's
 location and size so the rest of the firmware can find them.
 
+**External NOR flash — behind a controller at `0x41100000`, *not* flat-mapped.** A large
+NOR device holds the PCM sample/wave store (the bytes the PCMT bank records ultimately point
+at) together with a few small index tables. It is reached through a controller in the
+peripheral window, not as ordinary memory: a plain CPU load from the nominal `0x10000000`
+window does not return flash contents, and the firmware instead drives the controller a
+16-bit word at a time (set an address, trigger, poll a busy flag, read the data word). The
+device is about **64 MiB** of 16-bit words; the controller ignores address bits above the
+chip size, so the space mirrors every 64 MiB. This is the "flash window beyond the update
+payload" that earlier notes left open — it is sample/wave data and tables, **not** code, and
+none of it is carried inside the update image.
+
 **Peripheral and debug windows.** Start-up also touches a few device windows directly: a
 small block of debug/trace registers, the system control space, and the hardware blocks
 used for audio (a DSP mailbox and the codec clock generators). These are device
@@ -93,5 +104,6 @@ data come from" and "what starts out zeroed". The [boot note](boot.md) walks the
 - The precise runtime routine that loads kit/tone/pattern records into the zeroed banks
   after boot was not traced end to end; only the record-level copies (plain memory
   copies between a bank and a work buffer) are confirmed.
-- The firmware references a flash window beyond the update payload; what exactly lives
-  there (candidate: DSP-side data) is an open documentation question.
+- The exact layout *within* the external NOR — where each sample bank, loop table and
+  index starts — is not yet mapped; only its overall nature (PCM sample/wave store plus
+  small tables, ~64 MiB, controller-accessed) is established.
