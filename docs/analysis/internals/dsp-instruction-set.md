@@ -1,6 +1,6 @@
 ---
 title: DSP instruction set — measured behaviour
-summary: "What the TR-8S voice DSP's instruction classes actually compute, recovered by running known microcode on real hardware and reading the results. Behaviour only; the per-opcode encodings stay off this public record."
+summary: "What the TR-8S voice DSP's instruction classes actually compute, recovered by running known microcode on real hardware and reading the results. Behaviour here; the opcode encodings are facts and live in the toolkit code (src/dsp)."
 status: draft
 sources:
   - hardware measurement on a running TR-8S (load a known program into a DSP program window, run one processing tick, read the result registers back, restore)
@@ -15,11 +15,14 @@ nav_order: 21
 > The evidence note for the **[DSP section](../../dsp/index.md)**. For the toolkit's view of these
 > operations and how they are modelled, see [Instruction set](../../dsp/instruction-set.md).
 
-This page records **what the voice DSP's instructions do**, not how they are encoded. The encodings,
-the program-window addresses, the exact probe words and the measurement tooling are machine-local and
-are deliberately kept out of this repository (see
-[scope-and-ceiling](../../concepts/scope-and-ceiling.md), and the repository's clean-room publishing
-policy); only the behavioural conclusions belong here.
+This page records **what the voice DSP's instructions do**. The opcode/field encodings are facts about
+the silicon and are published too — they live in the toolkit's assembler and disassembler
+([`src/dsp/`](../../dsp/toolkit.md)), where they are executable, rather than re-tabulated as prose
+here. What stays machine-local is the measurement scaffolding (the exact probe programs and the harness
+that pokes a live unit): device-specific research tooling, not behaviour. And the hard clean-room lines
+hold throughout — Roland's own synthesis microcode, the decryption key and method, and any firmware
+bytes are never published (see the [publishing policy](../../../PUBLISHING-POLICY.md) and
+[scope-and-ceiling](../../concepts/scope-and-ceiling.md)).
 
 Everything below was observed on a running unit, not inferred from the image. Where a result matches
 or diverges from the independent open model of this silicon, that is noted.
