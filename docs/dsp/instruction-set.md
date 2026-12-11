@@ -11,8 +11,10 @@ nav_order: 2
 This page is the toolkit's view of what the DSP's instructions **compute**. It mirrors the
 hardware-measured [DSP instruction set — measured behaviour](../analysis/internals/dsp-instruction-set.md)
 evidence note; read that for the measurement method and the precise findings. The exact word encodings
-are in the toolkit's assembler and disassembler ([`src/dsp/asm.py`, `src/dsp/disasm.py`](toolkit.md)) —
-they are public in the code, and deliberately not re-tabulated as prose here.
+are in the toolkit's assembler and disassembler ([`src/dsp/asm.py`, `src/dsp/disasm.py`](toolkit.md)),
+and tabulated in [Word encodings](#word-encodings) below — they are facts about the silicon (see the
+[publishing policy](../../PUBLISHING-POLICY.md)), the grammar of the instruction set, not Roland's own
+programs.
 
 Every operation below is modelled in the toolkit as a **primitive** over the raw 32-bit word
 representation, and every primitive's result is checked against the hardware or against the independent
@@ -76,6 +78,69 @@ f`, lowered to the measured compare + latch + predicated-move sequence.
   real unit by preloading the ring with a known ramp through the firmware's ring accessor and reading the
   tap back. The sub-sample blend a fractional delay needs is done in the program, not by this op (see the
   delay family in the [roadmap](roadmap.md) and [delay interpolation](../analysis/internals/delay-interpolation.md)).
+
+## Word encodings
+
+These are the 16-bit word sequences the toolkit emits and decodes, transcribed from
+[`src/dsp/asm.py`](toolkit.md) (the source of truth). They are the grammar of the chip's instruction
+set — facts about the silicon — not Roland's own programs.
+
+**Conventions.** Words are 16-bit. A packet is a **header** word followed by its core word(s) and an
+optional slot pool; `header = (class << 5) | length`, where *length* counts all words including the
+header. `D` is the destination register (0–7); `X`, `Y`, `Z` source registers; `C` a coefficient
+register; `cell` a memory-cell index; `h` a hidden index register (4–7); `K = floor(phase · 16384)`.
+A register that is *written to memory* or used as a B-class / transfer destination appears in the top
+nibble as `8 + reg`.
+
+Single-operation packets:
+
+```
+const        0x0904, (D<<12)|0x0070, (raw>>16)&0xffff, raw&0xffff   # raw = 32-bit encoded immediate
+
+A-class ALU  0x0902, (D<<12)|OP|(X<<6)|Y        OP: add 0x0c00  rsub 0x0e00  mul 0x0400  mov.r 0x0040
+sum3         0x0902, ((8+D)<<12)|(Z<<9)|(X<<6)|Y                          # rX+rY+rZ
+newton       0x0902, (D<<12)|0x0080|Y                                    # writes rD, r(D+1), rY
+macd         [mov.r D<-acc if needed,] 0x0902, (D<<12)|0x0600|(X<<6)|Y   # rX*rY + rD
+fmad                 ''                0x0902, (D<<12)|0x0800|(X<<6)|Y   # rX*rD + rY
+fmsd                 ''                0x0902, (D<<12)|0x0a00|(X<<6)|Y   # -rX*rD + rY
+
+B-class min  0x0a02, ((8+D)<<12)|0x0000|(X<<6)|Y
+B-class max  0x0a02, ((8+D)<<12)|0x0400|(X<<6)|Y
+wrap         [mov.r,] 0x0a02, ((8+D)<<12)|0x0ee0|(0|D)                   # shape ops fold in place
+tri          [mov.r,] 0x0a02, ((8+D)<<12)|0x0ee0|(8|D)
+abs          [mov.r,] 0x0a02, ((8+D)<<12)|0x0ed0|(0|D)
+clamp        [mov.r,] 0x0a02, ((8+D)<<12)|0x0ed0|(8|D)
+frexp        0x0a02, ((8+D)<<12)|0x0c00|((X&7)<<6)|(Y&0xf)              # rD=mantissa, rY=exponent
+shift        [mov.r,] 0x0a02, ((8+D)<<12)|0x0c00|((D&7)<<6)|(mode<<4)|(Y&0xf)   # shl 1  shr 2  shrn 3
+f6c          0x0a02, ((8+D)<<12)|0x0f6c                                 # ring-address: rD <- (rD+h4) mod 512
+
+M-class cmac 0x0803, (D<<12)|0x0800|(X<<6)|Y, (Z<<12)|(C<<6)            # rX*rY + rC*rZ
+
+hset (reg)   0x0b02, (0x4000|((h-4)<<6))|X                              # h <- rX
+hset (imm)   0x0b03, (0x4000|((h-4)<<6))|0x10, K&0xffff                 # h <- K
+ldidx        0x0c02, (D<<12)|0x0280|(Y&0xf)                            # rD <- bank0[floor(h6*16384)+Y]
+stidx        0x0c02, ((8+X)<<12)|0x0280|(Y&0xf)                        # bank0[...] <- rX
+tapreq       0x0c02, (R<<12)|0x0a90|(Y&0xf)                            # delay ring[floor(rR)] -> bank2[h5]
+load         0x0c03, (D<<12)|0x0fe0, 0xa000|cell                       # output/data port
+load_state   0x0c03, (D<<12)|0x0ff0, 0xa000|cell                       # feedback-state port
+store        0x0c03, ((8+X)<<12)|0x0fe0, 0xa000|cell
+store_state  0x0c03, ((8+X)<<12)|0x0ff0, 0xa000|cell
+```
+
+Multi-operation packet headers (two slots, parallel-commit; see [roadmap](roadmap.md) for which are
+enabled):
+
+```
+AA    0x1503   two A-class core words
+AB    0x1603   one A core word + one B core word   (0x6303 is an equivalent measured header)
+AT    0x1804   A core word + transfer word + 1 reference slot
+TTRR  0x1e05   two transfer words + 2 reference slots
+CMP   0x1b03   compare core word + flag word        (the select lowering)
+COND  0x2d04   two predicated moves + condition word
+```
+
+The number format each word's values live in is described in the
+[measured-behaviour note](../analysis/internals/dsp-instruction-set.md#number-format).
 
 ## The open frontier
 
