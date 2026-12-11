@@ -17,7 +17,7 @@ direction](../concepts/dsp-voice-framework.md).
 The flow is one direction — a signal description in, microcode (and audio to check it) out:
 
 ```mermaid
-flowchart LR
+flowchart TB
     codec["raw codec"] --> prim["primitives"] --> ir["dataflow IR"] --> opt["optimizer"]
     opt --> sched["scheduler +<br/>allocator"] --> asm["assembler<br/>(+ packet packing)"]
     asm --> words["microcode words"]
