@@ -92,37 +92,56 @@ register; `cell` a memory-cell index; `h` a hidden index register (4–7); `K = 
 A register that is *written to memory* or used as a B-class / transfer destination appears in the top
 nibble as `8 + reg`.
 
-Single-operation packets:
+Ops marked **†** prepend an in-place copy word — `0x0902, (D<<12)|0x0040|src` — when the destination
+and source registers differ (the fused MACs copy the accumulator into `D` the same way). Only the core
+word is shown below.
+
+A-class ALU — header `0x0902`, one core word:
+
+```
+add     0x0902, (D<<12)|0x0c00|(X<<6)|Y
+rsub    0x0902, (D<<12)|0x0e00|(X<<6)|Y
+mul     0x0902, (D<<12)|0x0400|(X<<6)|Y
+sum3    0x0902, ((8+D)<<12)|(Z<<9)|(X<<6)|Y       # rX + rY + rZ
+newton  0x0902, (D<<12)|0x0080|Y                  # writes rD, r(D+1), rY
+macd †  0x0902, (D<<12)|0x0600|(X<<6)|Y           #  rX*rY + rD
+fmad †  0x0902, (D<<12)|0x0800|(X<<6)|Y           #  rX*rD + rY
+fmsd †  0x0902, (D<<12)|0x0a00|(X<<6)|Y           # -rX*rD + rY
+```
+
+B-class — header `0x0a02`, one core word:
+
+```
+min     0x0a02, ((8+D)<<12)|0x0000|(X<<6)|Y
+max     0x0a02, ((8+D)<<12)|0x0400|(X<<6)|Y
+wrap †  0x0a02, ((8+D)<<12)|0x0ee0|(0|D)
+tri  †  0x0a02, ((8+D)<<12)|0x0ee0|(8|D)
+abs  †  0x0a02, ((8+D)<<12)|0x0ed0|(0|D)
+clamp†  0x0a02, ((8+D)<<12)|0x0ed0|(8|D)
+frexp   0x0a02, ((8+D)<<12)|0x0c00|((X&7)<<6)|(Y&0xf)        # rD = mantissa, rY = exponent
+shl  †  0x0a02, ((8+D)<<12)|0x0c00|((D&7)<<6)|(1<<4)|(Y&0xf)
+shr  †  0x0a02, ((8+D)<<12)|0x0c00|((D&7)<<6)|(2<<4)|(Y&0xf)
+shrn †  0x0a02, ((8+D)<<12)|0x0c00|((D&7)<<6)|(3<<4)|(Y&0xf)
+f6c     0x0a02, ((8+D)<<12)|0x0f6c                           # rD <- (rD + h4) mod 512
+```
+
+M-class — header `0x0803`, two core words:
+
+```
+cmac    0x0803, (D<<12)|0x0800|(X<<6)|Y, (Z<<12)|(C<<6)      # rX*rY + rC*rZ
+```
+
+Transfer and immediate — header in the first column:
 
 ```
 const        0x0904, (D<<12)|0x0070, (raw>>16)&0xffff, raw&0xffff   # raw = 32-bit encoded immediate
-
-A-class ALU  0x0902, (D<<12)|OP|(X<<6)|Y        OP: add 0x0c00  rsub 0x0e00  mul 0x0400  mov.r 0x0040
-sum3         0x0902, ((8+D)<<12)|(Z<<9)|(X<<6)|Y                          # rX+rY+rZ
-newton       0x0902, (D<<12)|0x0080|Y                                    # writes rD, r(D+1), rY
-macd         [mov.r D<-acc if needed,] 0x0902, (D<<12)|0x0600|(X<<6)|Y   # rX*rY + rD
-fmad                 ''                0x0902, (D<<12)|0x0800|(X<<6)|Y   # rX*rD + rY
-fmsd                 ''                0x0902, (D<<12)|0x0a00|(X<<6)|Y   # -rX*rD + rY
-
-B-class min  0x0a02, ((8+D)<<12)|0x0000|(X<<6)|Y
-B-class max  0x0a02, ((8+D)<<12)|0x0400|(X<<6)|Y
-wrap         [mov.r,] 0x0a02, ((8+D)<<12)|0x0ee0|(0|D)                   # shape ops fold in place
-tri          [mov.r,] 0x0a02, ((8+D)<<12)|0x0ee0|(8|D)
-abs          [mov.r,] 0x0a02, ((8+D)<<12)|0x0ed0|(0|D)
-clamp        [mov.r,] 0x0a02, ((8+D)<<12)|0x0ed0|(8|D)
-frexp        0x0a02, ((8+D)<<12)|0x0c00|((X&7)<<6)|(Y&0xf)              # rD=mantissa, rY=exponent
-shift        [mov.r,] 0x0a02, ((8+D)<<12)|0x0c00|((D&7)<<6)|(mode<<4)|(Y&0xf)   # shl 1  shr 2  shrn 3
-f6c          0x0a02, ((8+D)<<12)|0x0f6c                                 # ring-address: rD <- (rD+h4) mod 512
-
-M-class cmac 0x0803, (D<<12)|0x0800|(X<<6)|Y, (Z<<12)|(C<<6)            # rX*rY + rC*rZ
-
-hset (reg)   0x0b02, (0x4000|((h-4)<<6))|X                              # h <- rX
-hset (imm)   0x0b03, (0x4000|((h-4)<<6))|0x10, K&0xffff                 # h <- K
-ldidx        0x0c02, (D<<12)|0x0280|(Y&0xf)                            # rD <- bank0[floor(h6*16384)+Y]
-stidx        0x0c02, ((8+X)<<12)|0x0280|(Y&0xf)                        # bank0[...] <- rX
-tapreq       0x0c02, (R<<12)|0x0a90|(Y&0xf)                            # delay ring[floor(rR)] -> bank2[h5]
-load         0x0c03, (D<<12)|0x0fe0, 0xa000|cell                       # output/data port
-load_state   0x0c03, (D<<12)|0x0ff0, 0xa000|cell                       # feedback-state port
+hset (reg)   0x0b02, (0x4000|((h-4)<<6))|X                          # h <- rX
+hset (imm)   0x0b03, (0x4000|((h-4)<<6))|0x10, K&0xffff             # h <- K
+ldidx        0x0c02, (D<<12)|0x0280|(Y&0xf)                         # rD <- bank0[floor(h6*16384)+Y]
+stidx        0x0c02, ((8+X)<<12)|0x0280|(Y&0xf)                     # bank0[...] <- rX
+tapreq       0x0c02, (R<<12)|0x0a90|(Y&0xf)                         # ring[floor(rR)] -> bank2[h5]
+load         0x0c03, (D<<12)|0x0fe0, 0xa000|cell                   # output / data port
+load_state   0x0c03, (D<<12)|0x0ff0, 0xa000|cell                   # feedback-state port
 store        0x0c03, ((8+X)<<12)|0x0fe0, 0xa000|cell
 store_state  0x0c03, ((8+X)<<12)|0x0ff0, 0xa000|cell
 ```
@@ -132,10 +151,10 @@ enabled):
 
 ```
 AA    0x1503   two A-class core words
-AB    0x1603   one A core word + one B core word   (0x6303 is an equivalent measured header)
-AT    0x1804   A core word + transfer word + 1 reference slot
-TTRR  0x1e05   two transfer words + 2 reference slots
-CMP   0x1b03   compare core word + flag word        (the select lowering)
+AB    0x1603   one A core word + one B core word          # 0x6303 is an equivalent measured header
+AT    0x1804   A core word + transfer word + 1 ref slot
+TTRR  0x1e05   two transfer words + 2 ref slots
+CMP   0x1b03   compare core word + flag word              # the select lowering
 COND  0x2d04   two predicated moves + condition word
 ```
 
