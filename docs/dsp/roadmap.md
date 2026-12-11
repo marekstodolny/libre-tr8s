@@ -136,6 +136,32 @@ bespoke language, or an **LLVM backend**. And a **Rust / WebAssembly port + brow
 "for people" delivery, where the whole compiler and emulator run in a web page: write a voice, hear it,
 get the microcode, with no install. All deferred until the core is proven and a need appears.
 
+## Open edges (small, unscheduled)
+
+The core is proven; these are the loose ends — none blocks use of the toolkit, and each is parked
+for a concrete reason rather than merely unfinished. They live in the evidence notes; listed here so
+the edge between done and not-done stays visible.
+
+- **The `A.addh` additive variant's role.** It computes input-plus-operand at unit gain but with a
+  small unexplained constant bias, and two sub-forms differ by a rounding step. Its clean use is not
+  yet named, so it is not surfaced in the front end. Needs more hardware probing.
+  See [instruction set → open frontier](../analysis/internals/dsp-instruction-set.md).
+- **Indexed/paged transfer target per program.** The indexed and paged transfer forms write a
+  different aperture than the plain load/store, selected by page registers set earlier. The loader's
+  aperture map now names most windows; which one a *given* paged transfer lands in, in a given
+  program, is not fully pinned. This is also why a program naming two different indexed banks is
+  refused rather than miscompiled. See [instruction set](../analysis/internals/dsp-instruction-set.md).
+- **Pipeline-only banks (IOMD, MXM, the mailbox, the dt2 delay-DMA window).** No sealable behaviour
+  in an isolated program — they only do their work inside the running engine — so they stay out of the
+  sealed primitive set. Bank-5 persistent memory is already the shipped, hardware-confirmed backing
+  store, so this blocks nothing.
+- **The DAC serial slot and per-engine main-out (hardware read).** Audio leaves the DSP over serial
+  ports routed to the DAC in hardware; which SIO slot the codec locks to, where the final gain/limit
+  sits, and which engine's frame is the main-out pair are not decidable from the memory views we have.
+  Each needs a hardware read of the serial-transmit side during playback.
+  See [DSP audio output path](../analysis/internals/dsp-audio-output.md) and
+  [on-device DSP probing](../analysis/internals/on-device-dsp-probing.md).
+
 ## The ceiling (what this never does)
 
 The toolkit's output is **microcode and simulations of your own voices**. It will never carry:
