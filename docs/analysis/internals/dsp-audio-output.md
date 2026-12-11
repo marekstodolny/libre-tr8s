@@ -70,8 +70,8 @@ flowchart LR
     V["DSP voices<br/>(per engine)"] --> MIX["mixer"]
     MIX --> MON["MX window<br/>(mxmon)<br/>read-only monitor"]
     MIX --> SIO["serial-audio<br/>SIO ports"] --> DAC["DAC → audio out"]
-    HOST["host peek/poke"] -. "reads (observes audio)" .-> MON
-    HOST -x|"writes do nothing"| MON
+    HOST["host peek/poke"] -. "reads — observes audio" .-> MON
+    HOST -- "writes do nothing" --x MON
     classDef real fill:#cde8cd,stroke:#2e7d32;
     classDef mon fill:#f5d9d9,stroke:#b71c1c;
     class SIO,DAC real;
