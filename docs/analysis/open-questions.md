@@ -110,6 +110,22 @@ evidence lives.
 
 These are genuinely unresolved and were not forced to a conclusion.
 
+- **Is `0x41100000` one shared second-core host port, or two different things at one address?**
+  The main-image NOR-flash driver reaches the sample store through `0x41100000` as an
+  address / data / status port (`+0xE0` address, `+0xE4` data, `+0xE8` status), and
+  [peripheral-blocks.md](internals/peripheral-blocks.md) records the block as the external-NOR
+  controller. Separately, the second-core state map places the DSP voice apertures across
+  `0x41100000`–`0x411cc000`, and [sample-playback.md](internals/sample-playback.md) describes a
+  block near `0x41100000` as the BMC-DSP mailbox / status interface. The emerging reading is that
+  these are the *same* CORE0→CORE1 host port at the base of the second-core aperture window — the
+  NOR flash and the DSP both live on the second core, and the main core reaches each through this
+  one port — rather than two unrelated peripherals that happen to share an address. [inferred]
+  *What would settle it:* follow the TCM flash cluster (`0x0100F700`–`0x0100FB2A`) and the DSP
+  voice-program path and check whether they drive the same `+0xE0`/`+0xE4`/`+0xE8` registers or
+  distinct offsets within the window; a hardware bus trace would confirm the single-port reading.
+  See [peripheral-blocks.md](internals/peripheral-blocks.md),
+  [sample-playback.md](internals/sample-playback.md).
+
 - **Does any firmware version expose a reachable set-time path?** In v3.00 the kernel's set-time
   body exists but is dead (no veneer, no caller, no pointer). If another version wires a veneer or
   syscall-table entry to it, the real-time offset becomes settable and timestamps would carry
