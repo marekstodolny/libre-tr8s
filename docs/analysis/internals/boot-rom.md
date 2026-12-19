@@ -56,6 +56,11 @@ work on units one owns**, not a software memory leak. The key table itself is **
 BMC / ESC2 SoC family** — the same reason firmware tools for one device apply to its siblings — as
 described in [Related devices](../../concepts/firmware-image-and-encryption.md#related-devices--the-same-application-soc).
 
+The shared-mask-ROM claim is not inference: the TR-8S's factory boot ROM is **identical to the one
+publicly documented for the MC-101** in edco's `edco/mc-101-re` project, which we cross-referenced
+and reproduced on a unit we own. See
+[Running your own firmware](../../concepts/firmware-image-and-encryption.md#running-your-own-firmware).
+
 ## Open
 
 - The exact division of labour between the mask ROM at power-on and the running updater (which
