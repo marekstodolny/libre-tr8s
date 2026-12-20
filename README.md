@@ -25,13 +25,13 @@ no longer ships updates.
 | A DSP [voice toolkit](docs/dsp/index.md) — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices | 🟢 Done |
 | DSP packet-packing — denser packets for throughput headroom (AA/AB/AT + immediate overlay + two-transfer TTRR all hardware-confirmed and enabled) ([DSP roadmap](docs/dsp/roadmap.md)) | 🟢 Done |
 | Delay/reverb + bit-shape DSP ops — modulated + fractional (sub-sample) delay, comb/allpass reverb, multi-wavetable, bit/shape + native shift & frexp (hardware-confirmed) ([DSP roadmap](docs/dsp/roadmap.md)) | 🟢 Done |
+| A "hello world" by modifying the original image — `HELLO` on the LCD via a hook into the stock boot ([bare-metal guide](docs/guides/bare-metal-firmware.md)) | 🟢 Done |
+| A "hello world" as a **100% custom image** — our own reset entry at `0x60000000`, no Roland code running; boots **keyless** (no decryption key needed) ([bare-metal guide](docs/guides/bare-metal-firmware.md)) | 🟢 Done |
+| A patch system — apply our changes to a user-supplied image (declarative code-cave + re-pointed call + emulate-first + container repack) | 🟢 Done |
 | First real bug fix or owner feature on the unit | 🟡 In progress |
 | Settling open hardware questions with the live monitor | 🟡 In progress |
-| A patch system — apply our changes to a user-sourced image | 🟡 In progress |
-| A "hello world" by modifying the original image (visual / UI change) | 🟡 In progress |
-| An extension / feature / modding framework | 🔴 Not yet |
-| A "hello world" as a 100% custom image | 🔴 Not yet |
-| A full custom-firmware system | 🔴 Not yet |
+| An extension / feature / modding framework | 🟡 In progress |
+| A full custom-firmware system (a real runtime beyond hello-world) | 🔴 Not yet |
 
 *The drum-synth DSP engine can't be rewritten by editing the ARM image — but it is **not** a closed
 door: its microcode ships inside the image, its instruction set is now **decoded by hardware
@@ -152,11 +152,16 @@ manufacturer's key or ciphertext — never enters the repo. Its layout is docume
 | A DSP voice toolkit | done — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices ([DSP section](docs/dsp/index.md)) |
 | DSP packet-packing | done — AA/AB/AT + immediate-overlay + two-transfer TTRR packing all hardware-confirmed on the unit and enabled (TTRR: both transfers in a packet commit to their own cell; an earlier apparent collapse was a probe port-mismatch bug) ([DSP roadmap](docs/dsp/roadmap.md)) |
 | Delay/reverb + bit-shape DSP ops | done — modulated + fractional (sub-sample, linear-interp) delay, comb/allpass reverb, multi-wavetable, bit/shape + native shift & frexp, all sealed bit-exact (shift/frexp hardware-confirmed on the 3.0e unit) ([DSP roadmap](docs/dsp/roadmap.md)) |
+| A visual "hello world" on the real unit | done — `HELLO` drawn to the LCD by hooking the stock boot ([bare-metal guide](docs/guides/bare-metal-firmware.md)) |
+| A 100% custom image | done — our own reset entry at `0x60000000` drives the LCD with no Roland code running; the same image boots both encrypted **and keyless** (no decryption key needed to run your own code) ([bare-metal guide](docs/guides/bare-metal-firmware.md)) |
+| A patch system | done — a declarative pipeline (code-cave + re-pointed call, minimal-diff, emulate-first, container repack) applies our changes to a user-supplied image |
 | Shipping a real bug fix / owner feature | **in progress** — the current focus |
 
-**Current goal:** turn the on-device foothold into the first real fix or feature — the "hello world"
-of running our own code is done — and use the live monitor to settle the remaining hardware
-questions. From here, fixes and features are ordinary emulator-gated edit cycles.
+**Current goal:** turn the foothold into the first real fix or feature. Running our own code is done
+at every level now — a visual change in the stock image, a patch system that applies our changes to
+a user's image, and a 100%-custom image that boots with no Roland code and no decryption key. From
+here, fixes and features are ordinary emulator-gated edit cycles; the live monitor settles the
+remaining hardware questions.
 
 ## Safety model
 
