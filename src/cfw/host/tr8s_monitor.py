@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # tr8s_monitor.py — host-side client for the TR-8S USB-MIDI SysEx remote monitor.
-# LOCAL / gitignored. Stdlib-only core; the real MIDI transport uses `mido` if present.
+# Clean-room (our code). Stdlib-only core; the real MIDI transport uses `mido` if present.
 #
 # REQUESTS ride a real TR-8S Roland exclusive envelope so the firmware's SysEx router delivers
 # them to the monitor hook (a bare F0 7D request is dropped upstream by the manufacturer-ID router

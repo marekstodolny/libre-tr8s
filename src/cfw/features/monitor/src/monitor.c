@@ -1,4 +1,4 @@
-/* monitor -- USB-MIDI SysEx peek/poke/call/dma monitor, in C (LOCAL, never publish).
+/* monitor -- USB-MIDI SysEx peek/poke/call/dma monitor, in C. Clean-room (our code).
  *
  * C port of the hardware-proven monitor_e18_midi.s. Grafted at the BL in the
  * USB-MIDI receive path (0x60007E18 -> veneer 0x60079B72 -> TCM SysEx dispatch).
