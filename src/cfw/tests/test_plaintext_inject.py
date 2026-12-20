@@ -49,11 +49,14 @@ def descriptor(sha=None):
 class PlaintextInject(unittest.TestCase):
     def _run(self, img, desc):
         with tempfile.TemporaryDirectory() as td:
-            open(os.path.join(td, "body.bin"), "wb").write(BODY)
+            with open(os.path.join(td, "body.bin"), "wb") as f:
+                f.write(BODY)
             plain = os.path.join(td, "plain.bin")
-            open(plain, "wb").write(img)
+            with open(plain, "wb") as f:
+                f.write(img)
             out = pi.plaintext_inject(desc, td, plain, td, log=lambda *a: None)
-            return open(out, "rb").read()
+            with open(out, "rb") as f:
+                return f.read()
 
     def test_places_repoints_patches(self):
         img = make_image()
