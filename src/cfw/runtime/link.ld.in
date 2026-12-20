@@ -1,0 +1,26 @@
+/* Link template for a CFW body. @ORIGIN@ is replaced with the assigned cave
+ * address. crt0 is first; .text then .rodata/.data contiguous; everything
+ * lands as one flat run starting at @ORIGIN@. Stock symbols resolve from the
+ * target's symbol scripts (passed with -T alongside this one).
+ */
+ENTRY(_start)
+SECTIONS
+{
+  /* SUBALIGN(4): each input .text* must stay 4-aligned so the assembler's
+   * inline constant pools (4-aligned relative to their section) are also
+   * 4-aligned absolutely. crt0 is 14 bytes, so without this feature_main and
+   * its literal pool land 2-misaligned and every ldr reads a shifted word. */
+  .body @ORIGIN@ : SUBALIGN(4) {
+    KEEP(*(.text.crt0))
+    *(.text*)
+    *(.glue_7) *(.glue_7t)
+    *(.rodata*)
+    *(.data*)
+  }
+  /DISCARD/ : {
+    *(.ARM.exidx*)
+    *(.ARM.attributes)
+    *(.comment)
+    *(.note*)
+  }
+}
