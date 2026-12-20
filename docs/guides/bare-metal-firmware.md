@@ -385,8 +385,25 @@ on the device. See [The emulator](emulator.md).
 The emulated image is then placed into the application slot of an update container and flashed via
 the normal update procedure ([Update procedure](update-procedure.md)). The container format is
 documented in [Firmware update container and
-encryption](../concepts/firmware-image-and-encryption.md); the payload-transform specifics are out
-of scope on this page.
+encryption](../concepts/firmware-image-and-encryption.md).
+
+### No key is needed to run your own code
+
+The container's application descriptor carries a **crypto-control word**. When its low byte is
+**zero**, the first-stage loader treats the payload as **plaintext** and loads it to `0x60000000`
+directly — **no decryption, no key involved**. A from-scratch image is our own plaintext, so it
+ships keyless: the only fields the container must get right are the payload **size**, the
+descriptor **entry** (`0x60000000`), and a plaintext **CRC-32** over the payload — all mechanical,
+none requiring any Roland key.
+
+This was confirmed on hardware: the same bare-metal image was flashed **both** as a plaintext
+(keyless) container **and** as an encrypted one, and both booted and drew `HELLO`. So **running a
+100%-own firmware needs no decryption key at all.** (A key is only relevant if you want to *read or
+modify Roland's own* encrypted image — a different activity, out of scope here.)
+
+The earlier belief that a plaintext image "would be decrypted into garbage and never boot" was
+wrong: the keyless loads that failed early on failed for the same reason the encrypted ones did —
+they were missing the board-rail stage (§8) — not because of the crypto-control word.
 
 Two safety habits are built into the firmware itself:
 

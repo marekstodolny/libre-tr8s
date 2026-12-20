@@ -90,7 +90,11 @@ no bypass tooling; the mechanics stay in private working notes.
   themselves is accepted by the updater and boots — there is no cryptographic lock on *writing* a
   custom image, only on *reading* the stock one. For right-to-repair this is the decisive half:
   studying the stock firmware needs the family key (community prior art, above), but running your
-  own firmware does not.
+  own firmware does not. **Confirmed on hardware:** a 100%-own bare-metal image was flashed as a
+  **plaintext (keyless) container** — the descriptor's crypto-control word set to zero, so the
+  loader loads the payload directly with no decryption — and it booted and drove the panel; the
+  same image also booted when encrypted. Running your own code needs no key at all. See
+  [Writing a bare-metal firmware](../guides/bare-metal-firmware.md).
 - **The boot ROM is shared, confirmed directly against public prior art.** The application SoC's
   factory [mask boot ROM](../analysis/internals/boot-rom.md) on the TR-8S is **identical to the one
   documented publicly for the MC-101** in edco's reverse-engineering project (`edco/mc-101-re`,
