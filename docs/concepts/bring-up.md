@@ -15,6 +15,10 @@ builds the kernel → kernel initialises → app entry → runtime.** Each stage
 note that carries its evidence. Everything here is our own clean-room reconstruction from the
 decrypted v3.00 image; treat a claim's depth as living in the linked note, not here.
 
+> For the practical inverse — replacing the application with a 100%-own bare-metal image that runs
+> with no Roland code, and the ladder method that made its bring-up observable — see
+> [Writing a bare-metal firmware](../guides/bare-metal-firmware.md).
+
 ## Stage 0 — The image that gets flashed
 
 A TR-8S update is a `tar` container (a `.bin` by extension) carrying an encrypted `App1_Main`
