@@ -1,0 +1,24 @@
+{
+  "name": "v3.00",
+  "base": "0x60000000",
+  "image_sha256": "136e07fa827071a74e4eb5280496d177092f35cdc3a61a8c6cee445335a9c578",
+  "image_note": "SHA-256 of the DECRYPTED v3.00 App1 image (a hash, a fact — not the bytes). The user brings this image themselves (BYO); it is never shipped here.",
+  "symbols": ["symbols.monitor.ld"],
+  "splash": {
+    "project": "libre-tr8s",
+    "top_addr": "0x6000089c",
+    "top_len": 16,
+    "ver_addr": "0x600008c8",
+    "ver_len": 15,
+    "note": "Boot splash (app_entry). Resting frame: top row = 16-char string @0x89c (blank in stock), bottom row = sprintf of format @0x8c8. top_len=16 keeps the NUL @0x8ac; ver_len=15 chars + NUL stays below real data @0x8d8."
+  },
+  "caves": [
+    {
+      "symbol": "CAVE_tone_tail",
+      "lo": "0x60252f64",
+      "hi": "0x602575fc",
+      "size": "0x4698",
+      "note": "TONE-table tail; all-zero in stock. The injector gate-verifies all-zero before use."
+    }
+  ]
+}
