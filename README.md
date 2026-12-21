@@ -61,16 +61,18 @@ it is *not* — a firmware download, a crack, or a way to pirate sound content �
 
 ## Scope and ceiling
 
-Two processors set the limits. The **ARM** runs the firmware image we edit, so everything it
-controls is in reach: the sequencer, the UI, MIDI/SysEx, file I/O, and how and when each voice is
-triggered. The **BMC DSP** is a separate chip that does the actual sound synthesis; its microcode
-ships in the image but runs on the DSP at runtime, so you can't rewrite the synthesis engine by
-editing the image. We [decoded its instruction set](docs/analysis/internals/dsp-instruction-set.md)
-on real hardware and built an offline [voice toolkit](docs/dsp/index.md) for it anyway — so the
-synth engine is a separate, harder target, not an off-limits one.
+The update file we rebuild and flash is the **ARM application only** — it carries no DSP firmware.
+Patching it reaches everything the ARM controls: the sequencer, the UI, MIDI/SysEx, file I/O, and
+how and when each voice is triggered.
 
-(A third, smaller [panel sub-CPU](docs/analysis/internals/sub-cpu.md) handles front-panel I/O and
-ships in the same update file; it doesn't move this boundary.)
+The **BMC DSP** that does the actual sound synthesis runs a separate program the device stages from
+its own flash, not from any update we can rebuild. We've
+[decoded its instruction set](docs/analysis/internals/dsp-instruction-set.md) on real hardware and
+can author and emulate voices offline with the [voice toolkit](docs/dsp/index.md) — but getting the
+device to *play* one is the open frontier, blocked by delivery rather than understanding: the update
+carries no DSP program, a live poke into the running program is refreshed away within about a second,
+and the audio leaves the DSP over a hardware serial path with no buffer to patch. **That's the
+ceiling: we can design synthesis, but can't yet deliver it to the chip.**
 
 ## Repository layout
 
