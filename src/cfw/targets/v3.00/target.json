@@ -4,6 +4,14 @@
   "image_sha256": "136e07fa827071a74e4eb5280496d177092f35cdc3a61a8c6cee445335a9c578",
   "image_note": "SHA-256 of the DECRYPTED v3.00 App1 image (a hash, a fact — not the bytes). The user brings this image themselves (BYO); it is never shipped here.",
   "symbols": ["symbols.monitor.ld"],
+  "standalone_container": {
+    "payload_size": "0x26afc0",
+    "member_name": "./_tmp/rpg42_m0c0a_up.bin",
+    "build_date": "2026/12/21 00:00",
+    "tool_version": "libre001",
+    "trailer_prefix": "Roland RPG42_C0A",
+    "note": "Clean-room standalone update-container facts/metadata. payload_size is the stock App1 payload length used for zero padding; member_name is the observed tar path convention; trailer_prefix is the 16-byte build-stamp prefix the recovery updater compares for the core0 appli member (followed by our own build ID). The builder writes its own tar/App1 header/trailer and no stock template, INIT member, or manufacturer payload/preset bytes."
+  },
   "splash": {
     "project": "libre-tr8s",
     "top_addr": "0x6000089c",

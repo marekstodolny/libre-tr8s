@@ -1,0 +1,22 @@
+/* standalone.ld.in -- link a 100%-own image as one flat run at @ORIGIN@.
+ * _reset (crt0_standalone) is forced first so the payload's first byte is the
+ * bootloader entry. No stock symbols: nothing Roland links in. */
+ENTRY(_reset)
+SECTIONS
+{
+  . = @ORIGIN@;
+  .image @ORIGIN@ : SUBALIGN(4) {
+    KEEP(*(.text.crt0))
+    *(.text*)
+    *(.glue_7) *(.glue_7t)
+    *(.rodata*)
+    *(.data*)
+  }
+  /DISCARD/ : {
+    *(.ARM.exidx*)
+    *(.ARM.attributes)
+    *(.comment)
+    *(.note*)
+    *(.bss*) *(COMMON)
+  }
+}

@@ -61,8 +61,18 @@ publicly documented for the MC-101** in edco's `edco/mc-101-re` project, which w
 and reproduced on a unit we own. See
 [Running your own firmware](../../concepts/firmware-image-and-encryption.md#running-your-own-firmware).
 
+## Recovery updater in boot SPI sector 0
+
+The update-mode firmware is a separate image in the boot SPI flash sector 0 at `0x10000`
+(clear-header name `App0_UPD`, payload `0x408B0` bytes, loaded at `0x60000000`). It is encrypted
+with the same `0x60` header + payload + `0x40` trailer member layout as the application member, and
+it is the code that consumes `TR8S_UP.BIN` tar files. Its member handling and the App1-only
+requirements are documented in [Recovery updater](recovery-updater.md); the mask ROM's job remains
+the normal flash-boot hand-off to App0 described above.
+
 ## Open
 
-- The exact division of labour between the mask ROM at power-on and the running updater (which
-  stage performs which part of the image decryption) is still **open** — tracked in
+- Which boot condition selects the `App0_UPD` recovery/update path, and the exact division of
+  labour between the mask ROM at power-on and the update path (which stage performs which part of
+  the image decryption) is still **open** — tracked in
   [open questions](../open-questions.md). This page does not settle it.

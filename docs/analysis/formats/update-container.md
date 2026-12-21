@@ -84,10 +84,13 @@ CRC hardware is not touched on this path. (The entry makes one further init call
 hand-off; that routine was spot-checked, not exhaustively traced.) So whatever rejects a modified
 image sits **outside** the image — consistent with `+0x50` living in the clear header.
 
-**Who compares `+0x50`, and when, is open** (inferred, not observed) — the boot ROM at power-on, or
-the running updater as it writes a new image. The decrypt-and-compare code is not in `App1_Main` (it
-is the thing that *produces* the plaintext), so the ARM image cannot answer it. A boot-ROM dump or a
-power-on hardware trace would settle it.
+**Who compares `+0x50`, and when** is outside `App1_Main` (which cannot see its own container).
+The boot SPI sector-0 recovery updater (`App0_UPD`, flash `0x10000`) handles the update-file tar
+and writes the application region; its member checks require the App1 trailer text to start with
+`Roland RPG42_C0A` and accept the plaintext control word (`+0x54 = 0`). The separate first-stage
+loader that boots App1 also verifies the payload CRC. See
+[Recovery updater](../internals/recovery-updater.md) for the updater's member handling and why an
+App1-only update is valid.
 
 See [open-questions.md](../open-questions.md) ("Boot-time integrity check") and
 [firmware-image-and-encryption.md](../../concepts/firmware-image-and-encryption.md).

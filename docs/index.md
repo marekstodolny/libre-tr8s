@@ -42,6 +42,9 @@ Roland's chip family that we corroborate from and rank.
 - [Tools and code](guides/tools-and-code.md)
 - [Update procedure](guides/update-procedure.md)
 - [Methodology](guides/methodology.md)
+- [The SysEx monitor](guides/monitor.md)
+- [The USB diagnostic firmware](guides/usbdiag.md)
+- [Writing a bare-metal firmware](guides/bare-metal-firmware.md)
 
 ## Analysis — file formats
 - [.t8p container](analysis/formats/t8p-container.md)
@@ -65,6 +68,7 @@ Roland's chip family that we corroborate from and rank.
 - [Page system &amp; input dispatch](analysis/internals/page-system.md)
 - [Version feature map](analysis/internals/version-feature-map.md)
 - [Sub-CPU](analysis/internals/sub-cpu.md)
+- [Recovery updater](analysis/internals/recovery-updater.md)
 - [Debug menu](analysis/internals/debug-menu.md)
 - [Preset loading](analysis/internals/preset-loading.md)
 - [Call graph coverage](analysis/internals/call-graph-coverage.md)

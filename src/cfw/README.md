@@ -25,18 +25,40 @@ this repo.
 
 ## Layout
 
-- `runtime/` — `crt0.s`, `stock.h`, `link.ld.in`: the shim + macros a patch body
-  is compiled against. Call stock functions by address via `STOCK_CALL`.
-- `features/<name>/` — one capability: C source + a descriptor (hook, cave, data
-  patches) + a README.
+- `runtime/` — `crt0.s`, `stock.h`, `link.ld.in` for graft patch bodies, plus
+  `crt0_standalone.s` / `standalone.ld.in` for 100%-own standalone images.
+  Call stock functions by address via `STOCK_CALL` in graft builds.
+- `features/<name>/` — one capability: C source + a descriptor. Graft features
+  declare their hook/cave/data patches; standalone features are the whole
+  payload and link flat at the target load address.
 - `targets/<ver>/` — a target's facts: base address, cave(s), the boot-splash
   layout, and a trimmed symbol table of only the stock addresses the features use.
-- `tools/` — `build_body` (compile+link to a flat blob), `plaintext_inject`
+- `tools/` — `build_body` (compile+link a graft blob), `plaintext_inject`
   (patch a decrypted image), `keyless_pack` (plaintext container), `apply`
-  (end-to-end).
+  (end-to-end graft build), `build_standalone` (100%-own standalone image).
 - `builds/<name>/` — a target × feature composition with its version.
+- `host/` — host clients (`tr8s_monitor.py`, `usbdiag_host.py`).
 - `tests/` — self-contained: they load only our compiled body into an emulator
-  and assert golden replies. No firmware image is needed or shipped.
+  or exercise host protocol mocks. No firmware image is needed or shipped.
+
+## Standalone images
+
+A standalone feature is our own bare-metal image: `crt0_standalone.s` + the
+feature C linked at the target load address, padded to the stock App1 payload
+size, and wrapped by `standalone_pack` as a template-free GNU tar with one
+`App1_Main` member and a control-word-0 plaintext header/trailer. It uses our
+own metadata, no update-file template and no stock preset (`INIT`) member:
+
+```sh
+python3 -I src/cfw/tools/build_standalone.py \
+    src/cfw/builds/usbdiag-v3.00/build.json
+```
+
+The first public standalone image is **`usbdiag`** — see
+[The USB diagnostic firmware](../../docs/guides/usbdiag.md) and
+[`features/usbdiag/`](features/usbdiag/README.md). It is keyless, RAM-only by
+default, and exposes a USB-MIDI diagnostic protocol plus read-only dumps and a
+passive panel-input listener.
 
 ## Clean-room rule
 

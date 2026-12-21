@@ -1,0 +1,11 @@
+{
+  "name": "usbdiag",
+  "description": "100%-own bare-metal standalone image: hello-lcd bring-up + own minimal class-compliant USB-MIDI device (EP3 OUT / EP4 IN) exposing a generic diagnostic protocol (PING/PEEK/POKE/STATUS/LCD/REATTACH/DMA/DMA2 + read-only SPIFLASH/NOR/SUBCPU dumps + passive PANEL listener) over USB-MIDI SysEx, plus physical power-switch polling/safe shutdown. See README.md.",
+  "kind": "standalone",
+  "src": [
+    "src/main.c",
+    "src/usb_midi.c"
+  ],
+  "load_addr": "0x60000000",
+  "output_image": "usbdiag.bin"
+}
