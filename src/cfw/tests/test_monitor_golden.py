@@ -14,6 +14,7 @@ rebuilt body reproduces golden/monitor_body.bin.
 import base64
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # the golden body is OUR compiled code, stored as base64 text (auditable, and the
 # publishing guard forbids committing raw .bin files).
 GOLDEN = os.path.join(HERE, "golden", "monitor_body.b64")
+# first `arm-none-eabi-gcc --version` line the golden was built with; byte
+# reproduction is only asserted under this exact toolchain (codegen is
+# compiler-version specific), so CI's distro gcc still compiles but skips it.
+GOLDEN_TOOLCHAIN = os.path.join(HERE, "golden", "monitor_body.toolchain")
 
 
 def _emu_root(d):
@@ -185,15 +190,33 @@ class MonitorGolden(unittest.TestCase):
                         "golden body must live under the test tree")
         self.assertEqual(os.path.basename(GOLDEN), "monitor_body.b64")
 
+    @staticmethod
+    def _golden_toolchain():
+        try:
+            return open(GOLDEN_TOOLCHAIN).read().strip()
+        except OSError:
+            return None
+
     def test_source_reproduces_body(self):
-        if not shutil.which("arm-none-eabi-gcc"):
+        gcc = shutil.which("arm-none-eabi-gcc")
+        if not gcc:
             self.skipTest("arm-none-eabi-gcc not present")
         from build_body import build_body
         c = os.path.join(HERE, "..", "features", "monitor", "src", "monitor.c")
         tgt = os.path.join(HERE, "..", "targets", "tr8s-v3.00")
         with tempfile.TemporaryDirectory() as td:
+            # always compile -- this catches any build breakage in monitor.c
             r = build_body([c], CAVE, tgt, td)
             rebuilt = open(r["bin_path"], "rb").read()
+        # exact-byte reproduction is toolchain-specific; only assert it under the
+        # compiler the golden was captured with. Other toolchains (e.g. CI's
+        # distro gcc) still require a clean compile above but skip the compare.
+        want = self._golden_toolchain()
+        have = subprocess.run([gcc, "--version"], capture_output=True,
+                              text=True).stdout.splitlines()[0].strip()
+        if want and have != want:
+            self.skipTest(f"golden built with {want!r}; have {have!r} -- "
+                          "byte reproduction is toolchain-specific")
         self.assertEqual(rebuilt, self.body, "recompiled monitor.c != golden body")
 
 
