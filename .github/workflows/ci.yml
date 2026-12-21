@@ -4,12 +4,36 @@ on:
   pull_request:
 jobs:
   test-public:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - name: Publishing guard (whole tree)
         run: python3 .claude/skills/publishing-guard/check.py --all
-      - name: Install an ARM disassembler (so thumb-disasm's decode test runs, not skips)
-        run: sudo apt-get update && sudo apt-get install -y binutils-arm-none-eabi
+      - name: Install ARM toolchain (disassembler + cross-compiler for standalone build test)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi
+          arm-none-eabi-gcc --version | head -1
       - name: Public tests (no Roland files)
         run: make test-public
+      - name: Build usbdiag standalone image and report hashes
+        run: |
+          set -euo pipefail
+          python3 -I src/cfw/tools/build_standalone.py src/cfw/builds/usbdiag/build.json | tee /tmp/usbdiag-build.log
+          {
+            echo '### usbdiag build'
+            echo '```'
+            grep -E '^# (payload|container|metadata|sha256)' /tmp/usbdiag-build.log || cat /tmp/usbdiag-build.log
+            echo '```'
+            echo "Toolchain: $(arm-none-eabi-gcc --version | head -1)"
+            echo "Source commit: ${GITHUB_SHA}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "NOTE: this image's hash is NOT the release hash -- CI uses the distro"
+          echo "gcc here; releases pin an exact toolchain (see usbdiag-release.yml)."
+      - name: Upload usbdiag CI image (throwaway, for PR flash-testing)
+        uses: actions/upload-artifact@v4
+        with:
+          name: usbdiag-ci-image
+          path: src/cfw/builds/usbdiag/images/usbdiag.bin
+          retention-days: 7
+          if-no-files-found: error

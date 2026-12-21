@@ -66,5 +66,8 @@ CLAUDE.local.md
 # Gitignored-only skill: crypto research (decrypt/encrypt/build/modify), never committed
 .claude/skills/crypto-research/
 
+# Local-only owner flashing skill (private key/tooling paths), never committed
+.claude/skills/tr8s-flasher/
+
 # Git worktrees for isolated plan execution
 .worktrees/

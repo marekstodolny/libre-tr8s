@@ -45,7 +45,7 @@ All multi-byte values are little-endian. Values in the right column are from a v
 | `0x28` | 4 | **load address** — where the payload runs | `0x60000000` |
 | `0x44` | 4 | **payload size** (bytes) | `0x26AFC0` |
 | `0x50` | 4 | **CRC-32 of the decrypted payload** | `0xE63B9547` |
-| `0x54` | 4 | crypto-control word (selects key/mode; opaque here) | `0xB6020001` |
+| `0x54` | 4 | **crypto-control word** — encrypted flag + key slot/mode (decoded below) | `0xB6020001` |
 
 ### Trailer
 
@@ -84,19 +84,58 @@ CRC hardware is not touched on this path. (The entry makes one further init call
 hand-off; that routine was spot-checked, not exhaustively traced.) So whatever rejects a modified
 image sits **outside** the image — consistent with `+0x50` living in the clear header.
 
-**Who compares `+0x50`, and when, is open** (inferred, not observed) — the boot ROM at power-on, or
-the running updater as it writes a new image. The decrypt-and-compare code is not in `App1_Main` (it
-is the thing that *produces* the plaintext), so the ARM image cannot answer it. A boot-ROM dump or a
-power-on hardware trace would settle it.
+**Who compares `+0x50`, and when** is outside `App1_Main` (which cannot see its own container).
+The boot SPI sector-0 recovery updater (`App0_UPD`, flash `0x10000`) handles the update-file tar
+and writes the application region; its member checks require the App1 trailer text to start with
+`Roland RPG42_C0A` and accept the plaintext control word (`+0x54 = 0`). The separate first-stage
+loader that boots App1 also verifies the payload CRC. See
+[Recovery updater](../internals/recovery-updater.md) for the updater's member handling and why an
+App1-only update is valid.
 
 See [open-questions.md](../open-questions.md) ("Boot-time integrity check") and
 [firmware-image-and-encryption.md](../../concepts/firmware-image-and-encryption.md).
 
+## The crypto-control word (`+0x54`), and unencrypted images
+
+The word at `+0x54` tells the loader how to treat the payload. It decodes as:
+
+| bits | meaning | v3.00 |
+| --- | --- | --- |
+| `0x000000FF` | **encrypted flag** — `1` = payload is encrypted; otherwise plaintext | `0x01` |
+| `0x00FF0000` | cipher mode — used only when encrypted | `0x02` |
+| `0xFF000000` | key-table slot index — used only when encrypted | `0xB6` |
+
+When the encrypted flag is **not `1`**, the loader treats the payload as a **plaintext image** and
+loads it verbatim — no key, no decryption step. This is an **intended loader path**, not a defeat
+of the encryption (there is none to defeat on this path); it is confirmed on hardware (see
+[Running your own firmware](../../concepts/firmware-image-and-encryption.md#running-your-own-firmware)).
+
+### Building a loadable plaintext image
+
+An owner can therefore build a firmware image their own unit will load **without any key**, from a
+plaintext payload they supply:
+
+1. **Payload** — your own ARM image. This project ships none; bring your own. Length a multiple of 8.
+2. `+0x44` = payload length.
+3. `+0x50` = CRC-32 of the payload (the image-level value described above).
+4. `+0x54` = crypto-control word with the **encrypted flag clear** (plaintext).
+5. **Trailer** — recompute the CRC-32 over `header + payload + 12 zero bytes`.
+6. Repack the tar with the committed `update_container.py`, then flash through the unit's update
+   mode (SD card removed; hold the relevant key while powering on; the unit exposes a small FAT
+   staging volume to copy the file onto).
+
+No manufacturer key, no encrypted or decrypted Roland image, and no decryption step is involved —
+the payload is yours and the path is plaintext. (Producing a *decrypted copy of the stock* firmware
+to base an image on is a separate matter, governed by the
+[key / legal boundary](../../concepts/firmware-image-and-encryption.md#keys-and-the-legal-boundary),
+and is not covered here.)
+
 ## Consequence for a modified image
 
-A modified payload needs **both** a recomputed `+0x50` (CRC-32 of the new plaintext) **and** a
-recomputed trailer CRC, then re-encryption, or a stage that checks `+0x50` will reject it before the
-image runs. A no-change rebuild is byte-identical to the original, which is how the container layout
-and every checksum field above were confirmed. This explains why edits that skipped a correct repack
-never booted, while a minimally-patched, correctly-repacked image
-([debug-menu.md](../internals/debug-menu.md)) did.
+A modified **encrypted** payload needs **both** a recomputed `+0x50` (CRC-32 of the new plaintext)
+**and** a recomputed trailer CRC, then re-encryption, or a stage that checks `+0x50` will reject it
+before the image runs. (A plaintext image, per the crypto-control word above, skips the
+re-encryption step but still needs both CRCs correct.) A no-change rebuild is byte-identical to the
+original, which is how the container layout and every checksum field above were confirmed. This
+explains why edits that skipped a correct repack never booted, while a minimally-patched,
+correctly-repacked image ([debug-menu.md](../internals/debug-menu.md)) did.

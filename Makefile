@@ -54,14 +54,14 @@ test-public:
 	sh tools/artifacts/check-docs.sh
 	python3 tools/docs/check-frontmatter.py
 	python3 -I -m unittest discover -s tools/docbook2md
-	@for d in src/*/*/; do \
+	@for d in src/*/ src/*/*/; do \
 	  [ -f "$$d/Makefile" ] && grep -q '^test-public:' "$$d/Makefile" && { echo "== $$d"; $(MAKE) -C "$$d" test-public || exit 1; }; \
 	done; true
 
 ## test-byo: tests that need your own files in artifacts/ (local only; projects skip if inputs are missing)
 test-byo:
 	@sh tools/artifacts/artifacts.sh check || echo "note: artifacts check failed; BYO tests may skip"
-	@for d in src/*/*/; do \
+	@for d in src/*/ src/*/*/; do \
 	  [ -f "$$d/Makefile" ] && grep -q '^test-byo:' "$$d/Makefile" && { echo "== $$d"; $(MAKE) -C "$$d" test-byo || exit 1; }; \
 	done; true
 

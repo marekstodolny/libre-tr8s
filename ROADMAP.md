@@ -14,15 +14,19 @@ move it up to **Done**. Two horizons: **near-term** (what we're doing now) and *
 - [x] Data-only change on a real unit — opened the hidden debug menu
 - [x] **Code insertion on the live path runs on a unit** — a live USB-MIDI SysEx monitor:
   remote peek / poke / call of device memory ([how + pitfalls](docs/analysis/internals/sysex-live-roundtrip.md))
+- [x] A **visual "hello world" by modifying the stock image** — `HELLO` drawn to the front-panel
+  LCD by hooking the stock boot ([bare-metal guide](docs/guides/bare-metal-firmware.md))
+- [x] A **"hello world" as a 100% custom image** — our own reset entry at `0x60000000`, no Roland
+  code running; the same image boots **both encrypted and keyless** (running your own code needs no
+  decryption key) ([bare-metal guide](docs/guides/bare-metal-firmware.md))
+- [x] A **patch system** — a declarative pipeline (code-cave + re-pointed call, minimal-diff gate,
+  emulate-first, container repack) that applies our changes to a user-supplied image; proven across
+  the monitor, the debug-menu edit, and the graft-ladder features
 
 ## Near-term — in progress
 
 - [ ] Ship the first real **bug fix or owner feature** on the unit
 - [ ] Use the live monitor to settle open questions (reads/writes that used to need a flash dump)
-- [ ] A **patch system** — formalise applying our changes to a user-sourced image (the code-cave +
-  re-pointed call + container repack we currently do by hand)
-- [ ] A **"hello world" by modifying the original image** — the smallest visual / UI change, as the
-  template a modify-the-stock-image feature copies
 
 ## Near-term — DSP voice toolkit
 
@@ -97,13 +101,13 @@ Roland built, add our own code beside it.
   way to compose several extensions into one image. Inspired by existing homebrew / mod-loader
   approaches ([similar projects](docs/similar-projects.md)). The live monitor is the first extension
   to formalise into it.
-- [ ] A **"hello world" as a 100% custom image** — a minimal, fully-custom bootable image (not a
-  patch of the stock one): the stepping stone toward the full system below.
 - [ ] A publishable **debugger patch** — our inserted code shipped as a clean patch + applier that
   operate on a *decrypted* image the user supplies, producing a *plaintext* patched image. What
   ships: the patch, the applier, and bring-your-own-decrypted-image docs. What never ships: the
   decryption key or the encrypt step — the user re-encrypts and flashes on their own unit (see
-  [PUBLISHING-POLICY.md](PUBLISHING-POLICY.md)).
+  [PUBLISHING-POLICY.md](PUBLISHING-POLICY.md)). *Note: a **from-scratch** custom image needs no key
+  at all — it ships as a plaintext (keyless) container and boots directly; only patching the stock
+  encrypted image needs the user's own decrypted copy.*
 
 ## Hard wall (out of scope)
 

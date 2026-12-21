@@ -19,6 +19,26 @@ only, in keeping with the publishing policy.
 Each row is: the earlier/superseded claim → the resolution now carried in the docs → where the
 evidence lives.
 
+- **A plaintext (keyless) custom image "would be decrypted into garbage and never boot" → it boots
+  fine; no key is needed to run your own code.** An early working belief held that every flashed
+  image must be encrypted with the family key or the loader would mangle it. Retracted: the same
+  100%-own bare-metal image was confirmed on hardware to boot **both** as a plaintext (keyless)
+  container — descriptor crypto-control word zero, loaded directly with no decryption — **and**
+  encrypted. The early blank keyless flashes failed for the same reason the encrypted ones did (a
+  missing board-power/rail bring-up stage), not because of the crypto word. So running your own
+  firmware needs no decryption key; the key is only relevant to *reading/modifying Roland's* stock
+  image.
+  Evidence: [Writing a bare-metal firmware](../guides/bare-metal-firmware.md),
+  [firmware-image-and-encryption.md](../concepts/firmware-image-and-encryption.md).
+
+- **"Bare code may not execute cold at all" → it does; a from-scratch image runs with no Roland
+  runtime.** Many early bare images produced a dark panel with no way to tell *code never ran* from
+  *bring-up wrong*. Resolved by the graft-replace ladder (hook the stock boot progressively earlier,
+  each rung handing one more stage to our code with the screen as oracle): our code was shown to run
+  and drive the LCD even with the kernel hand-off skipped entirely, and then as a standalone image
+  entered at `0x60000000`. The missing piece was the board-rail bring-up stage, not the ability to
+  execute. Evidence: [Writing a bare-metal firmware](../guides/bare-metal-firmware.md).
+
 - **Section entry `+0x10` is a COUNT, not a type tag.** The values `0x17`/`0x13`/`0x27` once
   read as an export "mode"/type were simply each section's item count; the "single-pattern
   type-`0x1` mode" is retracted. Every doc now says count.
@@ -109,6 +129,22 @@ evidence lives.
 ## Open questions
 
 These are genuinely unresolved and were not forced to a conclusion.
+
+- **Is `0x41100000` one shared second-core host port, or two different things at one address?**
+  The main-image NOR-flash driver reaches the sample store through `0x41100000` as an
+  address / data / status port (`+0xE0` address, `+0xE4` data, `+0xE8` status), and
+  [peripheral-blocks.md](internals/peripheral-blocks.md) records the block as the external-NOR
+  controller. Separately, the second-core state map places the DSP voice apertures across
+  `0x41100000`–`0x411cc000`, and [sample-playback.md](internals/sample-playback.md) describes a
+  block near `0x41100000` as the BMC-DSP mailbox / status interface. The emerging reading is that
+  these are the *same* CORE0→CORE1 host port at the base of the second-core aperture window — the
+  NOR flash and the DSP both live on the second core, and the main core reaches each through this
+  one port — rather than two unrelated peripherals that happen to share an address. [inferred]
+  *What would settle it:* follow the TCM flash cluster (`0x0100F700`–`0x0100FB2A`) and the DSP
+  voice-program path and check whether they drive the same `+0xE0`/`+0xE4`/`+0xE8` registers or
+  distinct offsets within the window; a hardware bus trace would confirm the single-port reading.
+  See [peripheral-blocks.md](internals/peripheral-blocks.md),
+  [sample-playback.md](internals/sample-playback.md).
 
 - **Does any firmware version expose a reachable set-time path?** In v3.00 the kernel's set-time
   body exists but is dead (no veneer, no caller, no pointer). If another version wires a veneer or

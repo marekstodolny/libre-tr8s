@@ -1,6 +1,6 @@
 ---
 title: Step clock — the sequencer timebase
-summary: The transport layer and tick distribution are mapped (tempo-to-period math, step-index advance, transport broadcast), but the per-step flam / probability / substep emission lives in a runtime-built player vtable method and is blocked without a decompiler.
+summary: The transport layer and tick distribution are mapped (tempo-to-period math, step-index advance, transport broadcast), and the per-step emit is now traced — through a statically built player vtable — to the gate engine and the parameter-model writes a fired step produces, ending where the audible voice is handed to the DSP / second-core side.
 status: draft
 sources:
   - tr8s-team-update/docs/step-clock.md
@@ -78,41 +78,56 @@ Two RTOS tasks form the control plane: **StepSeq** (the sequencer/step-clock eng
 dispatches per-bit to post Start/Stop/sync commands into the TCM transport layer. [observed,
 T10/T16] There is no dedicated audio-render task (see the RTOS note).
 
-## What is blocked, and why
+## The per-step emit and the sound trigger (traced)
 
-Two deliverables could **not** be resolved statically, and the step-clock internals task is
-recorded as **blocked**: [blocked, T10]
+The player method that fires a step turned out to be reachable after all. Its vtable is **built
+statically** — the table sits in the image (near `0x600CB760`), not only on a heap object — so the
+indirect dispatch can be followed. (The earlier "runtime-only vtable, no decompiler" dead end no
+longer holds: that table is static, and the project now analyses the image in Ghidra.) The
+per-pulse path reaches the player's **emit entry** (`vtable+0x14`, near `0x60055216`) with the
+player, the current tick, the step index and the step duration. The clock-pulse entry used by the
+transport dispatcher (`vtable+0x24`) is a separate phase/reset input; the step-index advance is
+the sub-clock counter described above (near `0x600577FE`). [observed]
 
-1. **The exact per-step flam / probability / substep emission.** The step-word bit layout is
-   known from the format work (velocity low, then substep, flam, probability, sub-probability in
-   higher bits), but the code that decodes it and decides what to emit lives inside the player's
-   `vtable[+0x24]` method. That vtable is **constructed at runtime** on heap/SDRAM objects, so
-   linear disassembly cannot follow the indirect dispatch to the method body. [blocked, T10]
-   Static work in the main image did locate a read-time state machine consistent with the brief
-   (a sub-trigger count drives "last of N" substep logic; probability gates emission by comparing
-   a per-track parameter against a position/threshold — **no RNG constant** was found, so the
-   compared value is drawn elsewhere; flam is a distinct phase and a Flam Spacing parameter
-   exists, but the retrigger arithmetic was not isolated). [observed/inferred, step-clock] These
-   are consistent with, but not proven by, the scheduler code.
+The emit arms a **gate engine** (near `0x600565A8`): it sets the gate length to about **80 % of the
+step duration**, stores the tick and step byte, and raises an "armed" flag; a companion routine
+closes the gate when the elapsed ticks reach that length. [observed] The note-on entry
+(`vtable+0x1c`) only inserts up to **twelve records** — note, velocity, timestamps — into a small
+fixed slot table on the player; it writes nothing to the DSP. [observed]
 
-2. **The precise reload/accumulator arithmetic that turns the cached period into the pulse
-   cadence**, and the exact hardware link from the timer IRQ to the transport object. No IRQ
-   vector statically references the timer block, and the player callbacks are registered at
-   runtime (the relevant slots are zero in the image), so the final tick-to-sequencer edge is a
-   run-time RAM pointer. [observed, step-clock]
+When the gate flushes, the step's result is written **into the sequencer's parameter model**, not
+to any audio hardware: one packed step word under parameter id `0x420 + track*16 + step`, plus
+three step-field blocks (ids near `0x4e0`, `0x590`, `0x5a0`). [observed] The step word carries
+trigger flags and velocity only — it does **not** name the sample. The voice's sample identity is
+the track's **kit Tone id** (parameter near `0x7a7`), resolved to a PCM-table record downstream.
+[observed/inferred]
 
-**Why blocked:** both sit behind runtime-constructed C++ vtables and FP data-flow that a
-capstone-only linear scan cannot follow, and a decompiler/data-flow tool (Ghidra via the REA
-bridge) was unavailable in the analysis environment. [blocked, T10] A continuation would
-decompile the TCM `vtable[+0x24]` targets (found via the player constructor that installs the
-vtable) and the tempo handler that arms the pulse timer.
+So, on the main ARM core, **a fired step produces a parameter-model write and nothing more** — no
+store to the DSP aperture (`0x41100000` / `0x411A0000`) sits on this path. The audible voice is
+programmed by whatever **consumes** those parameter ids: the second core / DSP side, reached either
+straight from the parameter store or via the note-on forwarder into the TCM MIDI-record path. That
+is the same boundary the output side shows independently — the DSP program refreshes itself from the
+parameter model and the main core never writes an audio buffer (see the DSP output note). [inferred]
+Following that consumer to the exact DSP voice-program write is the one remaining edge.
+
+The read-time **flam / probability / substep** detail still lives inside this emit path and is only
+partly pinned: a sub-trigger count drives "last of N" substep logic, and probability gates emission
+by comparing a per-track parameter against a position/threshold — **no RNG constant** appears, so
+the comparand is drawn elsewhere; flam is a distinct phase with a Flam Spacing parameter, but the
+retrigger arithmetic is not yet isolated. [observed/inferred]
 
 ## Known / inferred / unknown
 
 - **Known (observed):** tempo→period math and clamp; the step-index advance (increment/wrap);
-  the Start/Stop transport handlers and the 13-instance broadcast; the per-pulse dispatcher and
-  that `vtable+0x24` is the advance method; StepSeq/SeqDisp tasks.
-- **Inferred:** the read-time substep/probability/flam state machine's shape; that the
-  probability comparand is random/free-running (no LCG constant present).
-- **Unknown / blocked:** the exact flam/probability/substep emission decode and the precise
-  tempo→pulse-cadence arithmetic — both behind runtime vtables; no decompiler available.
+  the Start/Stop transport handlers and the 13-instance broadcast; the per-pulse dispatcher
+  (`vtable+0x24` as the clock-pulse input); the static player vtable and its emit entry
+  (`vtable+0x14`); the gate engine (≈80 % gate) and the note slot table; that a fired step writes
+  the parameter model (step word `0x420+track*16+step` and the `0x4e0`/`0x590`/`0x5a0` blocks) and
+  makes **no** DSP-aperture write; StepSeq/SeqDisp tasks.
+- **Inferred:** that the audible voice is programmed downstream by the second-core / DSP consumer
+  of those parameter ids (consistent with the DSP output note); that the sample identity is the
+  kit Tone id resolved to a PCM record; the shape of the substep/probability/flam state machine and
+  that the probability comparand is drawn from a free-running source (no RNG constant present).
+- **Unknown:** the exact consumer write that programs the DSP voice from the parameter store; the
+  precise reload/accumulator arithmetic from cached period to pulse cadence; the isolated
+  flam-retrigger arithmetic.

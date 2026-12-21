@@ -80,6 +80,33 @@ of this project applicable to a TR-8S you own.
 As above, this repository still hosts **no key, no ROM dump, and no extraction tooling** — only
 the fact that the platform is shared and that recovery is established prior art on related hardware.
 
+## Running your own firmware
+
+Two findings from owner-side research on a unit we hold, recorded here as **facts about the
+device**, not as a procedure. This repository still contains no key, no ROM dump, no firmware, and
+no bypass tooling; the mechanics stay in private working notes.
+
+- **The flash path does not require encryption or a signature.** A firmware image an owner builds
+  themselves is accepted by the updater and boots — there is no cryptographic lock on *writing* a
+  custom image, only on *reading* the stock one. For right-to-repair this is the decisive half:
+  studying the stock firmware needs the family key (community prior art, above), but running your
+  own firmware does not. **Confirmed on hardware:** a 100%-own bare-metal image was flashed as a
+  **plaintext (keyless) container** — the descriptor's crypto-control word set to zero, so the
+  loader loads the payload directly with no decryption — and it booted and drove the panel; the
+  same image also booted when encrypted. Running your own code needs no key at all. See
+  [Writing a bare-metal firmware](../guides/bare-metal-firmware.md).
+- **The boot ROM is shared, confirmed directly against public prior art.** The application SoC's
+  factory [mask boot ROM](../analysis/internals/boot-rom.md) on the TR-8S is **identical to the one
+  documented publicly for the MC-101** in edco's reverse-engineering project (`edco/mc-101-re`,
+  MPL-2.0). We cross-referenced that public work and reproduced its result on a TR-8S we own — the
+  same ROM, read with the same class of on-chip technique edco describes (an on-chip DMA path
+  that stages ROM into readable RAM), here driven from our own USB-MIDI research monitor rather
+  than edco's entry point. Same silicon, same boot ROM, and therefore the same shared key table
+  described above.
+
+As everywhere in this project, *what was learned* is written down; the key, the dump, the
+disassembly, and the step-by-step method are not — they stay off this public repository.
+
 ## In short
 
 In short: we document **that** the image is encrypted and **that** key recovery is a solved problem

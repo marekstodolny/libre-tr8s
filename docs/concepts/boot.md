@@ -1,8 +1,8 @@
 ---
 title: How the image boots
-summary: Start-up copies code and zero-inits BSS at power-on via the reset stub's own boot-copy list; a linked compiler scatter table is present but never executed, and there is no hidden firmware above the image's end.
+summary: Start-up copies code and zero-inits BSS at power-on via the reset stub's own boot-copy list, hands off to a micro T-Kernel RTOS that brings up its object modules and one initial task, and that task calls the application entry point; a linked compiler scatter table is present but never executed, and there is no hidden firmware above the image's end.
 status: draft
-sources: [tr8s-team-update/tasks/done/T02-where-ram-banks-come-from.md, tr8s-team-update/docs/image-map.md, tr8s-team-update/docs/rules.md, tr8s/analysis/code_layer.md, tr8s/analysis/boot_hang.md]
+sources: [tr8s-team-update/tasks/done/T02-where-ram-banks-come-from.md, tr8s-team-update/docs/image-map.md, tr8s-team-update/docs/rules.md, tr8s/analysis/code_layer.md, tr8s/analysis/boot_hang.md, our v3.00 boot-chain reconstruction]
 parent: Concepts
 nav_order: 4
 ---
@@ -48,6 +48,49 @@ static analysis alone.)
 So the boot sequence is: relocate the fast-memory module → initialise SRAM data → zero all
 BSS (including the banks) → hand off to the RTOS, whose per-module initialisers then create
 tasks and, as the device runs, load records into the banks.
+
+## From reset to the application
+
+Once the boot copy has placed the runtime module in fast memory, control passes to a
+**micro T-Kernel RTOS** — the kernel identifies itself with a start-up banner naming
+version 2.00.01. The kernel brings itself up in a fixed order:
+
+1. **Port bring-up** — it installs its own exception and interrupt vectors and the
+   dispatch/trap plumbing (see [interrupt dispatch](../analysis/internals/interrupt-dispatch.md)),
+   then switches the processor to the kernel's vector table in fast memory.
+2. **Object modules** — it walks a kernel name table and runs each module's initialiser in
+   turn: tasks, semaphores, event flags, mailboxes, mutexes, rendezvous ports, message
+   buffers, fixed- and variable-size memory pools, cyclic and alarm handlers, and the
+   subsystem table. Each initialiser carves a fixed pool of control blocks out of the
+   kernel's workspace, so the counts and block sizes are baked into the image
+   (see [RTOS](rtos.md) and [RTOS tasks](../analysis/internals/rtos-tasks.md)).
+3. **Initial task** — it creates and starts one initial task. That task prints the kernel
+   banner and calls the application entry point.
+
+The application entry point is a thin stub (**`usermain`**) that jumps, through a small
+veneer table in fast memory, back into the application proper in SDRAM near the image base.
+From there Roland's application runs as ordinary T-Kernel tasks on the documented 2.00
+API — which is what makes the kernel side of the image legible: its calls are a published
+interface, not bespoke code.
+
+## The second core
+
+Start-up also brings up a **second processor core**. Dedicated start-up code copies a
+separate code image into the second core's tightly-coupled memory and a larger program into
+high SDRAM, releases the core from reset, and waits for it to answer over a shared-memory
+handshake before continuing; the same path exposes a debug console the second core prints to.
+The audio/DSP work runs there (see [DSP runtime](../analysis/internals/dsp-runtime.md)); the
+application core and the second core rendezvous through shared memory, not a bus the image
+maps directly.
+
+## Where custom code would attach
+
+Read as a contract, a bootable image must present the reset stub and its boot-copy list,
+let the kernel bring up its modules, and reach `usermain`. The clean extension point for
+*added* behaviour is that application entry: a new task registered there — created with the
+same documented `tk_cre_tsk` call the stock code uses — runs alongside the stock application
+rather than replacing it. The project's [safety model](safety-model.md) (emulate before
+flash, rehearsed revert) governs any such change; nothing here is flashed without that.
 
 ## Correcting the "hidden firmware above EOF" premise
 

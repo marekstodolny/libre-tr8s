@@ -1,0 +1,18 @@
+{
+  "name": "monitor",
+  "description": "USB-MIDI SysEx monitor in C: PING / PEEK (wide, incl. DSP aperture) / POKE / CALL / DMA boot-ROM. One hook + one cave body; replies via the stock CORE0->host route.",
+  "hook_addr": "0x60007E18",
+  "hook_orig_target": "0x60079B72",
+  "cave_lo": "0x60252F64",
+  "cave_hi": "0x602575FC",
+  "body": {
+    "kind": "flat",
+    "path": "build/body.bin",
+    "entry": "0x60252F64"
+  },
+  "output_image": "monitor.bin",
+  "emu": {
+    "script": "emu/emu_check.py",
+    "profile": "monitor"
+  }
+}

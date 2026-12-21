@@ -5,6 +5,7 @@ status: draft
 sources:
   - our static analysis of the v3.00 application image and of the embedded sub-CPU image
   - census of the sub-CPU image across all nine versions
+  - read-only channel-4 live capture on a TR-8S running v3.00
 parent: Internals
 grand_parent: Analysis
 nav_order: 11
@@ -82,6 +83,55 @@ Two details worth knowing:
 - The command names above come from the standard bootloader's published command set and from the
   device's own error strings, so they are **inferred**. The effect of the `0xFF` / `0x00` second
   erase phase was not established.
+
+## Runtime panel link (observed)
+
+Outside update mode the main processor talks to the panel sub-CPU over the same serial channel 4. The
+main-side setup differs from the bootloader updater in one configuration word:
+
+| Path | Main-CPU open routine | Config block | Control word `+0x04` |
+|---|---|---|---|
+| Runtime panel link | `0x600511ee` (via `0x6004c1ae`) | `0x600b855c`: `{0xB301, 0x0000, 0x0803, 0x030C, 0x2000}` | `0x0000` |
+| STM32 bootloader updater | `0x6000255e` (same installer) | `0x6008ba9c`: `{0xB301, 0x0010, 0x0803, 0x030C, 0x2000}` | `0x0010` |
+
+Both set the same pinmux (`0x40026558=0`, `0x40026A30=6`, `0x4002655C=0x806`) and channel placement
+(channel 4 base `0x40022000`). Use of the updater's `+0x04 = 0x0010` value for the runtime link
+produces corrupted received bytes.
+
+The channel's receive ISR (`0x6004c01c`) acknowledges status bits before draining: when
+`(base+0x04) & 0x3800` is set it writes `base+0x04 |= 0x8000`, then `base+0x14 |= 8` and
+`base+0x14 |= 2`; it then reads `base+0x08` while the high byte of `base+0x18` is nonzero. A passive
+poller needs the same acknowledgement or the link delivers only its first byte and then stalls.
+
+The embedded sub-CPU image runs an event loop (`0x08004EA0`) that emits short frames through the
+UART sender at `0x08004150`. The runtime vocabulary observed statically and confirmed live is:
+
+- `FC` / `FE` (one byte): periodic heartbeats, generated from timer counters in the event loop.
+- `80 <button_id> <state>`: button state change; state `1` = press, `0` = release. The handler at
+  `0x08003D50` pushes changes from the button table into queue `0x20000D58`; the event loop sends
+  the `80` frame.
+- `92 <encoder_id> <delta + 0x40>`: relative encoder delta, encoded around zero `0x40` (for example
+  `0x41` = +1, `0x3F` = -1). The handler at `0x08003E74` maps the encoder index and pushes the pair
+  into queue `0x20000D08`.
+- `90 <id> <low7>` / `91 <id> <high7>`: absolute 8-bit control value. Status `0x90` carries values
+  `0x00..0x7F` directly; status `0x91` carries values `0x80..0xFF` with bit 7 stripped
+  (`value - 0x80`). These come from queue `0x20000E28` and are used by potentiometers.
+- `A0`..`A3` frames (queue `0x20000F70`) carry a third control class, including the
+  pressure-sensitive pads. The frame is `[status, group, value_low7]`: status `A0`/`A1` selects
+  group `0`, and `A2`/`A3` selects group `1`; bit 0 of the status carries bit 7 of the 8-bit value.
+  On observed pressure-pad hits, group `0` sends `7F` on contact and `00` on release (contact/gate),
+  while group `1` sends `7F` at onset and then decays through pressure readings before returning to
+  `00` after release. The physical pad numbering and the exact contact/aftertouch split are still
+  being mapped.
+
+**SHIFT** and **CLEAR** do not come through channel 4; the main CPU scans them directly as GPIO
+keys (ids `0x39` and `0x3a`) from the 3-record GPIO table at `0x6008c048`. The sub-CPU still
+reports the other button's normal ID when a shifted combination is pressed, so shifted functions
+are decoded by the main CPU rather than distinguished as separate sub-CPU button IDs.
+
+Live hardware capture mapped all currently identified buttons, encoders, faders, knobs and the
+pressure-sensitive pad; the complete control-ID table and frame formats are in
+[Panel input map](panel-input-map.md).
 
 ## What its peripherals say (inferred)
 
