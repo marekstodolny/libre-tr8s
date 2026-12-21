@@ -28,8 +28,8 @@ no longer ships updates.
 | **Fixes & mods on the real firmware** — owner bug-fixes and features, through an easy, repeatable modding platform | 🟡 In progress |
 | **A full alternative to Roland's firmware** — a complete custom runtime you could daily-drive | 🔴 Not yet |
 
-→ Full checklist in **[ROADMAP.md](ROADMAP.md)**; the [Project status](#project-status) table below
-has the per-area detail, and the [docs](https://marekstodolny.github.io/libre-tr8s/) go deep.
+→ [Where we're headed](#project-status) is just below; the full checklist lives in
+**[ROADMAP.md](ROADMAP.md)**, and the [docs](https://marekstodolny.github.io/libre-tr8s/) go deep.
 
 ---
 
@@ -125,30 +125,19 @@ manufacturer's key or ciphertext — never enters the repo. Its layout is docume
 
 ## Project status
 
-| Area | State |
-|---|---|
-| `.t8p` / backup container formats + CRCs | documented, reproduced byte-exact |
-| Pattern / kit / tone / PCMT record layouts | mapped and verified against device exports |
-| Firmware file writers, importer, validation | traced with addresses and error codes |
-| RTOS / memory layout, TCM module, task list | mapped |
-| Function-level emulator (offline testing) | round-trips real data through the firmware's own code |
-| Byte-exact repack of a user-supplied update | proven (no-change rebuild is identical) |
-| A data-only change on a real unit | worked: four bytes of data opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) |
-| Running your own code on the unit | worked: a code-cave insertion runs a live [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek/poke/call) |
-| Decoding the DSP synthesis instruction set | done: behaviour measured on silicon, written up clean-room ([DSP instruction set](docs/analysis/internals/dsp-instruction-set.md)) |
-| A DSP voice toolkit | done — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices ([DSP section](docs/dsp/index.md)) |
-| DSP packet-packing | done — AA/AB/AT + immediate-overlay + two-transfer TTRR packing all hardware-confirmed on the unit and enabled (TTRR: both transfers in a packet commit to their own cell; an earlier apparent collapse was a probe port-mismatch bug) ([DSP roadmap](docs/dsp/roadmap.md)) |
-| Delay/reverb + bit-shape DSP ops | done — modulated + fractional (sub-sample, linear-interp) delay, comb/allpass reverb, multi-wavetable, bit/shape + native shift & frexp, all sealed bit-exact (shift/frexp hardware-confirmed on the 3.0e unit) ([DSP roadmap](docs/dsp/roadmap.md)) |
-| A visual "hello world" on the real unit | done — `HELLO` drawn to the LCD by hooking the stock boot ([bare-metal guide](docs/guides/bare-metal-firmware.md)) |
-| A 100% custom image | done — our own reset entry at `0x60000000` drives the LCD with no Roland code running; the same image boots both encrypted **and keyless** (no decryption key needed to run your own code) ([bare-metal guide](docs/guides/bare-metal-firmware.md)) |
-| A patch system | done — a declarative pipeline (code-cave + re-pointed call, minimal-diff, emulate-first, container repack) applies our changes to a user-supplied image |
-| Shipping a real bug fix / owner feature | **in progress** — the current focus |
-
 **Current goal:** turn the foothold into the first real fix or feature. Running our own code is done
 at every level now — a visual change in the stock image, a patch system that applies our changes to
 a user's image, and a 100%-custom image that boots with no Roland code and no decryption key. From
 here, fixes and features are ordinary emulator-gated edit cycles; the live monitor settles the
 remaining hardware questions.
+
+The path from here:
+
+- **Now** — ship the first bug-fix patch: **importing folders of samples**, for firmware **3.00**.
+- **Next** — owner mods, and an easy-to-use modding / patching platform.
+- **Then** — a full 100%-custom firmware: a complete alternative to Roland's.
+
+→ Full per-area checklist (done, near-term, longer-term) in **[ROADMAP.md](ROADMAP.md)**.
 
 ## Safety model
 
