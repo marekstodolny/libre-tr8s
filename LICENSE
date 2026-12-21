@@ -4,11 +4,12 @@ path-by-path mapping is in REUSE.toml.
   Documentation (docs/, and prose files such as README.md)
       CC-BY-SA-4.0        LICENSES/CC-BY-SA-4.0.txt
 
-  Firmware-side and patching code (src/device/, src/patching/)
-      MPL-2.0             LICENSES/MPL-2.0.txt
-
-  Everything else: tools, emulator, formats, analysis, repo tooling
+  All code: firmware (src/cfw/), DSP toolkit, tools, emulator, formats, analysis, repo tooling
       GPL-3.0-or-later    LICENSES/GPL-3.0-or-later.txt
+
+  Reserved - applied per file only when it combines differently-licensed kernel code
+  (for example uT-Kernel under the T-License):
+      MPL-2.0             LICENSES/MPL-2.0.txt
 
 Third-party code, if any is ever fetched into third_party/, keeps its own licence and notices; it
 is not relicensed by this file.
