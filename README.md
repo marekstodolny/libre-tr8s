@@ -83,7 +83,8 @@ Firmware and binary artifacts are **git-ignored on purpose** (see `.gitignore`) 
 manufacturer file can never be committed by accident. Keep your own firmware outside the repo,
 or in an ignored path.
 
-The **`local/`** tree is the machine-only side of the project: it stays off GitHub by design and
+> [!NOTE]
+> The **`local/`** tree is the machine-only side of the project: it stays off GitHub by design and
 holds your own firmware key material, the grey-area decrypt/build research that sits outside this
 repo's clean-room line, bulky intermediate outputs, and the analysis-pipeline runtime. What is
 *learned* there is written up clean-room in `docs/`; what is *done* there (anything touching the
@@ -106,7 +107,8 @@ manufacturer's key or ciphertext) never enters the repo. Its layout is documente
 First time contributing? Follow [`QUICKSTART.md`](QUICKSTART.md): get the files, verify them, build
 the products, then pick something to work on.
 
-Findings belong in the knowledge base with the evidence that supports them, tagged as
+> [!IMPORTANT]
+> Findings belong in the knowledge base with the evidence that supports them, tagged as
 *observed*, *inferred*, or *unknown*. Open questions are tracked, not dropped. Bring your own
 firmware; never commit one.
 
