@@ -1,5 +1,6 @@
 {
-  "name": "v3.00",
+  "name": "tr8s-v3.00",
+  "name_note": "tr8s-v3.00 names the TR-8S stock update GENERATION these facts were measured from -- it is NOT a firmware lineage. Graft/injection builds (monitor) patch INTO the decrypted v3.00 stock image and use image_sha256/symbols/caves. STANDALONE builds (usbdiag) are 100%-own code and borrow ONLY standalone_container (payload_size, trailer_prefix, tar metadata) + splash.project, so the recovery updater accepts the container; they touch no stock image, symbols or caves. The firmware's own version lives in its build.json (e.g. usbdiag 0.6).",
   "base": "0x60000000",
   "image_sha256": "136e07fa827071a74e4eb5280496d177092f35cdc3a61a8c6cee445335a9c578",
   "image_note": "SHA-256 of the DECRYPTED v3.00 App1 image (a hash, a fact — not the bytes). The user brings this image themselves (BYO); it is never shipped here.",

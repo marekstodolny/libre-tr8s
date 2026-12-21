@@ -1,6 +1,6 @@
 {
   "description": "monitor (C SysEx peek/poke/call/dma) on stock v3.00, tone-tail cave; keyless flash.",
-  "target": "v3.00",
+  "target": "tr8s-v3.00",
   "version": { "edition": "mon", "semver": "0.1.0", "base": "r3.00" },
   "features": ["monitor"],
   "cave_assignments": { "monitor": "CAVE_tone_tail" },

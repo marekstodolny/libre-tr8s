@@ -64,15 +64,20 @@ class UsbdiagPublic(unittest.TestCase):
         self.assertIn("PASS", r.stdout)
 
     def test_standalone_build_is_template_free_keyless(self):
-        for tool in ("arm-none-eabi-gcc", "arm-none-eabi-ld", "arm-none-eabi-objcopy"):
-            if not shutil.which(tool):
-                self.skipTest(f"{tool} not available")
+        missing = [tool for tool in
+                   ("arm-none-eabi-gcc", "arm-none-eabi-ld", "arm-none-eabi-objcopy")
+                   if not shutil.which(tool)]
+        if missing:
+            msg = f"missing ARM toolchain: {', '.join(missing)}"
+            if os.environ.get("CI"):
+                self.fail(msg)
+            self.skipTest(msg)
         with tempfile.TemporaryDirectory() as td:
             build_json = os.path.join(td, "build.json")
             with open(build_json, "w") as f:
                 json.dump({
                     "name": "usbdiag-test",
-                    "target": "v3.00",
+                    "target": "tr8s-v3.00",
                     "feature": "usbdiag",
                     "kind": "standalone",
                     "version": {"edition": "usbdiag", "semver": "0.6.0", "base": "cfw"},

@@ -13,7 +13,7 @@ minimal class-compliant USB-MIDI device stack for the BMC USB controller at
 - LCD: boot splash `libre-tr8s` / `usbdiag 0.6 cfw`, then status line
   `usb init...`, `usb wait...`, `usb-midi ok`; can be overwritten via the LCD
   command.
-- Build: `python3 -I src/cfw/tools/build_standalone.py src/cfw/builds/usbdiag-v3.00/build.json`
+- Build: `python3 -I src/cfw/tools/build_standalone.py src/cfw/builds/usbdiag/build.json`
   (template-free GNU tar with one `App1_Main` member; keyless plaintext
   `crypto_ctrl=0`, payload padded to the stock App1 size; our own metadata, no
   stock template/INIT data).

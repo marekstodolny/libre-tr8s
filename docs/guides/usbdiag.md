@@ -62,7 +62,7 @@ template**:
 
 ```sh
 python3 -I src/cfw/tools/build_standalone.py \
-    src/cfw/builds/usbdiag-v3.00/build.json
+    src/cfw/builds/usbdiag/build.json
 ```
 
 What the build does:
@@ -84,7 +84,7 @@ What the build does:
    member/prefix details.
 
 The result is written to
-`src/cfw/builds/usbdiag-v3.00/images/usbdiag-v3.00.bin` (with intermediates and
+`src/cfw/builds/usbdiag/images/usbdiag.bin` (with intermediates and
 the log under its `build/` directory; all ignored by git), and its SHA-256 is
 printed. You flash that file yourself. The build does not ship or embed any
 Roland firmware, preset data, or key.

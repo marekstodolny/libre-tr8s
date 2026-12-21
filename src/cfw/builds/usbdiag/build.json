@@ -1,7 +1,7 @@
 {
   "name": "usbdiag",
   "description": "Standalone 100%-own USB-MIDI diagnostic image: own BMC USB-MIDI stack + bare protocol (PING/PEEK/POKE/STATUS/LCD/REATTACH/DMA/DMA2), read-only boot SPI flash / external NOR / panel sub-CPU flash dumps, passive panel listener, physical power-switch polling + safe shutdown. Built keyless (crypto_ctrl=0 / plaintext) in a template-free single-member GNU tar with our own metadata and no stock preset data.",
-  "target": "v3.00",
+  "target": "tr8s-v3.00",
   "feature": "usbdiag",
   "kind": "standalone",
   "version": {
@@ -9,5 +9,5 @@
     "semver": "0.6.0",
     "base": "cfw"
   },
-  "output_image": "images/usbdiag-v3.00.bin"
+  "output_image": "images/usbdiag.bin"
 }

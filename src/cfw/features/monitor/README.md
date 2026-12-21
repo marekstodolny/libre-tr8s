@@ -13,7 +13,7 @@ via the stock host route.
 - **Body:** placed in the TONE-table tail cave `0x60252F64`..`0x602575FC`
   (all-zero in stock; the injector verifies that before use).
 - **Reply route:** the six stock host-path calls (see
-  `../../targets/v3.00/symbols.monitor.ld`) — the same route the stock Identity
+  `../../targets/tr8s-v3.00/symbols.monitor.ld`) — the same route the stock Identity
   reply uses to send from CORE0 to the host.
 
 ## Protocol

@@ -51,7 +51,7 @@ own metadata, no update-file template and no stock preset (`INIT`) member:
 
 ```sh
 python3 -I src/cfw/tools/build_standalone.py \
-    src/cfw/builds/usbdiag-v3.00/build.json
+    src/cfw/builds/usbdiag/build.json
 ```
 
 The first public standalone image is **`usbdiag`** — see

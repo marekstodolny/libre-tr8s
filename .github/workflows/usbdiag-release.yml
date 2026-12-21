@@ -1,0 +1,206 @@
+name: usbdiag release
+
+# Build and publish the standalone usbdiag firmware image as a downloadable
+# GitHub Release.
+#
+#   * Push a tag "usbdiag-v<semver>" (matching version.semver in
+#     src/cfw/builds/usbdiag/build.json) -> builds with a PINNED toolchain and
+#     publishes a Release with the .bin, SHA256SUMS and a build-provenance
+#     attestation.
+#   * workflow_dispatch -> builds + uploads the files as a CI artifact only
+#     (no Release is created). Use it to dry-run the release build.
+#
+# The .bin is NEVER committed to git. Reproducibility: the build metadata is
+# fixed (see targets/tr8s-v3.00 standalone_container) and the toolchain is
+# pinned below, so the same tag rebuilds to the same bytes.
+
+on:
+  push:
+    tags:
+      - 'usbdiag-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: usbdiag-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Pinned ARM GNU toolchain -- the published image hash is tied to this exact
+  # compiler. To bump it, change both lines and note the change in the release.
+  TOOLCHAIN_VER: "14.2.rel1"
+  TOOLCHAIN_TARBALL: "arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz"
+  TOOLCHAIN_URL: "https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz"
+  TOOLCHAIN_SHA256: "62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install pinned ARM GNU toolchain
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "$TOOLCHAIN_TARBALL" "$TOOLCHAIN_URL"
+          echo "${TOOLCHAIN_SHA256}  ${TOOLCHAIN_TARBALL}" | sha256sum -c -
+          mkdir -p "$HOME/arm-toolchain"
+          tar -xf "$TOOLCHAIN_TARBALL" -C "$HOME/arm-toolchain" --strip-components=1
+          echo "$HOME/arm-toolchain/bin" >> "$GITHUB_PATH"
+
+      - name: Show toolchain version
+        run: |
+          arm-none-eabi-gcc --version | head -1 | tee /tmp/arm-gcc-version.txt
+
+      - name: Public tests (no Roland files)
+        run: make test-public
+
+      - name: Assert release build is the SAFE (RAM-only) variant
+        run: |
+          python3 - <<'PY'
+          import json
+          b = json.load(open("src/cfw/builds/usbdiag/build.json"))
+          defs = b.get("defines", [])
+          bad = [d for d in defs if "USBDIAG_ENABLE_UNSAFE" in d]
+          assert not bad, f"release must not ship an unsafe build; defines={defs}"
+          print(f"safe RAM-only build confirmed (defines={defs or 'none'})")
+          PY
+
+      - name: Build release image
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I src/cfw/tools/build_standalone.py src/cfw/builds/usbdiag/build.json | tee /tmp/usbdiag-build.log
+
+          VERSION=$(python3 -c "import json;print(json.load(open('src/cfw/builds/usbdiag/build.json'))['version']['semver'])")
+          EXPECTED_TAG="usbdiag-v${VERSION}"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "$EXPECTED_TAG" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match build version ${EXPECTED_TAG} (bump version.semver in build.json or fix the tag)"
+            exit 1
+          fi
+
+          SHORT_SHA=$(printf '%s' "$GITHUB_SHA" | cut -c1-7)
+          ASSET="usbdiag-v${VERSION}-${SHORT_SHA}.bin"
+          IMAGE="src/cfw/builds/usbdiag/images/usbdiag.bin"
+          mkdir -p release
+          cp "$IMAGE" "release/$ASSET"
+          (cd release && sha256sum "$ASSET" > SHA256SUMS)
+          IMAGE_SHA=$(awk '{print $1}' release/SHA256SUMS)
+          SIZE=$(wc -c < "release/$ASSET")
+          TOOLCHAIN=$(cat /tmp/arm-gcc-version.txt)
+
+          cat > release/RELEASE_NOTES.md <<EOF
+          # usbdiag ${VERSION}
+
+          Template-free, keyless (control-word-0 plaintext) **100%-own** standalone
+          USB-MIDI diagnostic firmware for the Roland TR-8S. No Roland firmware,
+          preset data, key or decryption method is included.
+
+          > \`tr8s-v3.00\` in the source tree names the TR-8S stock update *generation*
+          > this container is packaged to be accepted by -- it is **not** a firmware
+          > lineage. This image is 100%-own code; its own version is **${VERSION}**.
+
+          ## Download
+
+          | file | detail |
+          |---|---|
+          | \`${ASSET}\` | the firmware image (${SIZE} bytes) |
+          | \`SHA256SUMS\` | checksum to verify before flashing |
+
+          - **SHA-256:** \`${IMAGE_SHA}\`
+          - **Source commit:** \`${GITHUB_SHA}\`
+          - **Toolchain (pinned):** \`${TOOLCHAIN}\` (\`${TOOLCHAIN_VER}\`)
+
+          ## Verify
+
+          \`\`\`sh
+          sha256sum -c SHA256SUMS
+          # supply-chain: confirm this file was built by this repo's workflow
+          gh attestation verify ${ASSET} --repo ${GITHUB_REPOSITORY}
+          \`\`\`
+
+          The image is a single-member GNU tar holding our own \`App1_Main\` payload
+          at \`0x60000000\`; no stock template or \`INIT\` preset member is present.
+
+          ## Flash (you do this; no tool here flashes for you)
+
+          Flash through the normal TR-8S update path: SD card **out**, hold **SHIFT**
+          + power on, connect USB, copy the image as \`TR8S_UP.BIN\` to the unit's
+          staging volume, disconnect. **Keep a stock v3.00 update file ready for
+          recovery.**
+
+          ## Safety
+
+          This is the **RAM-only** default: \`POKE\` is limited to SDRAM scratch / SRAM,
+          and \`CALL\` / MMIO writes are compiled out. Read the safety section in
+          [\`docs/guides/usbdiag.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/guides/usbdiag.md)
+          before flashing.
+          EOF
+
+          {
+            echo "asset_name=$ASSET"
+            echo "tag=$EXPECTED_TAG"
+            echo "image_sha256=$IMAGE_SHA"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### usbdiag release candidate"
+            echo "- Asset: \`$ASSET\` ($SIZE bytes)"
+            echo "- SHA-256: \`$IMAGE_SHA\`"
+            echo "- Toolchain: $TOOLCHAIN (pinned $TOOLCHAIN_VER)"
+            echo "- Source commit: \`$GITHUB_SHA\`"
+            echo '```'
+            grep -E '^# (payload|container|metadata|sha256)' /tmp/usbdiag-build.log || cat /tmp/usbdiag-build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: usbdiag-release-files
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'usbdiag-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write        # create the Release
+      id-token: write        # mint the provenance attestation
+      attestations: write    # record the attestation
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@v4
+        with:
+          name: usbdiag-release-files
+          path: release
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-path: release/${{ needs.build.outputs.asset_name }}
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          ASSET: ${{ needs.build.outputs.asset_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "release/$ASSET" "release/SHA256SUMS" --clobber
+            gh release edit "$TAG" --notes-file release/RELEASE_NOTES.md
+          else
+            gh release create "$TAG" "release/$ASSET" "release/SHA256SUMS" \
+              --title "usbdiag ${TAG#usbdiag-v}" \
+              --notes-file release/RELEASE_NOTES.md \
+              --verify-tag
+          fi

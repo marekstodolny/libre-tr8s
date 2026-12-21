@@ -115,9 +115,11 @@ def main(argv=None):
     data = open(raw, "rb").read()
     code_len = len(data)
     data = standalone_pack.pad_payload(data, payload_size)
+    payload_sha = hashlib.sha256(data).hexdigest()
     payload = os.path.join(out, "image.bin")
     open(payload, "wb").write(data)
     print(f"# payload: {code_len} B code, padded to {len(data)} B (stock App1 size) @ 0x{load_addr:08x} (entry _reset)")
+    print(f"# sha256 payload {payload_sha}")
 
     # 4. emulate from the bootloader entry (if the feature declares an emu check)
     emu = feat.get("emu", {}).get("script")
@@ -153,8 +155,9 @@ def main(argv=None):
     log = os.path.join(out, "build.log")
     open(log, "w").write(
         f"payload {len(data)} bytes @ 0x{load_addr:08x}\n"
+        f"payload_sha256 {payload_sha}\n"
         f"container {container}\n"
-        f"sha256 {container_sha}\n"
+        f"container_sha256 {container_sha}\n"
     )
     print("# 100%-own, plaintext (keyless). Owner flashes; no tool does.")
     return 0

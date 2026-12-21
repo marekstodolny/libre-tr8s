@@ -190,7 +190,7 @@ class MonitorGolden(unittest.TestCase):
             self.skipTest("arm-none-eabi-gcc not present")
         from build_body import build_body
         c = os.path.join(HERE, "..", "features", "monitor", "src", "monitor.c")
-        tgt = os.path.join(HERE, "..", "targets", "v3.00")
+        tgt = os.path.join(HERE, "..", "targets", "tr8s-v3.00")
         with tempfile.TemporaryDirectory() as td:
             r = build_body([c], CAVE, tgt, td)
             rebuilt = open(r["bin_path"], "rb").read()
