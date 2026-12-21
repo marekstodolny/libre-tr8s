@@ -18,9 +18,9 @@ within EU law on reverse engineering for maintenance and interoperability.
 
 | Tool | Download | What it is |
 |---|---|---|
-| **usbdiag** | [![usbdiag latest release](https://img.shields.io/github/v/release/marekstodolny/libre-tr8s?filter=usbdiag-v*&label=usbdiag&color=1f6feb)](https://github.com/marekstodolny/libre-tr8s/releases/latest) | Your **first step** on the TR-8S — a 100%-own USB-MIDI diagnostic firmware: a USB interface to poke around the unit (ping, peek, dump). Flash it, then talk to it over USB-MIDI. |
+| **usbdiag** | [![usbdiag latest release](https://img.shields.io/github/v/release/marekstodolny/libre-tr8s?filter=usbdiag-v*&label=usbdiag&color=1f6feb)](https://github.com/marekstodolny/libre-tr8s/releases/latest) | A 100%-own USB-MIDI diagnostic firmware — a USB interface to poke around the unit (ping, peek, dump). |
 
-The badge shows the current version and links to the latest release; browse [all releases](https://github.com/marekstodolny/libre-tr8s/releases).
+**New here? This is your first step** — into the project *and* into reverse-engineering the TR-8S: flash usbdiag, connect over USB-MIDI, and start exploring the hardware. Read the [**usbdiag guide**](docs/guides/usbdiag.md) to get going. (The badge shows the current version and links to the latest release; browse [all releases](https://github.com/marekstodolny/libre-tr8s/releases).)
 
 ## Status at a glance
 
