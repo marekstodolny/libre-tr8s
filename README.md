@@ -7,7 +7,7 @@
 
 **Docs: <https://marekstodolny.github.io/libre-tr8s/>**
 
-**Community fix & patching tools for the Roland TR-8S.**
+**Reverse-engineering, documentation, fixes, mods, patches, and custom firmware for the Roland TR-8S — a community Right-to-Repair project.**
 
 An independent, open toolkit and documentation set built by owners of the Roland TR-8S
 drum machine. Its goal is to keep the instrument fully working — fix known bugs, improve
