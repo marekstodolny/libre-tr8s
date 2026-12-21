@@ -14,6 +14,14 @@ the instrument fully working — fix known bugs, improve day-to-day ergonomics, 
 features — now that the manufacturer's active software support has wound down. The work stays
 within EU law on reverse engineering for maintenance and interoperability.
 
+## Download
+
+| Tool | Download | What it is |
+|---|---|---|
+| **usbdiag** | [![usbdiag latest release](https://img.shields.io/github/v/release/marekstodolny/libre-tr8s?filter=usbdiag-v*&label=usbdiag&color=1f6feb)](https://github.com/marekstodolny/libre-tr8s/releases/latest) | Your **first step** on the TR-8S — a 100%-own USB-MIDI diagnostic firmware: a USB interface to poke around the unit (ping, peek, dump). Flash it, then talk to it over USB-MIDI. |
+
+The badge shows the current version and links to the latest release; browse [all releases](https://github.com/marekstodolny/libre-tr8s/releases).
+
 ## Status at a glance
 
 | Where we are | Status |
