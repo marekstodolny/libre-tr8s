@@ -127,6 +127,19 @@ Copyright (c) 2026 @marekstodolny and contributors, maintainers of libre-tr8s; k
 this repository's own work and grant nothing in Roland's firmware, samples, software or
 trademarks. Contributions: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+## Similar projects and credits
+
+We cross-checked our work against other public Roland reverse-engineering, and built on ideas from
+several of these. Credit where it is due:
+
+- [**edco/mc-101-re**](https://github.com/edco/mc-101-re): start here. Its notes were some of the
+  most useful for getting going on this repo.
+- [edco/mc-107](https://github.com/edco/mc-107)
+- [enorrmann/roland-plugout-reveng](https://github.com/enorrmann/roland-plugout-reveng)
+- [oscairn/RolandRevEng](https://github.com/oscairn/RolandRevEng)
+
+More of them, with what each offers and how we use it, in [Similar projects](docs/similar-projects.md).
+
 ---
 
 *Not affiliated with Roland Corporation. Roland and TR-8S are trademarks of their respective
