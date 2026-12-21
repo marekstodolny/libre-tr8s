@@ -47,19 +47,6 @@ layout from firmware *you* supply, and ship only our own tools. The rules that k
   is recoverable to stock through the manufacturer's normal firmware-update path; keep a clean
   copy of your original update file before you change anything.
 
-## Scope and ceiling
-
-The firmware we rebuild and flash drives two things. Directly, the **ARM application** — the
-sequencer, the UI, MIDI/SysEx, file I/O, and how and when each voice is triggered — all reachable by
-a patch today. Behind it, a separate **BMC DSP** does the actual per-sample sound synthesis.
-
-The DSP is the deeper target, but it isn't off-limits: Roland ships new synthesis models in ordinary
-firmware updates (the CR-78 instruments in v3.00, the FM generator in v2.00), so new DSP sounds do
-arrive through the same update channel we work in. We've
-[decoded the DSP's instruction set](docs/analysis/internals/dsp-instruction-set.md) on real hardware
-and can author and emulate voices offline with the [voice toolkit](docs/dsp/index.md). What's left is
-to deliver synthesis *we* wrote onto the device and hear it — the open frontier, and the 🔴 goal above.
-
 ## Repository layout
 
 ```
@@ -93,27 +80,14 @@ manufacturer's key or ciphertext — never enters the repo. Its layout is docume
 
 ## Safety model
 
-**The tools here read by default.** usbdiag and the other diagnostics dump and inspect; they do
-**not** write boot ROM, NOR, or any flash unless a build is explicitly compiled with a write/flash
-feature turned on. Assume a tool is read-only unless its own build says otherwise.
+1. **Always emulate before flashing** — run the tests offline first.
+2. **Dump everything you can via `usbdiag`** before doing anything serious.
+3. **Be very cautious with boot ROM, flash, and NOR** — you can brick your device.
+4. **Keep a stock firmware nearby** to revert.
+5. **Make changes measurable** — a change must produce something observable (a timestamp, an LED, a byte out, a signal) before it is allowed to become a hypothesis.
 
-Two rules keep flashing from bricking units:
-
-1. **Emulate before flash.** Every change is run against the final patched image bytes in the
-   emulator and must behave correctly there *before* it ever touches hardware.
-2. **One-command revert.** Keep the original update file staged; reverting to stock is a single,
-   rehearsed step, not an improvisation.
-
-A failure must produce an observable signal (a timestamp, an LED, a byte out) before it is
-allowed to become a hypothesis. Guessing at a frozen unit wastes the most time of anything.
-
-**The deeper into the hardware you go, the easier it is to brick.** Flashing an ordinary firmware
-image is the mild end. The real danger is what a tool does once it *has* write access: a bug, a wrong
-address, or invalid use can corrupt flash or the device's boot/recovery firmware — and a damaged boot
-ROM is the one failure the normal update path cannot undo. If you are reverse-engineering, go slowly:
-**dump everything you can first** and keep verified copies off the device, turn on write/flash
-features only when you deliberately intend to, and treat the boot ROM as off-limits — never let a tool
-overwrite it.
+> [!CAUTION]
+> Writing boot ROM, flash, or NOR can brick your unit if you break stock recovery or the bootloader. Our tools disallow this by default — but you, or an AI agent, could still do it, on purpose or by mistake. Be very cautious.
 
 ## Contributing
 
