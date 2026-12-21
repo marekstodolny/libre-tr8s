@@ -9,8 +9,8 @@
 
 **Reverse-engineering, documentation, fixes, mods, patches, and custom firmware for the Roland TR-8S. A community Right-to-Repair project.**
 
-An independent, open toolkit built by owners of the Roland TR-8S drum machine. The goal: keep
-the instrument fully working: fix known bugs, improve day-to-day ergonomics, add owner-defined
+An independent, open toolkit built by owners of the Roland TR-8S drum machine. The goal is to keep
+the instrument fully working: fix known bugs, improve day-to-day ergonomics, and add owner-defined
 features, now that the manufacturer's active software support has wound down. The work stays
 within EU law on reverse engineering for maintenance and interoperability.
 
@@ -23,7 +23,7 @@ within EU law on reverse engineering for maintenance and interoperability.
 
 > [!TIP]
 > **New here? This is your first step** into the project *and* into reverse-engineering the TR-8S: flash usbdiag, connect over USB-MIDI, and start exploring the hardware. 
-> Read the [**usbdiag guide**](docs/guides/usbdiag.md) to get going. (The badge shows the current version and links to the latest release; browse [all releases](https://github.com/marekstodolny/libre-tr8s/releases).)
+> Read the [**usbdiag guide**](docs/guides/usbdiag.md) to get going, or browse [all releases](https://github.com/marekstodolny/libre-tr8s/releases).
 
 ## Status at a glance
 
@@ -103,8 +103,8 @@ manufacturer's key or ciphertext) never enters the repo. Its layout is documente
 
 ## Contributing
 
-New here? Follow [`QUICKSTART.md`](QUICKSTART.md): get the files, verify them, build the products,
-then pick something to work on.
+First time contributing? Follow [`QUICKSTART.md`](QUICKSTART.md): get the files, verify them, build
+the products, then pick something to work on.
 
 Findings belong in the knowledge base with the evidence that supports them, tagged as
 *observed*, *inferred*, or *unknown*. Open questions are tracked, not dropped. Bring your own
