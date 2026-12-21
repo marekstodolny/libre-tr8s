@@ -23,29 +23,13 @@ no longer ships updates.
 
 | Where we are | Status |
 |---|---|
-| Offline toolkit + emulator — file formats, byte-exact repack of your own update, clean-room docs | 🟢 Done |
-| A data-only change on a real unit — opened the hidden [debug menu](docs/analysis/internals/debug-menu.md) | 🟢 Done |
-| Running our own code on the unit — live USB-MIDI [SysEx monitor](docs/analysis/internals/sysex-live-roundtrip.md) (remote peek / poke / call) | 🟢 Done |
-| Decoding the DSP synthesis [instruction set](docs/analysis/internals/dsp-instruction-set.md) — behaviour measured on silicon | 🟢 Done |
-| A DSP [voice toolkit](docs/dsp/index.md) — author, compile & emulate microcode for the synth engine; hardware-sealed wavetable voices | 🟢 Done |
-| DSP packet-packing — denser packets for throughput headroom (AA/AB/AT + immediate overlay + two-transfer TTRR all hardware-confirmed and enabled) ([DSP roadmap](docs/dsp/roadmap.md)) | 🟢 Done |
-| Delay/reverb + bit-shape DSP ops — modulated + fractional (sub-sample) delay, comb/allpass reverb, multi-wavetable, bit/shape + native shift & frexp (hardware-confirmed) ([DSP roadmap](docs/dsp/roadmap.md)) | 🟢 Done |
-| A "hello world" by modifying the original image — `HELLO` on the LCD via a hook into the stock boot ([bare-metal guide](docs/guides/bare-metal-firmware.md)) | 🟢 Done |
-| A "hello world" as a **100% custom image** — our own reset entry at `0x60000000`, no Roland code running; boots **keyless** (no decryption key needed) ([bare-metal guide](docs/guides/bare-metal-firmware.md)) | 🟢 Done |
-| A patch system — apply our changes to a user-supplied image (declarative code-cave + re-pointed call + emulate-first + container repack) | 🟢 Done |
-| First real bug fix or owner feature on the unit | 🟡 In progress |
-| Settling open hardware questions with the live monitor | 🟡 In progress |
-| An extension / feature / modding framework | 🟡 In progress |
-| A full custom-firmware system (a real runtime beyond hello-world) | 🔴 Not yet |
+| **The synth engine, understood** — the drum-synth DSP instruction set decoded on real silicon, plus an offline [voice toolkit](docs/dsp/index.md): author, emulate and hardware-seal voices | 🟢 Done |
+| **Our own code on the unit** — a [100%-custom, keyless standalone firmware](docs/guides/bare-metal-firmware.md) (no Roland code at all) and a patch system that grafts changes into *your* image | 🟢 Done |
+| **Fixes & mods on the real firmware** — owner bug-fixes and features, through an easy, repeatable modding platform | 🟡 In progress |
+| **A full alternative to Roland's firmware** — a complete custom runtime you could daily-drive | 🔴 Not yet |
 
-*The drum-synth DSP engine can't be rewritten by editing the ARM image — but it is **not** a closed
-door: its microcode ships inside the image, its instruction set is now **decoded by hardware
-measurement**, and a [voice toolkit](docs/dsp/index.md) is built — author, compile and emulate
-microcode offline, with hardware-sealed wavetable voices (see
-[Scope and ceiling](#scope-and-ceiling-set-expectations-honestly)).*
-
-→ See **[ROADMAP.md](ROADMAP.md)** for the checklist, [Project status](#project-status) for detail,
-and the [docs](https://marekstodolny.github.io/libre-tr8s/) for depth.
+→ Full checklist in **[ROADMAP.md](ROADMAP.md)**; the [Project status](#project-status) table below
+has the per-area detail, and the [docs](https://marekstodolny.github.io/libre-tr8s/) go deep.
 
 ---
 
