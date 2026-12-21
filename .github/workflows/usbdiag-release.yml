@@ -29,11 +29,14 @@ concurrency:
 
 env:
   # Pinned ARM GNU toolchain -- the published image hash is tied to this exact
-  # compiler. To bump it, change both lines and note the change in the release.
-  TOOLCHAIN_VER: "14.2.rel1"
-  TOOLCHAIN_TARBALL: "arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz"
-  TOOLCHAIN_URL: "https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz"
-  TOOLCHAIN_SHA256: "62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823"
+  # compiler. To bump it, change these four lines and note it in the release.
+  # 16.2.rel1 (GCC 16.2.1) is also what local dev builds use, so the image is
+  # reproducible as local == CI == release. Published on gitlab.arm.com; the
+  # sha256 is from ARM's own .sha256asc companion file.
+  TOOLCHAIN_VER: "16.2.rel1"
+  TOOLCHAIN_TARBALL: "arm-gnu-toolchain-16.2.rel1-x86_64-arm-none-eabi.tar.xz"
+  TOOLCHAIN_URL: "https://gitlab.arm.com/api/v4/projects/10698/packages/generic/gnu-toolchain/16.2.rel1/arm-gnu-toolchain-16.2.rel1-x86_64-arm-none-eabi.tar.xz"
+  TOOLCHAIN_SHA256: "1d5335acd8f4174f7bade99840a136b6996e5c6156147d41356939dc4d13c2d2"
 
 jobs:
   build:
@@ -43,7 +46,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Cache ARM GNU toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/arm-toolchain
+          key: arm-toolchain-${{ env.TOOLCHAIN_VER }}-x86_64-${{ env.TOOLCHAIN_SHA256 }}
+
       - name: Install pinned ARM GNU toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -51,7 +62,9 @@ jobs:
           echo "${TOOLCHAIN_SHA256}  ${TOOLCHAIN_TARBALL}" | sha256sum -c -
           mkdir -p "$HOME/arm-toolchain"
           tar -xf "$TOOLCHAIN_TARBALL" -C "$HOME/arm-toolchain" --strip-components=1
-          echo "$HOME/arm-toolchain/bin" >> "$GITHUB_PATH"
+
+      - name: Add toolchain to PATH
+        run: echo "$HOME/arm-toolchain/bin" >> "$GITHUB_PATH"
 
       - name: Show toolchain version
         run: |
