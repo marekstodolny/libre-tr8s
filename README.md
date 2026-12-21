@@ -59,27 +59,18 @@ emulator, format readers/writers, a SysEx utility), and an **evidence-cited know
 it is *not* — a firmware download, a crack, or a way to pirate sound content — is covered under
 [Ethics and legal](#ethics-and-legal-please-read) above.
 
-## Scope and ceiling (set expectations honestly)
+## Scope and ceiling
 
-The TR-8S splits work between an ARM application processor (the firmware image we analyse) and
-a separate **BMC DSP** co-processor that does the actual per-sample sound synthesis. The DSP's
-voice microcode **does** ship inside the update image (it boot-stages to SDRAM), but editing the
-image does not let you rewrite the synthesis engine directly — the DSP is a *programmable*
-processor reached only at runtime. Recovering what it does is therefore a deeper, hardware-measured
-project, and that work is now substantially done: its [instruction set](docs/analysis/internals/dsp-instruction-set.md)
-has been decoded by measuring the chip on real hardware.
+Two processors set the limits. The **ARM** runs the firmware image we edit, so everything it
+controls is in reach: the sequencer, the UI, MIDI/SysEx, file I/O, and how and when each voice is
+triggered. The **BMC DSP** is a separate chip that does the actual sound synthesis; its microcode
+ships in the image but runs on the DSP at runtime, so you can't rewrite the synthesis engine by
+editing the image. We [decoded its instruction set](docs/analysis/internals/dsp-instruction-set.md)
+on real hardware and built an offline [voice toolkit](docs/dsp/index.md) for it anyway — so the
+synth engine is a separate, harder target, not an off-limits one.
 
-> There is also a third, smaller **panel sub-CPU** (STM32-class) that handles front-panel I/O;
-> its firmware rides inside the same update file and is flashed over an internal UART (see
-> [the sub-CPU page](docs/analysis/internals/sub-cpu.md)). It does
-> not change the modification ceiling described below — the boundary that matters is the ARM↔DSP one.
-
-That means owner modifications can reach **everything the ARM controls** — the sequencer, the
-UI/pages, MIDI and SysEx, file I/O, parameter handling, and *how* and *with what parameters*
-voices are triggered. The synthesis engine itself is the separate, deeper target described above:
-its [voice toolkit](docs/dsp/index.md) is a full offline pipeline (IR, scheduler, assembler,
-bit-exact emulator) with hardware-sealed, runtime-indexed wavetable voices. Large playground on
-the ARM side; a genuine hardware project on the DSP side — not a closed door.
+(A third, smaller [panel sub-CPU](docs/analysis/internals/sub-cpu.md) handles front-panel I/O and
+ships in the same update file; it doesn't move this boundary.)
 
 ## Repository layout
 
