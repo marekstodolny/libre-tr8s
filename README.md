@@ -29,6 +29,10 @@ within EU law on reverse engineering for maintenance and interoperability.
 
 ## Ethics and legal (please read)
 
+This is maintenance work owners do in the open — what one owner learns, another reuses instead of
+re-deriving it alone — and strictly clean-room: we document the device's own data files and firmware
+layout from firmware *you* supply, and ship only our own tools. The rules that keep it clean:
+
 - **No manufacturer intellectual property.** This repository contains **no** firmware files,
   no sound samples, and no source code belonging to Roland Corporation. It holds only our own
   analysis notes, documentation, and independently written tools.
@@ -42,17 +46,6 @@ within EU law on reverse engineering for maintenance and interoperability.
   damaging the device (bricking). **You use these tools entirely at your own risk.** The unit
   is recoverable to stock through the manufacturer's normal firmware-update path; keep a clean
   copy of your original update file before you change anything.
-
-## Why this exists
-
-The TR-8S is a capable instrument owners intend to keep using for years. When the vendor stops
-fixing bugs, the choice is to live with the defects or repair the device ourselves — carefully and
-in the open, so what one owner learns another can reuse instead of everyone re-deriving the same
-facts alone. In practice that means **clean-room documentation** of the TR-8S's own data files and
-firmware layout (from static analysis of firmware *you* supply), **host-side tools** (an offline
-emulator, format readers/writers, a SysEx utility), and an **evidence-cited knowledge base**. What
-it is *not* — a firmware download, a crack, or a way to pirate sound content — is covered under
-[Ethics and legal](#ethics-and-legal-please-read) above.
 
 ## Scope and ceiling
 
