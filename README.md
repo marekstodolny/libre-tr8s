@@ -1,5 +1,10 @@
 # libre-tr8s
 
+<p align="center">
+  <img src="docs/assets/img/libre-tr8s-header.jpg" width="840"
+       alt="Roland TR-8S front panel; its LCD shows the libre-tr8s monitor firmware splash reading 'libre-tr8s   mon 0.1 r3.00' — our own code running on a real unit.">
+</p>
+
 **Docs: <https://marekstodolny.github.io/libre-tr8s/>**
 
 **Community fix & patching tools for the Roland TR-8S.**
@@ -98,12 +103,10 @@ has been decoded by measuring the chip on real hardware.
 
 That means owner modifications can reach **everything the ARM controls** — the sequencer, the
 UI/pages, MIDI and SysEx, file I/O, parameter handling, and *how* and *with what parameters*
-voices are triggered — while the drum-synthesis engine itself is not rewritten by image editing.
-That engine is a separate, deeper target: its instruction set is now decoded (hardware-measured)
-and a [voice toolkit](docs/dsp/index.md) to author, compile and emulate microcode for it is built —
-the full pipeline (IR, scheduler, assembler, bit-exact emulator) with hardware-sealed voices,
-including runtime-indexed wavetable lookup. Large playground on the ARM side; a genuine hardware
-project on the DSP side — not a closed door.
+voices are triggered. The synthesis engine itself is the separate, deeper target described above:
+its [voice toolkit](docs/dsp/index.md) is a full offline pipeline (IR, scheduler, assembler,
+bit-exact emulator) with hardware-sealed, runtime-indexed wavetable voices. Large playground on
+the ARM side; a genuine hardware project on the DSP side — not a closed door.
 
 ## Repository layout
 
