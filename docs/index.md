@@ -5,7 +5,7 @@ nav_order: 1
 
 # libre-tr8s
 
-Community fix & patching tools for the Roland TR-8S — documentation.
+Reverse-engineering, documentation, fixes, mods, patches, and custom firmware for the Roland TR-8S.
 
 > Independent, owner-run, Right-to-Repair project. Not affiliated with Roland.
 > No firmware, samples, or manufacturer code here — see the publishing policy.

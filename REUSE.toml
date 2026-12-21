@@ -15,9 +15,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
-# Code that may be combined with differently licensed kernel code.
-[[annotations]]
-path = ["src/device/**", "src/patching/**"]
-precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>"
-SPDX-License-Identifier = "MPL-2.0"
+# MPL-2.0 is kept in LICENSES/ in reserve. If a file must be combined with
+# differently-licensed kernel code (e.g. uT-Kernel under the T-License), mark that
+# file with its own `SPDX-License-Identifier: MPL-2.0` header; it overrides the GPL
+# default above. No file needs it today, so no path is annotated here.

@@ -1,6 +1,6 @@
 ---
 title: DSP program runtime
-summary: "How the TR-8S loads and runs its BMC DSP programs — where the program image lives (and why it is not in the application update), how voice and effect parameters reach the DSP, and the one substitution path that needs no new firmware delivery."
+summary: "How the TR-8S loads and runs its BMC DSP programs — where the program image lives (inside the application image, as a program bank), how voice and effect parameters reach the DSP, and the one substitution path that needs no new firmware delivery."
 status: draft
 sources:
   - our static analysis of the v3.00 application image (CORE0 main, 0x60000000–0x6026afc0)
@@ -21,20 +21,24 @@ the path, not a recipe; several links in it live in firmware we do not have and 
 
 ## Where the DSP program image lives
 
-**Not in the application update.** The decrypted application image is the CORE0 main program only.
-The update package carries the application and an init-parameter blob and **no DSP firmware at all**:
-the DSP program image and its loader are a separate on-device component (the "C1" side — the DSP
-cluster's own program memory, staged from device flash and TCM, not from the update container).
+**In the application image, as a program bank.** The DSP's synthesis programs ship inside the
+decrypted CORE0 application (the ARM member of the update package) as a marker-framed program bank —
+*not* in the external wave/sample storage. What is zero-filled at boot is the DSP's own program-RAM
+**aperture**: the scatter-load leaves that window as BSS and the loader fills it at runtime by copying
+from the in-image bank. The program *source* travels in the update; only the runtime copy lives in the
+aperture — which is what earlier made the bank look absent from the update.
 
-This is an important correction to the intuition that "the DSP program ships in the image." It does
-ship *on the device* (it is not streamed from the external wave/sample storage), but it is **not**
-part of any update file we can currently rebuild. The application image's own boot scatter-load table
-even leaves the window where the DSP source blocks would live as zero-filled BSS — it is populated at
-runtime from the separate component, not by the application image.
+That Roland ships DSP programs this way is observable across versions. Firmware **v3.00** added the
+CR-78 modelled instruments (and a chromatic 808-bass variant) as **new programs in this bank**: new
+program-table labels and voice frames that are absent from v2.51. This is the DSP side of the feature
+the [version history](../../concepts/version-history.md) records as "the modelled instruments
+themselves are code and wave data" — so a new or changed voice is a change to bytes that live in an
+update we can rebuild.
 
 - **observed:** the application image contains the DSP driver's diagnostic strings
   (`CORE1_DSPEnable`, `VerifyProg`, `VerifyDrProg`) as unreferenced rodata — no code in the
-  application points at them. The loader that uses them is in the DSP-side image, not here.
+  application points at them. The loader that uses them runs on the DSP-cluster (C1) side, not in the
+  CORE0 code here (its program memory is boot-staged, but the program bank it loads is the in-image one above).
 - **inferred (from the same-silicon sibling):** at boot the loader copies each program block into a
   per-DSP **program aperture** and verifies it by read-back (copy-then-compare); a per-DSP control
   block page-maps the program and an enable step starts the cores. Effects and some voices are
