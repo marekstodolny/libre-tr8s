@@ -20,7 +20,10 @@ within EU law on reverse engineering for maintenance and interoperability.
 |---|---|---|
 | **usbdiag** | [![usbdiag latest release](https://img.shields.io/github/v/release/marekstodolny/libre-tr8s?filter=usbdiag-v*&label=usbdiag&color=1f6feb)](https://github.com/marekstodolny/libre-tr8s/releases/latest) | A 100%-own USB-MIDI diagnostic firmware — a USB interface to poke around the unit (ping, peek, dump). |
 
-**New here? This is your first step** — into the project *and* into reverse-engineering the TR-8S: flash usbdiag, connect over USB-MIDI, and start exploring the hardware. Read the [**usbdiag guide**](docs/guides/usbdiag.md) to get going. (The badge shows the current version and links to the latest release; browse [all releases](https://github.com/marekstodolny/libre-tr8s/releases).)
+
+> [!TIP]
+> **New here? This is your first step** into the project *and* into reverse-engineering the TR-8S: flash usbdiag, connect over USB-MIDI, and start exploring the hardware. 
+> Read the [**usbdiag guide**](docs/guides/usbdiag.md) to get going. (The badge shows the current version and links to the latest release; browse [all releases](https://github.com/marekstodolny/libre-tr8s/releases).)
 
 ## Status at a glance
 
@@ -104,8 +107,8 @@ New here? Follow [`QUICKSTART.md`](QUICKSTART.md): get the files, verify them, b
 then pick something to work on.
 
 Findings belong in the knowledge base with the evidence that supports them, tagged as
-*observed*, *inferred*, or *unknown* — not as unsourced claims. Open questions are tracked, not
-quietly dropped. Bring your own firmware; never commit one.
+*observed*, *inferred*, or *unknown*. Open questions are tracked, not dropped. Bring your own
+firmware; never commit one.
 
 ## Licence
 
