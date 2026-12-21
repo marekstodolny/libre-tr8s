@@ -57,8 +57,9 @@ libre-tr8s/
   src/                                      our tooling:
     formats/                                  readers/writers, incl. the Rust tr8s-core crate
     emulator/                                 the function-level emulator (offline testing)
+    dsp/                                      the DSP voice toolkit (assembler, emulator, voices)
+    cfw/                                      our own firmware — standalone images, patches, usbdiag + monitor
     analysis/                                 graduated analysis tools
-    device/ · patching/                       firmware-side and patch code
   tools/                                    supporting scripts (docs preview, …)
   agents/                                   the analysis-pipeline harness
   artifacts/                                BYO firmware + built products — git-ignored (only MANIFEST tracked)
