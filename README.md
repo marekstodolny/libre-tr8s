@@ -93,7 +93,11 @@ manufacturer's key or ciphertext — never enters the repo. Its layout is docume
 
 ## Safety model
 
-Two rules keep this from bricking units:
+**The tools here read by default.** usbdiag and the other diagnostics dump and inspect; they do
+**not** write boot ROM, NOR, or any flash unless a build is explicitly compiled with a write/flash
+feature turned on. Assume a tool is read-only unless its own build says otherwise.
+
+Two rules keep flashing from bricking units:
 
 1. **Emulate before flash.** Every change is run against the final patched image bytes in the
    emulator and must behave correctly there *before* it ever touches hardware.
@@ -102,6 +106,14 @@ Two rules keep this from bricking units:
 
 A failure must produce an observable signal (a timestamp, an LED, a byte out) before it is
 allowed to become a hypothesis. Guessing at a frozen unit wastes the most time of anything.
+
+**The deeper into the hardware you go, the easier it is to brick.** Flashing an ordinary firmware
+image is the mild end. The real danger is what a tool does once it *has* write access: a bug, a wrong
+address, or invalid use can corrupt flash or the device's boot/recovery firmware — and a damaged boot
+ROM is the one failure the normal update path cannot undo. If you are reverse-engineering, go slowly:
+**dump everything you can first** and keep verified copies off the device, turn on write/flash
+features only when you deliberately intend to, and treat the boot ROM as off-limits — never let a tool
+overwrite it.
 
 ## Contributing
 
