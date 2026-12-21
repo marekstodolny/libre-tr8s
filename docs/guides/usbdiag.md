@@ -32,6 +32,21 @@ diagnostic protocol over USB-MIDI SysEx.
 > [Update procedure](update-procedure.md). Owner flashes; no tool in this repo
 > performs the physical flash.
 
+## Get it: download and flash
+
+Most people never build anything — download the released image and flash it:
+
+1. **Download** the latest `usbdiag` image (the `.bin` asset) from the
+   [releases page](https://github.com/marekstodolny/libre-tr8s/releases/latest).
+2. **Flash it** onto your own unit through the normal Roland update path — see
+   [Update procedure](update-procedure.md) and [Safety and recovery](safety-and-recovery.md).
+   You flash it yourself; no tool here performs the physical flash, and re-flashing the stock
+   update always restores normal operation.
+3. **Talk to it** from your computer over USB-MIDI with the Python host CLI — see
+   [Host CLI](#host-cli) below.
+
+Prefer to build it yourself instead? See [Build from source](#build-from-source-optional).
+
 ## Safety model
 
 The **default build is deliberately RAM-only** and cannot write persistent
@@ -54,44 +69,6 @@ storage:
 uploaded code. Either can erase or corrupt boot flash, the NOR sample store, or
 an SD card, and can hang peripherals. The compiler emits a `#warning` in an
 unsafe build.
-
-## Build and flash (key-free, template-free)
-
-Building the standalone image uses **no key, no crypto, and no update-file
-template**:
-
-```sh
-python3 -I src/cfw/tools/build_standalone.py \
-    src/cfw/builds/usbdiag/build.json
-```
-
-What the build does:
-
-1. Compiles `src/cfw/runtime/crt0_standalone.s` plus the feature's C sources and
-   links them flat at `0x60000000`.
-2. Pads the payload to the stock App1 payload size (`0x26AFC0`, a target fact;
-   the updater rejects an App1 member that is far smaller than stock).
-3. Writes its own GNU tar
-   ([`standalone_pack.py`](../../src/cfw/tools/standalone_pack.py)) containing
-   one `App1_Main` member with our own metadata and a **control-word-0 plaintext
-   header/trailer** (`crypto_ctrl = 0`), which the unit loads verbatim without
-   the 3DES key. The trailer carries the recovery updater's required 16-byte
-   `Roland RPG42_C0A` build-stamp prefix followed by our own build ID; no stock
-   template, `INIT` preset member, or manufacturer payload/preset data is
-   copied in. The updater accepts an App1-only tar and skips the optional
-   `INIT` member when it is absent; see
-   [Recovery updater](../analysis/internals/recovery-updater.md) for the
-   member/prefix details.
-
-The result is written to
-`src/cfw/builds/usbdiag/images/usbdiag.bin` (with intermediates and
-the log under its `build/` directory; all ignored by git), and its SHA-256 is
-printed. You flash that file yourself. The build does not ship or embed any
-Roland firmware, preset data, or key.
-
-**Hardware-verified 2026-12-21:** the template-free single-member container
-(`crypto_ctrl = 0`) flashed via the normal update path and booted; USB-MIDI
-`PING`/`STATUS` and the read-only `SPIFLASH` read answered normally.
 
 ## Protocol overview
 
@@ -164,6 +141,45 @@ mock test needs no device or MIDI backend:
 ```sh
 python3 -I src/cfw/host/usbdiag_host.py selftest
 ```
+
+## Build from source (optional)
+
+Most users don't need this — download the released image above and flash it. Build from source
+only if you're modifying `usbdiag` or developing a feature. It uses **no key, no crypto, and no
+update-file template**:
+
+```sh
+python3 -I src/cfw/tools/build_standalone.py \
+    src/cfw/builds/usbdiag/build.json
+```
+
+What the build does:
+
+1. Compiles `src/cfw/runtime/crt0_standalone.s` plus the feature's C sources and
+   links them flat at `0x60000000`.
+2. Pads the payload to the stock App1 payload size (`0x26AFC0`, a target fact;
+   the updater rejects an App1 member that is far smaller than stock).
+3. Writes its own GNU tar
+   ([`standalone_pack.py`](../../src/cfw/tools/standalone_pack.py)) containing
+   one `App1_Main` member with our own metadata and a **control-word-0 plaintext
+   header/trailer** (`crypto_ctrl = 0`), which the unit loads verbatim without
+   the 3DES key. The trailer carries the recovery updater's required 16-byte
+   `Roland RPG42_C0A` build-stamp prefix followed by our own build ID; no stock
+   template, `INIT` preset member, or manufacturer payload/preset data is
+   copied in. The updater accepts an App1-only tar and skips the optional
+   `INIT` member when it is absent; see
+   [Recovery updater](../analysis/internals/recovery-updater.md) for the
+   member/prefix details.
+
+The result is written to
+`src/cfw/builds/usbdiag/images/usbdiag.bin` (with intermediates and
+the log under its `build/` directory; all ignored by git), and its SHA-256 is
+printed. You flash that file yourself. The build does not ship or embed any
+Roland firmware, preset data, or key.
+
+**Hardware-verified 2026-12-21:** the template-free single-member container
+(`crypto_ctrl = 0`) flashed via the normal update path and booted; USB-MIDI
+`PING`/`STATUS` and the read-only `SPIFLASH` read answered normally.
 
 ## How it is tested
 
