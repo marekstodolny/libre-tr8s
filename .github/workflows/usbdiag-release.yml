@@ -207,6 +207,7 @@ jobs:
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}   # publish job has no checkout; let gh target the repo via the API
           TAG: ${{ needs.build.outputs.tag }}
           ASSET: ${{ needs.build.outputs.asset_name }}
         shell: bash
@@ -218,6 +219,5 @@ jobs:
           else
             gh release create "$TAG" "release/$ASSET" "release/SHA256SUMS" \
               --title "usbdiag ${TAG#usbdiag-v}" \
-              --notes-file release/RELEASE_NOTES.md \
-              --verify-tag
+              --notes-file release/RELEASE_NOTES.md
           fi
