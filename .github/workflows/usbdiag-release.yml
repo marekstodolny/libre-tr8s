@@ -111,9 +111,9 @@ jobs:
           cat > release/RELEASE_NOTES.md <<EOF
           # usbdiag ${VERSION}
 
-          Template-free, keyless (control-word-0 plaintext) **100%-own** standalone
-          USB-MIDI diagnostic firmware for the Roland TR-8S. No Roland firmware,
-          preset data, key or decryption method is included.
+          Template-free, not encrypted, flashable **100%-own** standalone USB-MIDI
+          diagnostic and dumper firmware for the Roland TR-8S. No Roland firmware
+          or IP is included.
 
           > \`tr8s-v3.00\` in the source tree names the TR-8S stock update *generation*
           > this container is packaged to be accepted by -- it is **not** a firmware
