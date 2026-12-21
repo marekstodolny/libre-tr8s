@@ -63,6 +63,11 @@ DISASM_RUN = 20           # a block of this many disasm-looking lines -> REVIEW
 HEXBLOB_RUN = 8           # a run of this many raw-hex lines -> REVIEW
 ARTIFACTS_ALLOWED = {"artifacts/MANIFEST", "artifacts/README.md"}
 MAX_BINARY_BYTES = 2048   # an unexplained binary file larger than this -> HARD
+# documentation images are allowed, but ONLY under docs/assets/ (scoped: a stray binary
+# anywhere else is still HARD-blocked, and the firmware/sample HARD_EXT list above still
+# fires even here, so a .wav/.bin can't ride in as an "image").
+DOC_IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
+DOC_IMAGE_DIR = "docs/assets/"
 
 
 def staged_paths() -> list[str]:
@@ -144,10 +149,12 @@ def scan(path: str, data: bytes) -> list[tuple[str, str]]:
 
     # 2. binary blob that isn't an expected text/patch type
     if is_binary(data):
-        if ext not in TEXT_EXT and ext not in {".bsdiff", ".xdelta"} and len(data) > MAX_BINARY_BYTES:
+        allowed_doc_image = ext in DOC_IMAGE_EXT and norm.startswith(DOC_IMAGE_DIR)
+        if (ext not in TEXT_EXT and ext not in {".bsdiff", ".xdelta"}
+                and not allowed_doc_image and len(data) > MAX_BINARY_BYTES):
             findings.append(("HARD",
                 f"binary file, {len(data)} bytes, unexpected type — may be firmware/sample/asset"))
-        # binary patch files are allowed; don't text-scan them
+        # binary patch files and docs/assets/ images are allowed; don't text-scan them
         return findings
 
     text = data.decode("utf-8", errors="replace")

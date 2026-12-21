@@ -29,6 +29,11 @@ disassembly, samples, or keys.
 - **Clean-room documentation** — descriptions of the update-file structure, the memory map, the
   record/container layouts, and the MIDI/SysEx protocol, **written in our own words**. Short
   illustrative snippets as evidence are fine; wholesale dumps are not (see below).
+- **Our own documentation images** — photos we took of our own unit, and screenshots of our own
+  tools, kept under `docs/assets/`: e.g. our firmware's splash on the device, the emulator, or
+  diagrams. A photo of the hardware is descriptive use of the product, not a copy of its software;
+  no Roland firmware bytes, sound samples or UI assets belong in one. (The guard allows image
+  types only under `docs/assets/`.)
 - **Facts about the hardware** — addresses, offsets, struct/field layouts, register maps, and the
   **DSP's instruction set** (opcode/field encodings and what each instruction computes). These
   describe the *silicon*, like a datasheet; they are facts, not Roland's creative expression, and

@@ -7,8 +7,9 @@ Findings belong in the knowledge base with the evidence behind them, tagged *obs
 ## Licence of contributions
 
 Your contribution is licensed under the licence of the area it lands in (see `LICENSE`):
-documentation under CC-BY-SA-4.0, `src/device/` and `src/patching/` under MPL-2.0, everything
-else under GPL-3.0-or-later.
+documentation under CC-BY-SA-4.0, and all code - firmware, DSP toolkit and every tool - under
+GPL-3.0-or-later. (MPL-2.0 is held in reserve for any file that must combine with
+differently-licensed kernel code such as uT-Kernel, marked on that file when it happens.)
 
 In addition, by submitting a contribution you grant the project owner the right to relicense it,
 alone or together with the rest of the project, under any other licence, including a licence
