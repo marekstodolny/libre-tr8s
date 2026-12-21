@@ -25,11 +25,10 @@ no longer ships updates.
 |---|---|
 | **The synth engine, understood** — the drum-synth DSP instruction set decoded on real silicon, plus an offline [voice toolkit](docs/dsp/index.md): author, emulate and hardware-seal voices | 🟢 Done |
 | **Our own code on the unit** — a [100%-custom, keyless standalone firmware](docs/guides/bare-metal-firmware.md) (no Roland code at all) and a patch system that grafts changes into *your* image | 🟢 Done |
-| **Fixes & mods on the real firmware** — owner bug-fixes and features, through an easy, repeatable modding platform | 🟡 In progress |
+| **Fixes & mods on the real firmware** — first up: a patch to fix **folder sample import** on firmware 3.00; then owner features and an easy, repeatable modding platform | 🟡 In progress |
 | **A full alternative to Roland's firmware** — a complete custom runtime you could daily-drive | 🔴 Not yet |
 
-→ [Where we're headed](#project-status) is just below; the full checklist lives in
-**[ROADMAP.md](ROADMAP.md)**, and the [docs](https://marekstodolny.github.io/libre-tr8s/) go deep.
+→ Full checklist in **[ROADMAP.md](ROADMAP.md)**, and the [docs](https://marekstodolny.github.io/libre-tr8s/) go deep.
 
 ---
 
@@ -122,22 +121,6 @@ repo's clean-room line, bulky intermediate outputs, and the analysis-pipeline ru
 *learned* there is written up clean-room in `docs/`; what is *done* there — anything touching the
 manufacturer's key or ciphertext — never enters the repo. Its layout is documented in a
 `local/README.md` that is itself git-ignored.
-
-## Project status
-
-**Current goal:** turn the foothold into the first real fix or feature. Running our own code is done
-at every level now — a visual change in the stock image, a patch system that applies our changes to
-a user's image, and a 100%-custom image that boots with no Roland code and no decryption key. From
-here, fixes and features are ordinary emulator-gated edit cycles; the live monitor settles the
-remaining hardware questions.
-
-The path from here:
-
-- **Now** — ship the first bug-fix patch: **importing folders of samples**, for firmware **3.00**.
-- **Next** — owner mods, and an easy-to-use modding / patching platform.
-- **Then** — a full 100%-custom firmware: a complete alternative to Roland's.
-
-→ Full per-area checklist (done, near-term, longer-term) in **[ROADMAP.md](ROADMAP.md)**.
 
 ## Safety model
 
