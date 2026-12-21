@@ -9,15 +9,10 @@
 
 **Reverse-engineering, documentation, fixes, mods, patches, and custom firmware for the Roland TR-8S — a community Right-to-Repair project.**
 
-An independent, open toolkit and documentation set built by owners of the Roland TR-8S
-drum machine. Its goal is to keep the instrument fully working — fix known bugs, improve
-day-to-day ergonomics, and add owner-defined features — now that the manufacturer's active
-software support has wound down.
-
-This project works in the spirit of the **Right to Repair**, and within EU law on reverse
-engineering for maintenance and interoperability. We believe the owner of a piece of
-hardware should be able to repair it and adapt it to their own needs when the manufacturer
-no longer ships updates.
+An independent, open toolkit built by owners of the Roland TR-8S drum machine. The goal: keep
+the instrument fully working — fix known bugs, improve day-to-day ergonomics, add owner-defined
+features — now that the manufacturer's active software support has wound down. The work stays
+within EU law on reverse engineering for maintenance and interoperability.
 
 ## Status at a glance
 
