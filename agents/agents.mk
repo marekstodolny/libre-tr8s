@@ -14,7 +14,7 @@ AGENTS_DAILY_CAP ?= $(shell python3 -I -c 'import tomllib; print(tomllib.load(op
 # Hard pre-flight floor (USD): dispatch claims nothing while the live DeepSeek balance is
 # below this. Checked by agents/bin/check-balance; the queue reads AGENTS_MIN_BALANCE.
 AGENTS_MIN_BALANCE ?= $(shell python3 -I -c 'import tomllib; print(tomllib.load(open("agents/roles.toml","rb"))["defaults"]["min_balance_usd"])' 2>/dev/null || echo 1.0)
-DISPATCH_BATCH   ?= 3
+DISPATCH_BATCH   ?= 8
 # Default message count for `agents-thread` (show a thread's latest N messages).
 MESSAGES         ?= 5
 # T3CODE_WORKFLOWS is ignored by the server — workflows load from $(T3_HOME)/workflows
