@@ -50,24 +50,14 @@ no longer ships updates.
 
 ## Why this exists
 
-The TR-8S is a capable instrument that owners intend to keep using for many years. When the
-vendor stops fixing bugs, the choices are to live with the defects or to repair the device
-ourselves. This project is the second choice, done carefully and in the open, so that what one
-owner learns another owner can reuse — instead of everyone re-deriving the same facts alone.
-
-## What this is / isn't
-
-**It is:**
-- documentation of the TR-8S's own data files (patterns, kits, tones, samples) and its
-  firmware layout, derived by our own static analysis of firmware *you* supply;
-- host-side tools: a function-level emulator for testing changes offline, format
-  readers/writers, and a SysEx utility;
-- a disciplined, evidence-cited knowledge base so findings accumulate instead of evaporating.
-
-**It isn't:**
-- a firmware download, a crack, or a redistribution of anything Roland owns;
-- a way to pirate sound content;
-- a product with any warranty or guarantee of fitness.
+The TR-8S is a capable instrument owners intend to keep using for years. When the vendor stops
+fixing bugs, the choice is to live with the defects or repair the device ourselves — carefully and
+in the open, so what one owner learns another can reuse instead of everyone re-deriving the same
+facts alone. In practice that means **clean-room documentation** of the TR-8S's own data files and
+firmware layout (from static analysis of firmware *you* supply), **host-side tools** (an offline
+emulator, format readers/writers, a SysEx utility), and an **evidence-cited knowledge base**. What
+it is *not* — a firmware download, a crack, or a way to pirate sound content — is covered under
+[Ethics and legal](#ethics-and-legal-please-read) above.
 
 ## Scope and ceiling (set expectations honestly)
 
