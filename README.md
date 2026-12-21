@@ -61,18 +61,16 @@ it is *not* — a firmware download, a crack, or a way to pirate sound content �
 
 ## Scope and ceiling
 
-The update file we rebuild and flash is the **ARM application only** — it carries no DSP firmware.
-Patching it reaches everything the ARM controls: the sequencer, the UI, MIDI/SysEx, file I/O, and
-how and when each voice is triggered.
+The firmware we rebuild and flash drives two things. Directly, the **ARM application** — the
+sequencer, the UI, MIDI/SysEx, file I/O, and how and when each voice is triggered — all reachable by
+a patch today. Behind it, a separate **BMC DSP** does the actual per-sample sound synthesis.
 
-The **BMC DSP** that does the actual sound synthesis runs a separate program the device stages from
-its own flash, not from any update we can rebuild. We've
-[decoded its instruction set](docs/analysis/internals/dsp-instruction-set.md) on real hardware and
-can author and emulate voices offline with the [voice toolkit](docs/dsp/index.md) — but getting the
-device to *play* one is the open frontier, blocked by delivery rather than understanding: the update
-carries no DSP program, a live poke into the running program is refreshed away within about a second,
-and the audio leaves the DSP over a hardware serial path with no buffer to patch. **That's the
-ceiling: we can design synthesis, but can't yet deliver it to the chip.**
+The DSP is the deeper target, but it isn't off-limits: Roland ships new synthesis models in ordinary
+firmware updates (the CR-78 instruments in v3.00, the FM generator in v2.00), so new DSP sounds do
+arrive through the same update channel we work in. We've
+[decoded the DSP's instruction set](docs/analysis/internals/dsp-instruction-set.md) on real hardware
+and can author and emulate voices offline with the [voice toolkit](docs/dsp/index.md). What's left is
+to deliver synthesis *we* wrote onto the device and hear it — the open frontier, and the 🔴 goal above.
 
 ## Repository layout
 
