@@ -183,7 +183,7 @@ jobs:
           path: release
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: release/${{ needs.build.outputs.asset_name }}
 
