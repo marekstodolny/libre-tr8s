@@ -1,0 +1,68 @@
+name: pages
+# Builds the Jekyll docs site AND the Vite flasher, and deploys both to GitHub
+# Pages as one site (flasher served at /libre-tr8s/flasher/).
+#
+# Requires the repo's Pages source to be set to "GitHub Actions"
+# (Settings -> Pages -> Build and deployment -> Source). Until then this builds
+# but the deploy step will no-op/fail; flip the source, then run this workflow.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; let a running deploy finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          static_site_generator: jekyll
+
+      - name: Build docs (Jekyll)
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./docs
+          destination: ./_site
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build flasher
+        working-directory: flasher
+        run: |
+          npm ci
+          npm run build
+
+      - name: Place flasher at /flasher
+        run: |
+          mkdir -p _site/flasher
+          cp -R flasher/dist/. _site/flasher/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
