@@ -58,8 +58,9 @@ export async function loadFirmware(): Promise<FirmwareTarget[]> {
   return out;
 }
 
-// The mod catalog is generated at build time from flasher/bases/*.json and
-// flasher/mods/*/ (see tools/gen-manifest.mjs) — nothing here is hand-maintained.
+// The mod catalog is generated at build time from the CFW build tree
+// (src/cfw/targets/*/target.json + src/cfw/builds/*/ with a bps block, see
+// tools/gen-manifest.mjs) — nothing here is hand-maintained.
 export async function loadCatalog(): Promise<Catalog> {
   const r = await fetch(`${import.meta.env.BASE_URL}manifest.json`);
   if (!r.ok) throw new Error("manifest " + r.status);

@@ -14,6 +14,8 @@ the instrument fully working: fix known bugs, improve day-to-day ergonomics, and
 features, now that the manufacturer's active software support has wound down. The work stays
 within EU law on reverse engineering for maintenance and interoperability.
 
+## [⚡ Flash any firmware/mods with this tool](https://marekstodolny.github.io/libre-tr8s/flasher/)
+
 ## Download
 
 | Tool | Download | What it is |

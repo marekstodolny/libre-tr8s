@@ -3,7 +3,7 @@ dist/
 .impeccable/
 *.log
 
-# Generated at build from bases/*.json and mods/*/ by tools/gen-manifest.mjs.
+# Generated at build from the CFW build tree (src/cfw) by tools/gen-manifest.mjs.
 # The source of truth is committed; these outputs are not.
 public/manifest.json
 public/mods/

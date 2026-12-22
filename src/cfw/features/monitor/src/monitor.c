@@ -38,7 +38,7 @@ STOCK_DECL(record_release);              /* 0x6007994c  dtor(obj2) */
 STOCK_DECL(msgblock_release_079924);     /* 0x60079924  dtor(obj1) */
 STOCK_DECL(sysex_dispatch_veneer);       /* 0x60079b72  veneer -> TCM 0x01008754 */
 
-#define MON_VER 0x0320                   /* C monitor, merged gates; PING build marker */
+#define MON_VER 0x0400                   /* C monitor, merged gates; PING build marker */
 
 #define REG(a) (*(volatile uint32_t *)(uint32_t)(a))
 

@@ -4,7 +4,7 @@
     emu_check.py <patched_image> [profile]
 
 Enters the cave with a PING and a SDRAM PEEK, stubs the stock host-path calls to
-capture the reply, and asserts: PING carries the build marker 0x0320, and PEEK
+capture the reply, and asserts: PING carries the build marker 0x0400, and PEEK
 returns a well-formed reply. No firmware is shipped and no ASM oracle is used -- it
 runs on the user's own patched image at build time. Prints PASS last on success.
 """
@@ -74,7 +74,7 @@ def main(argv):
         return 2
     image = argv[1]
     ping = run_case(image, frame(0x00, []))
-    if ping != bytes([0xF0, 0x7D, 0x00, 0x03, 0x02, 0x00, 0xF7]):
+    if ping != bytes([0xF0, 0x7D, 0x00, 0x04, 0x00, 0x00, 0xF7]):
         print(f"FAIL ping marker: {ping.hex() if ping else None}")
         return 1
     peek = run_case(image, frame(0x01, nib((0x60000000).to_bytes(4, "big"))
@@ -84,7 +84,7 @@ def main(argv):
             and peek[-1] == 0xF7):
         print(f"FAIL peek reply: {peek.hex() if peek else None}")
         return 1
-    print("emulate: ping marker 0x0320 ok; peek well-formed")
+    print("emulate: ping marker 0x0400 ok; peek well-formed")
     print("PASS")
     return 0
 

@@ -35,8 +35,11 @@ this repo.
   layout, and a trimmed symbol table of only the stock addresses the features use.
 - `tools/` — `build_body` (compile+link a graft blob), `plaintext_inject`
   (patch a decrypted image), `keyless_pack` (plaintext container), `apply`
-  (end-to-end graft build), `build_standalone` (100%-own standalone image).
-- `builds/<name>/` — a target × feature composition with its version.
+  (end-to-end graft build), `build_standalone` (100%-own standalone image),
+  `make_bps` (a clean binary diff for publishing a mod — see below).
+- `builds/<name>/` — a target × feature composition with its version. May carry a
+  `bps` block in its `build.json` and a committed `bps/patch.bps` (+ `bps/NOTE.md`)
+  to publish the build as a mod in the browser flasher.
 - `host/` — host clients (`tr8s_monitor.py`, `usbdiag_host.py`).
 - `tests/` — self-contained: they load only our compiled body into an emulator
   or exercise host protocol mocks. No firmware image is needed or shipped.
@@ -59,6 +62,35 @@ The first public standalone image is **`usbdiag`** — see
 [`features/usbdiag/`](features/usbdiag/README.md). It is keyless, RAM-only by
 default, and exposes a USB-MIDI diagnostic protocol plus read-only dumps and a
 passive panel-input listener.
+
+## Mods — publishable BPS diffs (optional add-on)
+
+A build can also be published as a **mod**: a clean binary diff the browser
+flasher ([`../../flasher`](../../flasher)) applies to a user's own stock update
+file. This is opt-in — a build declares a `bps` block in its `build.json` and
+commits `bps/patch.bps`; builds without one publish nothing.
+
+Unlike the keyless flash path above, a mod lives in the **encrypted** update-file
+domain, because that is what a TR-8S owner downloads and flashes:
+
+```
+stock TR8S_UP.bin (encrypted, BYO)
+  -> decrypt -> build + inject -> re-encrypt -> repack   (local; needs the key, off-repo)
+  -> modded TR8S_UP.bin (encrypted)
+  -> make_bps.py <stock> <modded> -o builds/<b>/bps/patch.bps
+```
+
+`make_bps.py` uses **no key** — it only diffs the two update files. The published
+`.bps` stores only the changed bytes (our own code, re-encrypted) and is **keyless
+to apply**: the browser copies unchanged ciphertext straight from the user's file
+and never decrypts. The build's `bps.result_sha256` is the integrity gate,
+re-verified in the browser. The base fingerprints the mod applies against live in
+its target's `fingerprints.update_file`. `flasher/tools/gen-manifest.mjs` scans
+`targets/` + `builds/` and generates the flasher's `manifest.json`; there is no
+hand-maintained catalog.
+
+See a mod's `bps/NOTE.md` for its provenance (what the diff contains and why it is
+publishable under `../../PUBLISHING-POLICY.md`).
 
 ## Clean-room rule
 

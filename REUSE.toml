@@ -19,3 +19,13 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 # differently-licensed kernel code (e.g. uT-Kernel under the T-License), mark that
 # file with its own `SPDX-License-Identifier: MPL-2.0` header; it overrides the GPL
 # default above. No file needs it today, so no path is annotated here.
+
+# BPS patch applier. It shares the BPS format's canonical reference decode (the
+# romhacking.net doc-746 VLV/action encoding) with RomPatcher.js by Marc Robledo,
+# which is MIT-licensed. Whether or not any line descends from it, we attribute it
+# and license this file MIT, which is GPL-compatible.
+[[annotations]]
+path = "flasher/src/lib/bps.ts"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2016-2024 Marc Robledo", "2026 libre-tr8s authors <https://github.com/marekstodolny/libre-tr8s>"]
+SPDX-License-Identifier = "MIT"
