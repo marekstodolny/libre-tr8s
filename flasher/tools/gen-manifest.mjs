@@ -1,18 +1,23 @@
 #!/usr/bin/env node
-// Generate the flasher's mod manifest from the committed source of truth:
-//   bases/<id>.json          one per stock firmware generation (reference data)
-//   mods/<id>/mod.json       one per mod (human metadata)
-//   mods/<id>/patch.bps      the clean binary diff, co-located with its metadata
+// Generate the flasher's mod manifest from the CFW build tree — the single
+// source of truth, shared with the firmware build system (no separate area, no
+// hand-maintained catalog):
 //
-// There is no hand-maintained catalog. Adding a mod = drop a mods/<id>/ folder
-// and commit; this script rebuilds manifest.json on every build.
+//   src/cfw/targets/<t>/target.json   fingerprints.update_file -> a base entry
+//   src/cfw/builds/<b>/build.json     a "bps" block -> a publishable mod
+//   src/cfw/builds/<b>/bps/patch.bps  the clean binary diff, built by the owner
+//                                     (tools/make_bps.py) and committed
 //
-// It never needs any Roland firmware: a BPS patch self-describes via three
-// CRC-32s in its footer. We verify the patch CRC (not corrupt) and that the
-// patch was built against the declared base (source CRC matches the base's
-// fingerprint). The *result* SHA-256 can't be recomputed without the firmware,
-// so it is author-attested in mod.json and re-verified in the browser, against
-// the user's own file, after the patch is applied.
+// A build publishes a mod only if it declares a `bps` block AND its
+// bps/patch.bps exists — the BPS diff is an optional add-on; any target can
+// have one. Adding a mod = give a build a bps block + commit its patch.bps.
+//
+// No Roland firmware is needed: a BPS patch self-describes via three CRC-32s in
+// its footer. We verify the patch CRC (not corrupt) and that the patch was built
+// against the declared base (source CRC + target size match the base's
+// update-file fingerprint). The *result* SHA-256 can't be recomputed without the
+// firmware, so it is author-attested in the bps block and re-verified in the
+// browser, against the user's own file, after the patch is applied.
 //
 // Usage:  node tools/gen-manifest.mjs <outDir>   (run with cwd = flasher/)
 //   writes <outDir>/manifest.json and copies each patch to <outDir>/mods/<id>.bps
@@ -21,7 +26,8 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync, exis
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const CFW = join(REPO, "src", "cfw");
 const OUT = resolve(process.argv[2] || "dist");
 
 function die(msg) {
@@ -71,49 +77,69 @@ function parseBps(buf, label) {
 
 const hex8 = (n) => n.toString(16).padStart(8, "0");
 
-// ---- bases ----
-const basesDir = join(ROOT, "bases");
+// ---- bases: one per target that carries a publishable update-file fingerprint ----
+const targetsDir = join(CFW, "targets");
 const bases = {};
-for (const f of readdirSync(basesDir).filter((n) => n.endsWith(".json"))) {
-  const b = JSON.parse(readFileSync(join(basesDir, f), "utf8"));
-  if (!b.id) die(`${f}: base has no id`);
-  bases[b.id] = b;
+for (const t of readdirSync(targetsDir, { withFileTypes: true }).filter((d) => d.isDirectory())) {
+  const tj = join(targetsDir, t.name, "target.json");
+  if (!existsSync(tj)) continue;
+  const tgt = JSON.parse(readFileSync(tj, "utf8"));
+  const uf = tgt.fingerprints && tgt.fingerprints.update_file;
+  if (!uf || !uf.id) continue; // standalone-only target: no stock update file to patch
+  bases[uf.id] = {
+    id: uf.id,
+    device: uf.device,
+    version: uf.version,
+    upload_name: uf.upload_name,
+    inner_name: uf.inner_name,
+    size: uf.size,
+    sha256: uf.sha256,
+    crc32: uf.crc32,
+    zip_name: uf.zip_name,
+    zip_sha256: uf.zip_sha256,
+    source_note: uf.source_note,
+    source_url: uf.source_url,
+  };
 }
 
-// ---- mods ----
-const modsDir = join(ROOT, "mods");
+// ---- mods: one per build that declares a bps block and has a committed patch ----
+const buildsDir = join(CFW, "builds");
 mkdirSync(join(OUT, "mods"), { recursive: true });
 const mods = [];
-for (const id of readdirSync(modsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()) {
-  const dir = join(modsDir, id);
-  const metaPath = join(dir, "mod.json");
-  const patchPath = join(dir, "patch.bps");
-  if (!existsSync(metaPath)) die(`${id}: missing mod.json`);
-  if (!existsSync(patchPath)) die(`${id}: missing patch.bps`);
-  const m = JSON.parse(readFileSync(metaPath, "utf8"));
-  const bps = parseBps(readFileSync(patchPath), id);
+for (const name of readdirSync(buildsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()) {
+  const bj = join(buildsDir, name, "build.json");
+  if (!existsSync(bj)) continue;
+  const b = JSON.parse(readFileSync(bj, "utf8"));
+  if (!b.bps) continue; // this build publishes no mod
+  const meta = b.bps;
+  const id = meta.id || name;
+  const patchPath = join(buildsDir, name, "bps", "patch.bps");
+  if (!existsSync(patchPath))
+    die(`${id}: build.json has a bps block but bps/patch.bps is missing — build it with tools/make_bps.py`);
 
-  const base = bases[m.base];
-  if (!base) die(`${id}: unknown base "${m.base}"`);
+  const base = bases[b.target];
+  if (!base) die(`${id}: build target "${b.target}" has no publishable update-file fingerprint`);
+  const bps = parseBps(readFileSync(patchPath), id);
   if (base.crc32 && hex8(bps.srcCrc) !== base.crc32.toLowerCase())
     die(`${id}: patch source CRC ${hex8(bps.srcCrc)} != base ${base.id} crc32 ${base.crc32} — patch was not built against this base`);
-  if (m.result_size != null && m.result_size !== bps.tgtSize)
-    die(`${id}: mod.json result_size ${m.result_size} != patch target size ${bps.tgtSize}`);
-  if (!m.result_sha256) die(`${id}: mod.json has no result_sha256`);
+  if (base.size != null && base.size !== bps.tgtSize)
+    die(`${id}: patch target size ${bps.tgtSize} != base ${base.id} size ${base.size}`);
+  if (!meta.result_sha256) die(`${id}: bps block has no result_sha256`);
 
+  const version = (b.version && b.version.semver) || meta.version || "0";
   copyFileSync(patchPath, join(OUT, "mods", `${id}.bps`));
   mods.push({
-    id: m.id || id,
-    name: m.name,
-    summary: m.summary,
-    detail: m.detail,
-    base: m.base,
-    version: m.version,
+    id,
+    name: meta.name,
+    summary: meta.summary,
+    detail: meta.detail,
+    base: b.target,
+    version,
     patch: `mods/${id}.bps`,
     result_size: bps.tgtSize,
-    result_sha256: m.result_sha256,
+    result_sha256: meta.result_sha256,
   });
-  console.log(`gen-manifest: ${id}  src=${hex8(bps.srcCrc)} tgt=${bps.tgtSize}B  ok`);
+  console.log(`gen-manifest: ${id}  v${version}  src=${hex8(bps.srcCrc)} tgt=${bps.tgtSize}B  ok`);
 }
 
 const manifest = {
@@ -122,4 +148,4 @@ const manifest = {
   mods,
 };
 writeFileSync(join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-console.log(`gen-manifest: wrote ${join(OUT, "manifest.json")} (${bases ? Object.keys(bases).length : 0} base(s), ${mods.length} mod(s))`);
+console.log(`gen-manifest: wrote ${join(OUT, "manifest.json")} (${Object.keys(bases).length} base(s), ${mods.length} mod(s))`);

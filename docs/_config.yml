@@ -1,7 +1,9 @@
 title: libre-tr8s
 description: Reverse-engineering, documentation, fixes, mods, patches, and custom firmware for the Roland TR-8S — a community Right-to-Repair project.
-# Top-right link back to the source repository, on every page.
+# Top-right header links on every page: the browser flasher and the source repository.
 aux_links:
+  "⚡ Flasher":
+    - "https://marekstodolny.github.io/libre-tr8s/flasher/"
   "GitHub repo":
     - "https://github.com/marekstodolny/libre-tr8s"
 aux_links_new_tab: true

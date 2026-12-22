@@ -105,7 +105,7 @@ def dma_frame(src):
 # golden replies: (kind, hex-or-None). Captured from golden/monitor_body.bin and
 # cross-checked against the hardware-proven build.
 CASES = {
-    "ping":        (ping_frame(),                              (), ("reply", "f07d00030200f7")),
+    "ping":        (ping_frame(),                              (), ("reply", "f07d00040000f7")),
     "peek_sdram":  (peek_frame(0x60000000, 8), [(0x60000000, 16)], ("reply", "f07d0106000601060206030604060506060607f7")),
     "peek_mmio":   (peek_frame(0x40026200, 8), [(0x40026200, 16)], ("reply", "f07d0102000201020202030204020502060207f7")),
     "peek_tcm":    (peek_frame(0x01000000, 8), [(0x01000000, 16)], ("reply", "f07d0100010000000300020005000400070006f7")),

@@ -1,9 +1,29 @@
 {
   "name": "tr8s-v3.00",
-  "name_note": "tr8s-v3.00 names the TR-8S stock update GENERATION these facts were measured from -- it is NOT a firmware lineage. Graft/injection builds (monitor) patch INTO the decrypted v3.00 stock image and use image_sha256/symbols/caves. STANDALONE builds (usbdiag) are 100%-own code and borrow ONLY standalone_container (payload_size, trailer_prefix, tar metadata) + splash.project, so the recovery updater accepts the container; they touch no stock image, symbols or caves. The firmware's own version lives in its build.json (e.g. usbdiag 0.6).",
+  "name_note": "tr8s-v3.00 names the TR-8S stock update GENERATION these facts were measured from -- it is NOT a firmware lineage. Graft/injection builds (monitor) patch INTO the decrypted v3.00 stock image and use fingerprints.decrypted/symbols/caves. STANDALONE builds (usbdiag) are 100%-own code and borrow ONLY standalone_container (payload_size, trailer_prefix, tar metadata) + splash.project, so the recovery updater accepts the container; they touch no stock image, symbols or caves. The firmware's own version lives in its build.json (e.g. usbdiag 0.6).",
   "base": "0x60000000",
-  "image_sha256": "136e07fa827071a74e4eb5280496d177092f35cdc3a61a8c6cee445335a9c578",
-  "image_note": "SHA-256 of the DECRYPTED v3.00 App1 image (a hash, a fact — not the bytes). The user brings this image themselves (BYO); it is never shipped here.",
+  "fingerprints": {
+    "decrypted": {
+      "sha256": "136e07fa827071a74e4eb5280496d177092f35cdc3a61a8c6cee445335a9c578",
+      "size": 2535360,
+      "note": "SHA-256 (and size) of the DECRYPTED v3.00 App1 image — a fact, not the bytes. The user brings this image themselves (BYO); it is never shipped here. Graft/injection builds pin their input against it (plaintext_inject IMAGE PIN)."
+    },
+    "update_file": {
+      "id": "tr8s-v3.00",
+      "device": "TR-8S",
+      "version": "3.00",
+      "upload_name": "TR8S_UP.bin",
+      "inner_name": "TR8S_UP.bin",
+      "size": 3983360,
+      "sha256": "f1948e2719fef2735f0611848501f1eb3a1a163b5b75aaef20ae3db28489f2ba",
+      "crc32": "a0413967",
+      "crc32_note": "A container-structure constant, NOT a content fingerprint: the App1 container ends with CRC32(body) in its trailer, so the whole-file CRC32 lands on a fixed residue for stock and every valid repack alike. gen-manifest uses it only to confirm a .bps was built against a valid v3.00 container; integrity rests on the mod's result_sha256 (re-verified in the browser).",
+      "zip_name": "tr8s_sys_v300.zip",
+      "zip_sha256": "c526b7a4d2a9fa160ed88b3f14fcb04aff0a3714284f7831f6d1135c996dfd93",
+      "source_note": "Roland TR-8S System Program Ver.3.00 — download from Roland's support page, then drop the whole .zip here (or the TR8S_UP.bin inside it).",
+      "source_url": "https://www.roland.com/global/support/by_product/tr-8s/updates_drivers/"
+    }
+  },
   "symbols": ["symbols.monitor.ld"],
   "standalone_container": {
     "payload_size": "0x26afc0",

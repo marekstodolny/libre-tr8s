@@ -1,0 +1,17 @@
+{
+  "description": "monitor (C SysEx peek/poke/call/dma) on stock v3.00, tone-tail cave; keyless flash.",
+  "target": "tr8s-v3.00",
+  "version": { "edition": "mon", "semver": "0.4.0", "base": "r3.00" },
+  "features": ["monitor"],
+  "cave_assignments": { "monitor": "CAVE_tone_tail" },
+  "output_image": "monitor.bin",
+  "bps": {
+    "id": "usbmidi-monitor",
+    "name": "USB-MIDI SysEx Monitor",
+    "summary": "Adds a PING / PEEK / POKE / CALL / DMA debug monitor reachable over USB-MIDI SysEx.",
+    "detail": "A community research hook: the device answers custom SysEx frames (F0 7D ...) with wide memory reads (SDRAM, MMIO, TCM, SRAM, CORE1 image, DSP aperture), writes, calls, and a DMA read of the mask boot ROM, for inspecting a running TR-8S from a host. Everything new lives in unused space plus one redirected branch; the stock behaviour is otherwise untouched. For your own hardware and research only.",
+    "author": "@marekstodolny and contributors",
+    "result_sha256": "d9d5a81c88e0bbd0c8edb68fde8a383e355c71bac32353d7294c281ed09e1119",
+    "note": "bps/NOTE.md"
+  }
+}

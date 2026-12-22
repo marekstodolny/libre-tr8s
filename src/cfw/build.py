@@ -83,8 +83,9 @@ def build(build_json_path, image_path, out_dir=None):
     for p in sp:
         print(f"# splash: {p['note']}")
     desc["patches"] = desc.get("patches", []) + sp
-    if tgt.get("image_sha256"):
-        desc["image_sha256"] = tgt["image_sha256"]
+    dec = (tgt.get("fingerprints") or {}).get("decrypted") or {}
+    if dec.get("sha256"):
+        desc["image_sha256"] = dec["sha256"]
 
     patched = plaintext_inject(desc, feat_dir, image_path, out_dir, emu_root=ROOT)
     print(f"# PATCHED {patched}")

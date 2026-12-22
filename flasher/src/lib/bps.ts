@@ -1,5 +1,8 @@
-// Minimal BPS patch applier — verifies source + target CRC32. No deps.
-// Ported from the vanilla spike. Same BPS format RomPatcher.js uses.
+// BPS binary-patch applier — verifies source + target CRC32. No deps.
+// BPS format + its reference VLV/action decode: https://www.romhacking.net/documents/746/
+// Credit to RomPatcher.js by Marc Robledo (MIT), which implements the same format;
+// this applier shares that canonical decode. Licensed MIT — see LICENSES/MIT.txt
+// and the REUSE.toml annotation for flasher/src/lib/bps.ts.
 
 const CRC_TABLE: Uint32Array = (() => {
   const t = new Uint32Array(256);

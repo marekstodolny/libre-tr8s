@@ -61,7 +61,7 @@ and is deliberately not part of this repository. Everything after is key-free:
 
 ```sh
 python3 -I src/cfw/tools/apply.py \
-    src/cfw/builds/monitor-v3.00/build.json \
+    src/cfw/builds/monitor/build.json \
     <your-decrypted-image.bin> \
     <any-TR-8S-update-file.bin> \
     --out monitor_keyless_up.bin

@@ -41,7 +41,7 @@ You need your own **decrypted** v3.00 App1 image (the decrypt step is yours and
 lives outside this repo). Then, key-free:
 
 ```
-python3 -I src/cfw/tools/apply.py src/cfw/builds/monitor-v3.00/build.json \
+python3 -I src/cfw/tools/apply.py src/cfw/builds/monitor/build.json \
     <your-decrypted.bin> <your-update-file.bin> --out monitor_keyless_up.bin
 ```
 
@@ -51,5 +51,5 @@ keyless (control-word-0) container you flash yourself. The host client is in
 
 ## Boot splash
 
-Build-level versioning (see `../../builds/monitor-v3.00/build.json`): the splash
+Build-level versioning (see `../../builds/monitor/build.json`): the splash
 reads `libre-tr8s` / `mon 0.1 r3.00`.

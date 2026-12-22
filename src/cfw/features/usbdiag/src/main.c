@@ -398,7 +398,7 @@ static void usb_dma_read_fifo(uint32_t fifo, volatile uint8_t *dst, uint32_t len
     for (uint32_t i = 0; i < len; ++i) dst[i] = tmp[i];
 }
 
-/* Mask-ROM DMA stage (same proven sequence monitor-v3.00 uses). */
+/* Mask-ROM DMA stage (same proven sequence the monitor build uses). */
 static int rom_dma_read(uint32_t src, uint32_t dst)
 {
     REG(0x40001000u) |= 0x80000000u;
