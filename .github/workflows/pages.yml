@@ -50,6 +50,9 @@ jobs:
 
       - name: Place flasher at /flasher
         run: |
+          # jekyll-build-pages runs in a container as root, so _site is root-owned;
+          # take ownership back before writing the flasher into it.
+          sudo chown -R "$USER" _site
           mkdir -p _site/flasher
           cp -R flasher/dist/. _site/flasher/
 
