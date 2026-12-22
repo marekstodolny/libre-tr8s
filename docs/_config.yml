@@ -1,5 +1,10 @@
 title: libre-tr8s
 description: Reverse-engineering, documentation, fixes, mods, patches, and custom firmware for the Roland TR-8S — a community Right-to-Repair project.
+# Project-pages base path. Set here (not via actions/configure-pages, which is broken on the
+# Node-24 runner) so jekyll-build-pages emits correct links for https://<user>.github.io/libre-tr8s/.
+# Local preview uses docs/_config_local.yml only, so this does not affect `make docs`.
+url: "https://marekstodolny.github.io"
+baseurl: "/libre-tr8s"
 # Top-right header links on every page: the browser flasher and the source repository.
 aux_links:
   "⚡ Flasher":

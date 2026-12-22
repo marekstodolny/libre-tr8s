@@ -26,16 +26,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-        with:
-          static_site_generator: jekyll
-          # Pages is already set to the GitHub Actions source; enablement: true
-          # makes configure-pages ensure the site idempotently instead of throwing
-          # the masked "TypeError: error must be an instance of Error" it raises
-          # with the default enablement: false.
-          enablement: true
-
+      # We don't use actions/configure-pages here: it is a Node-20 action and the
+      # runner now force-runs it on Node 24, where it crashes in its own error
+      # handling ("TypeError: error must be an instance of Error"). Its only job
+      # was to inject the Pages baseurl into Jekyll; we set that directly in
+      # docs/_config.yml (baseurl: /libre-tr8s) instead. jekyll-build-pages is a
+      # Docker action and is unaffected.
       - name: Build docs (Jekyll)
         uses: actions/jekyll-build-pages@v1
         with:
