@@ -37,3 +37,17 @@ jobs:
           path: src/cfw/builds/usbdiag/images/usbdiag.bin
           retention-days: 7
           if-no-files-found: error
+
+  flasher-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build flasher (typecheck + generated manifest + vite)
+        working-directory: flasher
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build

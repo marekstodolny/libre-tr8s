@@ -23,9 +23,14 @@ disassembly, samples, or keys.
 - **Our own tooling** — Python / C / Rust / shell written from scratch by us: update-container
   unpack/repack, CRC/SHA calculators, patch appliers, the emulator harness, format
   readers/writers, the SysEx utility.
-- **Clean binary diffs** — `.bsdiff` / `.xdelta` patches, or offset → `old_byte` → `new_byte`
-  tables that carry **only the change**, not blocks of the original code. A patch describes what
-  *we* change; it must not reconstitute Roland's firmware.
+- **Clean binary diffs** — `.bsdiff` / `.xdelta` / `.bps` patches, or offset → `old_byte` →
+  `new_byte` tables that carry **only the change**, not blocks of the original code. A patch
+  describes what *we* change; it must not reconstitute Roland's firmware, and it must embed **no
+  decryption key**. Applying one requires the user to already own a genuine stock image.
+  A published `.bps` carries a `NOTE.md` beside it stating what it changes, the base and result
+  fingerprints, and that any source-origin bytes it unavoidably includes are **de-minimis**
+  (functionally-dictated glue sharing one encryption block with a byte we changed) — never a
+  reusable block of the manufacturer's code.
 - **Clean-room documentation** — descriptions of the update-file structure, the memory map, the
   record/container layouts, and the MIDI/SysEx protocol, **written in our own words**. Short
   illustrative snippets as evidence are fine; wholesale dumps are not (see below).

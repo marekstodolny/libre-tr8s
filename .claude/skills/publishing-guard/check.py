@@ -37,8 +37,13 @@ HARD_NAME = [
 TEXT_EXT = {
     ".md", ".txt", ".rst", ".py", ".rs", ".c", ".h", ".cpp", ".hpp", ".s", ".asm",
     ".toml", ".json", ".yml", ".yaml", ".sh", ".cfg", ".ini", ".ld", ".lock",
-    ".gitignore", ".gitattributes", "", ".bsdiff", ".xdelta", ".patch", ".diff",
+    ".gitignore", ".gitattributes", "", ".patch", ".diff",
 }
+
+# clean binary-diff formats (PUBLISHING-POLICY.md, "Clean binary diffs"): they
+# carry ONLY the change, never a redistributable block of the original. Allowed
+# by type, not by size — a bsdiff/xdelta/bps is never an "unexplained blob".
+DIFF_EXT = {".bsdiff", ".xdelta", ".bps"}
 
 # ---- decompiler / disassembler output signatures (do not republish Roland's code) ----
 DECOMP_TOKENS = [
@@ -150,7 +155,7 @@ def scan(path: str, data: bytes) -> list[tuple[str, str]]:
     # 2. binary blob that isn't an expected text/patch type
     if is_binary(data):
         allowed_doc_image = ext in DOC_IMAGE_EXT and norm.startswith(DOC_IMAGE_DIR)
-        if (ext not in TEXT_EXT and ext not in {".bsdiff", ".xdelta"}
+        if (ext not in TEXT_EXT and ext not in DIFF_EXT
                 and not allowed_doc_image and len(data) > MAX_BINARY_BYTES):
             findings.append(("HARD",
                 f"binary file, {len(data)} bytes, unexpected type — may be firmware/sample/asset"))
