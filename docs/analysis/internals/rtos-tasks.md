@@ -45,7 +45,7 @@ tasks, sorted by priority (highest first): [observed, T16]
 | MidWDog | 20 | 0x400 | MIDI watchdog / active-sensing timeout |
 | QSPIDlyP | 22 | 0x400 | QSPI flash delayed-program writer |
 | ProcQ | 23 | 0x1000 | processing / command-queue worker; probably never created (see below) |
-| UhMscWrp | 23 | 0x800 | USB-host mass-storage wrapper (thumb drive) |
+| UhMscWrp | 23 | 0x800 | mounts and unmounts the SD card when SDdet reports a change, despite its USB-host name |
 | SDdet | 23 | 0x400 | SD-card insert / remove detect |
 | PrmStrg | 24 | 0x2000 | parameter storage (save to flash / SD) |
 | Child | 25 | 0x1000 | generic child / background worker |

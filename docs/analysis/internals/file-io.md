@@ -45,18 +45,21 @@ idiom). [inferred]
 ## One volume, one namespace
 
 The firmware addresses storage as a **single FAT volume named `A:/`**. There is no second drive
-letter in the image's path strings — the SD card and the USB mass-storage target share the same
-`A:/` namespace rather than appearing as separate `B:/` / `0:/` volumes. [observed] Device data
+letter in the image's path strings: `A:/` is the SD card. [observed] Device data
 lives under a fixed tree below it (`A:/ROLAND/TR-8S/…`); the set of standard subdirectories is
 held in a **directory table at `0x6008C36C`** that the file paths are built from. [observed]
 
-## Bringing the USB volume up
+## Bringing the SD card up
 
-When a USB drive is the target, a dedicated task mounts it before the file layer can reach it.
-The **`UhMscWrp`** task — a USB-**H**ost **M**ass-**S**torage **Wr**a**p**per — has its entry at
-`0x6004AFD8` and is created through a wrapper at `0x6004B31A`. [observed] It is the host-side
-counterpart that enumerates an inserted drive and backs the `A:/` volume with it, so that the
-same open/read/write/close calls work whether the file is on the SD card or on USB. [inferred]
+A dedicated task mounts the card before the file layer can reach it. Its name, **`UhMscWrp`**,
+suggests USB-host mass storage, but what it looks after is the SD card. [observed]
+
+1. The **`SDdet`** task (`0x6004B3E6`) checks for a card every 100 ms, and sends a message when one
+   comes or goes.
+2. **`UhMscWrp`** (entry `0x6004AFD8`, created through `0x6004B31A`) waits for that message and mounts
+   or unmounts the volume (`0x6004AF10`).
+
+The name may come from code shared with another product. [inferred]
 
 ## Who sits on top of it
 
@@ -73,9 +76,8 @@ file abstraction, reused.
 - **Known (observed):** the five stdio-style entry points and their calling shapes; the
   write/create mode value `1` and the mode parser at `0x6005C7C8`; the single `A:/` FAT volume
   with a fixed `A:/ROLAND/TR-8S/…` tree and the directory table at `0x6008C36C`; the `UhMscWrp`
-  USB-host mass-storage task that mounts the USB-backed volume.
-- **Inferred:** that the layer wraps a FatFs-style third-party library (from the signatures); that
-  `UhMscWrp` is what backs `A:/` with an inserted USB drive.
+  task that mounts the SD card when `SDdet` reports one.
+- **Inferred:** that the layer wraps a FatFs-style third-party library (from the signatures).
 - **Unknown:** the exact meaning of the create-vs-truncate mode bit decided at `0x60061D86`.
 
 See also: [Export path](export-path.md), [Import path](import-path.md), and

@@ -31,17 +31,18 @@ stride, and two pointers.
 | `PCMT` | `0x10000` | 1024 | `0x40` | `0x60419AA0` |
 
 The sizes, counts and strides agree exactly with the decoded container. The data pointers are
-absolute addresses **past the end of the application payload**, so the preset data sits in the flash
-region that follows the application, not inside the image. The second pointer in four of the
-entries points into a different address range, likely RAM shadows (**inferred**).
+absolute addresses **past the end of the application payload**. They are RAM: the banks follow the
+application in SDRAM, and the stored copies are in the boot flash (see
+[the import path](import-path.md)). The second pointer in four of the entries points into a different
+address range, likely further RAM copies (**inferred**).
 
 The application finds a section by tag: a small routine walks the five entries and compares each
 entry's tag pointer with the requested four bytes through a runtime helper. It returns the entry
 index, or an all-ones value if the tag is absent.
 
 The preset accessor loads the `SYS`, `PTN`, `KIT` and `TONE` pointers together, and 916 literal
-words across the image point into the preset ranges. So the factory data is a fixed, read-mostly
-region the application maps at start-up.
+words across the image point into the preset ranges. So the application works on these RAM banks
+directly.
 
 ## Does anything read the container header? (inferred: no)
 
@@ -51,7 +52,8 @@ header region is one literal pointing at the header's name field, used by a very
 
 **Inferred:** the running application addresses section data directly and does not parse the
 header, so the unit id is very unlikely to be checked at load time. It may still be checked
-by the updater, which is ROM code outside this image; that part is unknown. See
+by the updater, which is a separate program in the boot flash (see
+[Recovery updater](recovery-updater.md)); that part is unknown. See
 [init-param.md](../formats/init-param.md) for what the value is.
 
 ## Do updates overwrite user kits?
@@ -70,7 +72,7 @@ The kit-reload function added in v3.00 fits the second reading: the factory copy
 while the working kit is loaded elsewhere, which is what makes a "reload" possible. That is
 **inferred**.
 
-The updater itself is ROM code, so the merge policy cannot be settled from the application image.
+The updater is a separate program, so the merge policy cannot be settled from the application image.
 A discriminating test would rename one factory kit in an update file and see whether the new name
 appears, the old user name survives, or the update is rejected; the outcomes distinguish "factory
 area written in place", "user slots preserved" and "preset container validated". That test has not

@@ -1,6 +1,6 @@
 ---
 title: Parameters — ids, record offsets, and consumers
-summary: Parameter ids map to record offsets and the located readers (serializer, exporter, display formatter); within reachable code INST parameters are read for storage and display only, and the audio consumer is on the DSP side, off-image.
+summary: Parameter ids map to record offsets and the located readers (serializer, exporter, display formatter); CORE0 reads INST parameters for storage and display, and CORE1 reads the kit through shared pointers to drive the sound.
 status: draft
 sources:
   - tr8s-team-update/tasks/done/T12-parameter-consumption.md
@@ -15,8 +15,8 @@ nav_order: 6
 # Parameters: ids, offsets, and who reads them
 
 This note maps instrument/kit parameters to their record offsets and to the code that reads
-them, and states a key finding: within the code reachable from the kit data model, instrument
-parameters are read **only** for storage and display — the audio consumer is not in this image.
+them, and states a key finding: on CORE0, instrument parameters are read **only** for storage and display.
+The code that uses them for sound is CORE1's, which is in the same image.
 Addresses (v3.00 ARM image, base `0x60000000`) are evidence only.
 
 ## The record layout (anchors)
@@ -56,20 +56,23 @@ opaque copy to/from the SD record, and (b) display/export text. [observed, T12]
 | `+0x04..+0x1B` | CATEGORY LOCK + reserve | same |
 | `+0x1C..+0x33` | PARAM00..23 (24 × 1 byte) | same |
 
-## The key finding: no reachable audio consumer
+## The key finding: the audio consumer is on CORE1
 
-No routine reachable from the kit anchors reads the instrument block and writes voice state or
+No CORE0 routine reachable from the kit anchors reads the instrument block and writes voice state or
 issues a DSP command. The per-parameter descriptor/enum metadata is consumed **only** by the
 display formatter, and the serializer treats the record as opaque. Therefore, within the located
 code, **every** instrument parameter is "read but with no visible synth effect" — read for
 storage and display only. [observed, T12]
 
-The real voice mapping is **off this image**: it runs on the DSP side (the kit code's literal
-pools reference DSP-facing peripheral addresses such as `0x50000020` / `0x50000110`, and the
-sample-playback note shows per-sample synthesis runs on the BMC DSP co-processor). Pinning the
-voice application needs the voice-trigger path, not the kit data model. [observed/inferred, T12]
-This is consistent with the parameter *values* reaching the DSP through a separately built
-voice-parameter structure rather than through the kit-record readers. [inferred, T12]
+CORE1 reads the kit itself. [observed]
+
+1. CORE0 publishes the addresses of the kit bank and the live kit in shared memory, at `0x60BFFF08`
+   and `0x60BFFF0C` (`0x600512DE`), and tells CORE1 which parameters changed.
+2. CORE1 reads the selected kit through those pointers (`0x0110491C`) and acts on each change
+   (`0x01104D48`). It is a separate link target inside the same image, so a search for references from
+   the CORE0 kit code does not find it.
+
+Per-sample synthesis still runs on the DSPs. How each parameter becomes DSP values has not been traced.
 
 ## How a parameter edit reaches the model (context)
 
@@ -83,7 +86,5 @@ the kit-record readers above then see it when they serialize or format.
 - **Known (observed):** the kit/instrument record layout; the parameter-name catalog; the three
   located readers (serializer, exporter, display formatter) and their destinations; that the
   metadata tables are display-only.
-- **Inferred:** parameter values reach the DSP via a separate voice structure; the DSP-facing
-  peripheral literals are the handoff.
-- **Unknown:** the exact byte split of `+0x00..+0x1B`; the off-image DSP consumer that applies a
-  parameter to a voice.
+  On CORE1: that it reads the live kit through pointers from CORE0.
+- **Unknown:** what the reserve bytes at `+0x0D..+0x1B` hold; the path from each parameter to a DSP.
