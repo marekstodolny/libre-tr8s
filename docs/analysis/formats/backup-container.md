@@ -1,6 +1,6 @@
 ---
 title: The TR8S whole-unit backup container
-summary: The TR8S full backup file — same container engine as .t8p, with five banks (SYS/PTN/KIT/TONE/PCMT) and its load-time validation.
+summary: The TR8S full backup file — same container engine as .t8p, with five banks (SYS/PTN/KIT/TONE/PCMT), the user samples after them, and its load-time validation.
 status: draft
 sources:
   - clean-room analysis of the backup read/write path
@@ -14,15 +14,16 @@ nav_order: 2
 
 The TR-8S backup (written to `A:/ROLAND/TR-8S/BACKUP`) uses the **same container engine** as the
 `.t8p` export described in [t8p-container.md](t8p-container.md). If you can read or write a `.t8p`
-file, you can read or write a backup; only three things differ:
+file, you can read or write a backup; four things differ:
 
 - the magic is `TR8S` (not `T8P `);
 - there are **5 sections, not 6**;
-- the section set is `SYS, PTN, KIT, TONE, PCMT` — it has **no `NAME` and no `WAVE`**.
+- the section set is `SYS, PTN, KIT, TONE, PCMT` — it has **no `NAME` and no `WAVE`**;
+- an extra **`SMPL` block with the user samples** follows those five, and the header doesn't count it.
 
-A backup stores the raw internal banks (system settings plus the pattern/kit/tone/PCMT banks). It
-does not store the human-readable name table or the sample audio, so it is not interchangeable
-with a pattern export.
+A backup stores the raw internal banks (system settings plus the pattern/kit/tone/PCMT banks) and
+the whole user sample area. It does not store the human-readable name table, and it lays samples out
+differently from an export, so it is not interchangeable with a pattern export.
 
 ## Header and entries — identical to `.t8p`
 
@@ -53,6 +54,19 @@ The `SYS` section is unique to the backup — it does not appear in `.t8p` or `.
 single `0x2F0`-byte global settings record. (For the KIT/TONE/PCMT record layouts see
 [kit-tone-pcmt-records.md](kit-tone-pcmt-records.md).)
 
+### The `SMPL` block
+
+After the five sections, a second routine (`0x60008C5E`) reopens the file and appends the user sample
+area of the NOR flash. This is read from the v3.00 firmware. A backup made in an emulator has the size
+it gives, but it has not been checked against a backup from a unit.
+
+- The file is padded to a multiple of 16 bytes, then has a 32-byte entry followed by its data.
+- The data is flash blocks 104 to 511: 408 blocks of 128 KiB, `0x3300000` bytes. The whole area is
+  written, however many samples it holds.
+- In the entry, `+0x08` is the size, `+0x10` the first block (`0x68`), `+0x14` the last (`0x1FF`), and
+  `+0x18` the CRC-32 of the data. `+0x1C` is the entry's own CRC, as in the other sections.
+- A full backup is 56,885,232 bytes. It fails if the card doesn't have room for the samples.
+
 ## Load-time validation and reject behaviour
 
 The loader is strict and **aborts the whole load on the first failure**; it never skips a bad
@@ -77,5 +91,5 @@ rather than partially applied.
 - The 12 bytes at `0x20..0x2B` identify the unit that wrote the backup, and are written by the same
   routine as in a `.t8p`. A backup and an export with different values came from different units, or
   one is the factory data. See [t8p-container.md](t8p-container.md) before sharing a backup.
-- To round-trip a backup, you only need the header/entry CRC machinery plus the five record
-  layouts; no sample audio or name table is involved.
+- To round-trip a backup, you need the header/entry CRC machinery, the five record layouts, and the
+  `SMPL` block copied unchanged. No name table is involved.

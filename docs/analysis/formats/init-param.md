@@ -24,7 +24,8 @@ The structure has three nested layers:
 1. an outer **`INIT`** wrapper with a 48-byte header;
 2. **three byte-identical compressed copies** (triple redundancy) of one dataset, each an
    Okumura-style LZSS stream;
-3. the decompressed payload, which is a **`TR8S` section container** holding five sections.
+3. the decompressed payload, which is a **`TR8S` section container** holding five sections (unlike a
+   [backup](backup-container.md), it has no `SMPL` block).
 
 All multi-byte integers are little-endian. All checksums are the standard reflected CRC-32
 (the zlib/PKZIP polynomial and convention).

@@ -102,8 +102,10 @@ non-linear — the top of the range stretches far more milliseconds per step tha
 > matches the firmware's dominant audio constant (a 96 kHz value in the engine's per-sample math).
 > Two acoustic probes confirm it: the **harmonics a distortion effect generates in real time** run
 > cleanly out to ~47 kHz, and a raw **white-noise** voice carries real energy past 24 kHz — both
-> impossible below a 96 kHz Nyquist, and both ruling out 44.1 kHz and 48 kHz. Stored *samples* are
-> held at 44.1 kHz and up-sampled into the 96 kHz engine, but the synthesis itself runs at 96 kHz.
+> impossible below a 96 kHz Nyquist, and both ruling out 44.1 kHz and 48 kHz. User
+> *samples* are held at 44.1 kHz and up-sampled into the 96 kHz engine. Roland's own samples play at
+> various rates: about 32.9 kHz for the 909 hats and 35.3 kHz for its cymbals (inferred from the rates
+> v3.00 gives the sample voices). The synthesis itself runs at 96 kHz.
 > The delay places its tap between 96 kHz samples. (observed — firmware constant plus acoustic
 > spectra.)
 >

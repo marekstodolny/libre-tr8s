@@ -80,7 +80,8 @@ two subsystems meet here. [observed]
 608 step words is **38 tracks × 16 steps**, more than the 25 the printed pattern layout lists.
 They fall in three bands: tracks 0–11 are the drum-voice trigger lanes (including TRIG), tracks
 12–24 are the parameter-motion / "other" lanes, and tracks 25–37 are a third 13-track table the
-printed layout treats as absent. [observed/inferred]
+printed layout treats as absent. That third table is zero in every factory pattern of v3.00; their
+motion is in tracks 12–24. [observed]
 
 ## How a record is read (observed)
 
@@ -99,8 +100,8 @@ path sending CORE1 a note message rather than a pointer. [observed]
   track-tone blocks (Tone id at the head of each, max `0x3FF`); the `0x5FB8` PTN record with a
   `0x90` header and ten `0x984` variations; the step-word tiling (`0x420 + 16×t + s`) that matches
   the step clock; the record read path.
-- **Inferred:** that the third 13-track step band (tracks 25–37) carries motion/extra data the
-  printed layout omits; that the KIT bank has a few extra `0x520` slots beyond the 128-record bank
+- **Inferred:** that the third 13-track step band (tracks 25–37) is unused, as it is zero in all the
+  factory patterns; that the KIT bank has a few extra `0x520` slots beyond the 128-record bank
   (a small overflow area seen after the main bank).
 - **Unknown:** the full semantics of every PARAM/PRM slot in the kit track and control blocks; the
   exact contents of the SYS record; whether all ten pattern variations are user-reachable.

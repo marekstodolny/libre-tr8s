@@ -16,7 +16,8 @@ change.
 
 ```mermaid
 flowchart TB
-    FLASH["NOR flash<br/>encrypted firmware"] --> BMC
+    FLASH["boot SPI flash<br/>firmware · kits · patterns"] --> BMC
+    NOR["NOR flash, 64 MB<br/>samples"] --> BMC
     SDRAM["SDRAM<br/>working memory"] --> BMC
     SD["SD card"] --> BMC
     MIDI["USB + DIN MIDI"] --> BMC
@@ -112,7 +113,7 @@ voice is triggered, but you cannot replace the sound-generation algorithm itself
 |---|---|---|
 | Main board | assembly `5100058834` | Marking read from the board. |
 | Sound/DSP chip | Roland "BMC" part `5100040716`, BGA package | Also described as the supervisory/UI part in the owner's notes; that role split is **not** verified here and may not match the three-processor picture above. |
-| Firmware/sample storage | Spansion `S29GL512S10TFI01`, 512 Mbit (64 MB) parallel NOR flash, TSOP56 | Reported to hold the bootloader, system, factory samples and DSP models. Would be consistent with the external flash window mentioned above (inference). |
+| Sample storage | Spansion `S29GL512S10TFI01`, 512 Mbit (64 MB) parallel NOR flash, TSOP56 | Reported to hold the bootloader and system too, but those are in a separate boot SPI flash (see [recovery updater](../analysis/internals/recovery-updater.md)). This part holds the factory and user samples (see [sample storage](../analysis/internals/sample-storage.md)). |
 | Working memory | ISSI `IS42S16160G-7TL`, 256 Mbit (32 MB) SDR SDRAM, 143 MHz class | One package on the rear; a matching one reported on the front. |
 | Storage / I/O | SD card slot wired to the main chip; USB-B (audio + MIDI); 5-pin DIN MIDI, opto-isolated | Panel and LEDs reported to connect over three flat cables. |
 

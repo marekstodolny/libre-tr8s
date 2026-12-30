@@ -128,10 +128,10 @@ unit, by setting each on one step and reading its word from RAM. The rest is rea
 - **Velocity**, **sub-step** (bits 8–10 only), and **probability** are exercised in the sample
   exports, and their bit positions are verified against the `.tsv`. Probability values are exactly
   `0..10`. The `.tsv` prints step words as raw hex, so it does not show what the values mean.
-- **ALT** (bit 15), **sub-probability** (bits 20–23) and the **accent-weak mask** are **zero
-  throughout the available sample set.** ALT has since been seen on a unit. The accent-weak
-  position rests on the firmware's UI strings and the factory parameter set, not on a witnessed
-  non-zero value in these samples. Treat it and sub-probability as well-founded but not sample-proven.
+- **ALT** (bit 15), **sub-probability** (bits 20–23) and the **accent-weak mask** are zero throughout
+  those exports, but v3.00's factory patterns use all three. ALT is set on 2,080 steps and
+  sub-probability on 11, always together with sub-step `2`. The accent-weak mask is non-zero in 141
+  variation blocks. No factory step sets bits 11–14 or 24–31.
 - *Correction:* earlier versions of this page called bit 15 flam, read sub-step `1` as 1/1, and
   described probability without saying that the stored value is inverted.
 - *Still to confirm on a unit:* sub-probability. Set it on one step with a sub-step, and read the word.
@@ -143,8 +143,8 @@ unit, by setting each on one step and reading its word from RAM. The rest is rea
 
 The accent mask at `+0x90` is a 16-bit per-step bitmask, verified against the `.tsv` (for example
 a mask of `0x1111` appears as decimal `4369` in the table). The accent-weak mask at `+0x92` is
-placed by adjacency and the track/column layout; it is zero in all available samples, so its exact
-offset is inferred rather than independently proven.
+placed by adjacency and the track/column layout. It is zero in the exports, but non-zero in 141
+variation blocks of v3.00's factory patterns, which fits that offset.
 
 ## Reading one pattern (summary)
 

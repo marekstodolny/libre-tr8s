@@ -41,7 +41,7 @@ materialised and used in all four images. The well-evidenced ones:
 | base | access shape (all four images) | functional guess |
 |---|---|---|
 | `0x40001000` | `+0x00`, `+0x20`/`+0x24`/`+0x28`/`+0x2c` | **DMA controller (DMAC0)** — *inferred* (shape fits; a sibling names it so) |
-| `0x4003E000` | status `+0x60`, ack via `+0x40`; drives **IRQ 17**; boot-configured from an 18-entry table | *unknown* engine — no naming evidence (see below) |
+| `0x4003E000` | status `+0x60`, ack via `+0x40`; drives **IRQ 17**; boot-configured from an 18-entry table | **sample preview timing** — *observed* (see below) |
 | `0x40054000` | strap `+0x28` in all four (`+0x00` only on the TR-8S) | clock / strap block — *inferred* |
 | `0x40062000` | a rich register file, `+0x00..+0x70` and `+0xf0..+0x14c`, identical in all four | **USB device controller** — *observed* ([details below](#the-usb-device-controller-at-0x40062000)) |
 | `0x40068000`–`0x4006C000` | a boot-zeroed buffer bank in two halves; four slots are latched into `0x200006A4`/`+8` and pended as **IRQ 87–90** | per-channel **streaming-buffer RAM** — *observed* (feeds the bridge below) |
@@ -66,8 +66,13 @@ image is reported here only when the single-image evidence is itself strong.
 `0x4003E000` is configured **once, from boot init**: a single setter is called from the boot
 initialiser, and it programs the block from a small fixed **configuration table** (eighteen
 eight-byte entries) held in the image. Its status register at `0x4003E060` is what raises **IRQ 17**.
-[observed] No string, and no DSP/register-name table entry, attaches to `0x4003E000` anywhere in the
-image, so we cannot yet say what engine it is. [observed → the identity is **unknown**]
+[observed]
+
+It paces the **sample preview**. Its setup (`0x60002F2A`) installs the IRQ 17 handler and creates the
+`PrevSd` task. On each interrupt the handler (`0x60002A74`) has a refill routine, such as `0x60002A92`
+for stereo, copy the next 16 frames from a ring buffer into one of two output buffers at `0x411A0000`.
+When half the ring has been used, it wakes `PrevSd` to load more. [observed] What Roland calls the
+engine is not known.
 
 ## The USB device controller at `0x40062000`
 
@@ -116,16 +121,16 @@ bridge registers are not.
   used, with matching access shape, in all four BMC-family images; the boot memory-region
   registration sequence is identical across them. `0x40068000`–`0x4006C000` is a boot-zeroed buffer
   bank whose four slots drive IRQ 87–90; `0x4003E000` is boot-configured from an eighteen-entry table
-  and its `+0x60` status drives IRQ 17; `0x40105000` is driven as a hardware CRC block;
-  `0x40062000` is the USB device controller, raising IRQ 20, and `0x40080000` gates its endpoint
-  interrupts; `0x41100000` is the external-NOR controller, confirmed by driving it a word at a
-  time and reading back the sample/wave store.
+  and its `+0x60` status drives IRQ 17, which refills the sample preview; `0x40105000` is driven as a
+  hardware CRC block; `0x40062000` is the USB device controller, raising IRQ 20, and `0x40080000`
+  gates its endpoint interrupts; `0x41100000` is the external-NOR controller, confirmed by driving it
+  a word at a time and reading back the sample/wave store.
 - **Inferred:** the functional roles — DMA controller (`0x40001000`), clock/strap (`0x40054000`),
   the USB bridge (`0x40080000`), the CRC engine (`0x40105000`). These are
   shape-based guesses, some leaning on sibling-firmware names, not confirmed identities.
-- **Unknown:** what engine `0x4003E000` is; the function of the lightly-touched chip-common bases
-  (`0x40050000`, `0x40051000`, `0x40055000`, and others); and the role of the `0x40080000`
-  channels, including how USB audio passes through it.
+- **Unknown:** the function of the lightly-touched chip-common bases (`0x40050000`, `0x40051000`,
+  `0x40055000`, and others); and the role of the `0x40080000` channels, including how USB audio
+  passes through it.
 
 See also: [Memory map overview](../../concepts/memory-map.md) (where these windows sit) and
 [Interrupt dispatch](interrupt-dispatch.md) (how a block like `0x4003E000` reaches its handler).
