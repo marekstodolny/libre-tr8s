@@ -144,10 +144,28 @@ The 128 dumped patterns are uniform in several columns, so only part of each enu
 | `CMN:MOTION SW` | plain 0 or 1 |
 | `CMN:Variation` | plain 1, 3 or 15 (a bit mask of variations) |
 
-The full scale list cannot be rebuilt from these dumps.
+The dumps show only one scale; the full list is under [Complete lists](#complete-lists).
 
 **Shuffle** is stored offset-binary around 128: raw 128 shows as `0`, 132 as `+4`, 142 as `+14`,
 146 as `+18`, 190 as `+62`. Every per-instrument shuffle column in the dump sits at 128.
+
+## Complete lists
+
+The v3.00 image stores the labels of each enumeration in raw order, which fills the gaps above. That
+the lists are there is **observed**. Matching each to its parameter is **inferred**: every value seen in
+the dumps agrees. Labels are numbered from raw 0.
+
+| Parameter | Labels | Address |
+|---|---|---|
+| `REV:Type` | 0 `AMBI`, 1 `ROOM`, 2 `HALL1`, 3 `HALL2`, 4 `PLATE`, 5 `MOD`, 6 `HA-DOU` | `0x600D6118` |
+| `DLY:Type` | 0 `DLY`, 1 `PAN`, 2 `TAPE ECHO`, 3 `PITCH SHFT` | `0x600D600C` |
+| `DLY:Mode` | 0 `S`, 1 `M`, 2 `L`, 3 `S+M`, 4 `S+L`, 5 `M+L`, 6 `S+M+L` | near `0x600D5C44` |
+| `LFO:Waveform` | 0 `SIN`, 1 `TRI`, 2 `SAW`, 3 `SQR`, 4 `S&H` | near `0x600D5B00` |
+| Instrument effect type | 0 `COMPRESSOR`, 1 `DRIVE`, 2 `CRUSHER`, 3 `COMP+DRV`, 4 `TRANSIENT`, 5 `LPF`, 6 `HPF`, 7 `LPF/HPF`, 8 `L BOOST`, 9 `H BOOST`, 10 `L/H BOOST`, 11 `ISOLATOR`, 12 `THRU`, 13 `SATURATOR`, 14 `FREQ SHIFT`, 15 `RING MOD`, 16 `SPREAD` | near `0x600D57BC` |
+| `MFX:Type` | 0 `COMPRESSOR`, 1 `DRIVE`, 2 `OVERDRIVE`, 3 `DISTORTION`, 4 `FUZZ`, 5 `CRUSHER`, 6 `PHASER`, 7 `FLANGER`, 8 `TRANSIENT`, 9 `TRANSIENT2`, 10 `LPF`, 11 `HPF`, 12 `LPF/HPF`, 13 `L BOOST`, 14 `H BOOST`, 15 `L/H BOOST`, 16 `ISOLATOR`, 17 `SBF`, 18 `NOISE`, 19 `FATTENER`, 20 `VINYL SIM` | near `0x600D5CC0` |
+| `CMN:Scale` | 0 `8th(T)`, 1 `16th(T)`, 2 `16th`, 3 `32nd` | `0x600D64F4` |
+| `CMN:Inst Scale` | 0 `OFF`, 1 `8th(T)`, 2 `16th(T)`, 3 `16th`, 4 `32nd` | `0x600D64F0` |
+| `CMN:AutoFillInSelect` | 0 to 7 `A` to `H`, 8 `FILL1`, 9 `FILL2`, 10 `SCATTER` | near `0x600D5F8C` |
 
 ## Scaled numbers (not enumerations)
 

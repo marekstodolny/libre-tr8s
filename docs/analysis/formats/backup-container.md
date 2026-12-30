@@ -61,9 +61,9 @@ record and continues. The checks, in order:
 1. **Header.** The magic and the header CRC at `0x3C` are verified. A mismatch aborts.
 2. **Each section entry.** The entry's own CRC at `+0x1C` is recomputed and compared; the payload
    CRC at `+0x18` is checked against the section data.
-3. **Per-record sanity (PTN).** The first pattern record is sanity-checked: a record-type byte at
-   `+0x72` must be `<= 1`, and a count at `+0x12` must be in the range `1..128`. Out-of-range
-   values abort the load.
+3. **Per-record sanity (PTN).** The first pattern record is sanity-checked: the kit link switch at
+   `+0x72` must be `<= 1`, and the linked kit's number at `+0x12` must be in the range `1..128`.
+   Out-of-range values abort the load.
 
 On any failure the loader returns an error and **no bank is written** — the destination banks are
 only overwritten once a section has passed its checks. This is the same conservative behaviour the

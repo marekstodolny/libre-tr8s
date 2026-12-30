@@ -22,13 +22,15 @@ Addresses (v3.00 ARM image, base `0x60000000`) are evidence only.
 ## The record layout (anchors)
 
 - The **kit record** is `0x520` bytes. Within it, each **instrument block** is `0x34` bytes at
-  `kit + 0x184 + 0x34 * (n-1)`. An instrument's parameters `PARAM00..23` (24 single bytes) start
-  at block `+0x1C`; the tone/model id is at `+0x00`; `+0x04..+0x1B` hold a category-lock field
-  and reserve bytes. [observed, T12]
+  `kit + 0x184 + 0x34 * (n-1)`. The tone/model id is at `+0x00` (two
+  bytes). The common controls have a byte each at `+0x02..+0x0B`, followed by the category lock at
+  `+0x0C` and reserve bytes. `PARAM00..23` (24 single bytes) start at `+0x1C`. [observed]
 - A parameter-name catalog (around `0x600A42D4` / `0x600A4DA0`) is indexed by parameter id and
-  gives each field its name. Friendly aliases exist for the first ten: PARAM00 = Tune,
-  01 = Decay, 02 = Level, 03 = Gain, 04 = Pan, 05 = Reverb Send, 06 = Delay Send, 07 = LFO Sw,
-  08 = LFO, 09 = LFO Depth; PARAM10..23 are the model-specific control knobs. [observed, T12]
+  gives each field its name. Tune, Decay, Level, Gain, Pan, Reverb Send, Delay Send, LFO Sw, LFO and
+  LFO Depth are parameters of their own, listed before PARAM00. They are not aliases of
+  PARAM00..09. PARAM00..23 are the model-specific controls. [observed]
+- *Correction:* earlier versions of this page put the ten common controls in PARAM00..09. The layout
+  here matches [the kit record page](../formats/kit-tone-pcmt-records.md).
 
 ## The located readers (and where each value goes)
 
@@ -53,7 +55,8 @@ opaque copy to/from the SD record, and (b) display/export text. [observed, T12]
 | record offset | field | reader → destination |
 |---|---|---|
 | `+0x00` | Tone / model id | serializer / export / display → SD, text |
-| `+0x04..+0x1B` | CATEGORY LOCK + reserve | same |
+| `+0x02..+0x0B` | Tune, Decay, Level, Gain, Pan, Reverb Send, Delay Send, LFO Sw, LFO, LFO Depth (10 × 1 byte) | same |
+| `+0x0C..+0x1B` | CATEGORY LOCK + reserve | same |
 | `+0x1C..+0x33` | PARAM00..23 (24 × 1 byte) | same |
 
 ## The key finding: the audio consumer is on CORE1

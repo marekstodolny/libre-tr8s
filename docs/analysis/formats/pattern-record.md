@@ -44,10 +44,11 @@ are **not** repeated in blocks 1..9 (whose corresponding bytes are zero):
 |---|---|---|---|
 | `0x00` | 16 | name | space-padded ASCII |
 | `0x10` | 2 | tempo | BPM × 10 (e.g. `0x058C` = 1420 = 142.0 BPM) |
-| `0x12` | 1 | kit number | 1-based index into the kit bank |
+| `0x12` | 1 | kit number | the linked kit: 1-based index into the kit bank |
 | `0x13` | 1 | (unresolved) | a small per-pattern field, values ~0..3; purpose unconfirmed |
 | `0x30` | 1 | A–H variation mask | bit 0 = A … bit 7 = H |
 | `0x70` | 1 | motion flag | `0` / `1` |
+| `0x72` | 1 | kit link | `1` = load the kit at `+0x12` with the pattern, `0` = don't |
 
 ### The variation mask is a UI/exposure mask, not a storage map
 
