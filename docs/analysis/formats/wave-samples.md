@@ -54,8 +54,11 @@ PCMT `+0x08`). So:
 - sample rate is 44100 Hz; duration = `frames / 44100`.
 
 The data is genuine 16-bit PCM (the low bytes are fully used, not an 8-bit value widened). Mono
-sources are still stored as two planes; their two planes are near-duplicates. Which plane is left
-vs right is assumed (`plane 0` = left) but not independently proven.
+sources are still stored as two planes; their two planes are near-duplicates.
+
+Plane 0 is most likely the left channel. Importing a stereo WAV in an emulator running v3.00 puts the
+left channel first in the sample flash, with `Address` pointing to it and `Address Right` to the other.
+This wasn't checked in an export.
 
 ## The `PCMT` ↔ `WAVE` relationship
 
@@ -83,7 +86,7 @@ start and end both pinned to the last frame.
 ## Unknowns
 
 - the 8-byte per-block id at `+0x08`;
-- which plane is left vs right;
+- whether an export keeps the flash's order, left first;
 - the exact purpose of the `0x20000` granule padding;
 - a couple of per-record constants in the PCMT descriptor whose meaning is unconfirmed — note
   that the four bytes at PCMT `+0x1C..0x1F`, which the parameter catalog names `Channel`/`Gain`

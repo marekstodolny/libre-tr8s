@@ -78,16 +78,19 @@ the same order as TONE and the `WAVE`/`SMPL` blocks ([wave-samples.md](wave-samp
 |---|---|---|---|
 | `0x00` | 4 | Address | sample pool address, left plane / mono |
 | `0x04` | 4 | Address Right | sample pool address, right plane |
-| `0x08` | 4 | Size | plane size in bytes (`= End − Start` of one plane) |
-| `0x0C` | 4 | Start | sample start |
-| `0x10` | 4 | End | sample end |
-| `0x14` | 4 | End Max | maximum end |
+| `0x08` | 4 | Size | plane size in bytes, `2 * (End Max + 1)` |
+| `0x0C` | 4 | Start | first sample, counted in samples, not bytes; 0 after an import |
+| `0x10` | 4 | End | last sample, included |
+| `0x14` | 4 | End Max | last sample there is |
 | `0x18` | 4 | Sampling Frequency | `44100` in practice |
-| `0x1C` | 1 | Channel | channel count / mode |
+| `0x1C` | 1 | Channel | 1 mono, 2 stereo |
 | `0x1D` | 1 | Gain | e.g. `-18 dB` |
 | `0x1E` | 2 | reserved | |
 | `0x20` | 16 | TONE_ID × 4 | four `u32` tone-id words (see cross-source note) |
 | `0x30` | 16 | reserved | |
+
+For a mono import, `Address` and `Address Right` are the same, and the flash holds the sound once. Seen in
+an emulator running v3.00, with a half-second mono WAV and a quarter-second stereo one, both at 44.1 kHz.
 
 ### Important: `+0x00..0x1B` are zero in ROM presets but populated in an export
 
