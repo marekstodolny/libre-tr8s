@@ -43,9 +43,12 @@ Single-word operations on register operands:
 - **absolute value**, and the **range-shaping** operations: **saturate** (hard clamp to ±1), **wrap**
   (modulo fold into [−1, 1)), **triangle fold**. These are the oscillator- and envelope-shaping
   building blocks; `wrap` is the phasor's heart.
-- **Shifts** — `shl` / `shr` / `shrn` (power-of-two scale by a 4-bit immediate; the ISA has no
-  register-variable barrel shift) and **exponent-extract** `frexp` (`x = mantissa·2^exponent`, mantissa
-  in [0.5, 1), a two-output op). Both **hardware-confirmed bit-exact** on the 3.0e unit.
+- **Shifts** — `shl` / `shr` / `shrn` (power-of-two scale by a 4-bit immediate) and
+  **exponent-extract** `frexp` (`x = mantissa·2^exponent`, mantissa in [0.5, 1), a two-output op). Both **hardware-confirmed bit-exact** on the 3.0e unit.
+- **Shift by a register** — the `frexp` word with bit 3 of its `Y` field set appears to compute
+  `x · 2^floor(rY)`, where `Y`'s low three bits name the register. **Inferred** from how v3.00's own
+  programs use it, for example in the clap envelope and the bit crusher; not measured on a unit, and
+  not in the toolkit.
 - **Ring-address** `f6c` — the delay tap's companion: advances a hidden ring address and wraps it modulo
   the ring length. Silicon-measured; see the native delay tap under *Transfer*.
 

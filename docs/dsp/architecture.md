@@ -17,11 +17,16 @@ encodings live in the toolkit's source ([`src/dsp/asm.py`](toolkit.md)), not tab
 ## A free-running, statically-scheduled processor
 
 The DSP is **not** a program-counter machine that branches and loops. It runs a **fixed program** that
-repeats once per audio sample, forever, at a timing constant the firmware fixes to **96 kHz**. There
-is no run-time control flow in the ordinary sense: the whole program executes every tick, top to
-bottom, and "a voice" is just what that program computes from its inputs and its own feedback memory.
+repeats once per audio sample, forever, at a timing constant the firmware fixes to **96 kHz**. "A
+voice" is just what that program computes from its inputs and its own feedback memory.
 
-This is the single most important fact about the target. It means the hard part of authoring is not
+There is one kind of control flow. The main programs in v3.00 **call sections as subroutines, or
+skip them**, depending on flags 24–31, which the firmware sets through the low byte of the per-DSP
+register `+0x318`. No loops were seen: each instruction ran at most once a sample. This comes from
+tracing DSP0 and DSP1 of v3.00 in an emulator, and has not been measured on a unit. The toolkit
+doesn't use it: its programs run top to bottom.
+
+The fixed, once-per-sample program is the single most important fact about the target. It means the hard part of authoring is not
 syntax but **scheduling** — laying a signal graph out across a fixed, parallel instruction format so it
 computes the right thing within one sample's budget. The [toolkit](toolkit.md) is built around that.
 
@@ -89,7 +94,7 @@ operational-program findings, and the [memory map](../concepts/memory-map.md) fo
 
 ## Why this shape matters for authoring
 
-Because the program is fixed and free-running, a voice is a **dataflow graph** compiled into **packed
+Because a toolkit program is fixed and free-running, a voice is a **dataflow graph** compiled into **packed
 parallel packets** with explicit register and memory allocation — there is no stack, no calls, no
 loops to lean on. The [toolkit](toolkit.md) exists to do exactly that lowering, and to let you *hear*
 the result offline before it ever reaches hardware.
