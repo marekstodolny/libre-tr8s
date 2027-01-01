@@ -24,7 +24,7 @@ use live::{Links, Round};
 use player::Player;
 use side::{Side, Words};
 use crate::io::triggers::Assign;
-use exec::{Core, DSPS, Outbox, Shared, quant};
+use exec::{COMMON, Core, DSPS, Outbox, Shared, quant, trade};
 
 pub const BASE: u32 = 0x4110_0000;
 pub const END: u32 = 0x41a0_0000;
@@ -46,8 +46,16 @@ const DSPM_LOAD: u32 = 0x4110_2704;
 const DSPM_CONTROL: u32 = 0x4110_2310;
 /// Where core 1 would post a task for DSPM.
 const DSPM_TASK: u32 = 0x4110_2320;
-/// The same program memory as the loader reads it back, through page maps that stay one to one.
-const PROGRAM_CHECK: std::ops::Range<u32> = 0x36_0000..0x37_0000;
+/// The same program memory through page maps that stay one to one. v3.00 reads its programs back here.
+///
+/// Confirmed by The Construct OS: it loads its programs only here, and reads them back to check. Guess: that the maps
+/// may be ignored. Both firmwares set them one to one, so neither shows what another map would do.
+const PROGRAM_PAGED: std::ops::Range<u32> = 0x36_0000..0x37_0000;
+/// Counts samples down, as delay addresses move.
+///
+/// Confirmed by The Construct OS: it makes `(last - now) & 0x7fffff` samples of sound at a time, so the count goes down
+/// by one a sample and has 23 bits. v3.00 isn't known to read it. Guess: where it starts, and that the bits above are 0.
+const POSITION: u32 = 0x30;
 pub const SAMPLE_HZ: u64 = 96_000;
 
 /// How long live sound runs at full pace after a note starts, 5 ms. The programs take 4 to be heard.
@@ -112,9 +120,11 @@ pub struct Audio {
     pub ext_in: ext_in::ExtIn,
     pub cores: Vec<Core>,
     shared: Vec<Shared>,
+    /// The bank 3 words that the last two DSPs have in common, as they were after the last sample.
+    common: [f64; COMMON],
     /// What each DSP sent in the last two samples, by turns.
     sent: Vec<[Outbox; 2]>,
-    /// Words the last DSP hands to the converters, one array per sample: MIX OUT at 0x6080 and
+    /// Words the last DSPs hand to the converters, one array per sample: MIX OUT at 0x6080 and
     /// 0x6081, then ASSIGN OUT 1 to 6 in the pairs at 0x6090, 0x60a0 and 0x60b0.
     pub out: Vec<[f32; 8]>,
     /// Trigger pulses on the ASSIGN OUT jacks, which are the last six of those words.
@@ -181,7 +191,7 @@ impl Batch<'_> {
     }
 }
 
-/// What the last DSP leaves for the converters.
+/// What the last two DSPs leave for the converters, once they have traded.
 fn heard(last: &Shared) -> [f32; 8] {
     [0x80, 0x81, 0x90, 0x91, 0xa0, 0xa1, 0xb0, 0xb1].map(|i| last.io[i] as f32)
 }
@@ -191,6 +201,13 @@ fn plug(shared: &mut Shared, sound: ext_in::Frame) {
     for (word, v) in shared.io[ext_in::WORD..].iter_mut().zip(sound) {
         *word = quant(v as f64);
     }
+}
+
+/// An address in one of the six program windows with page maps, as the same word's address without them.
+fn unpaged(a: u32) -> u32 {
+    let off = a - BASE;
+    let paged = off >= 0x30_0000 && PROGRAM_PAGED.contains(&(0x30_0000 | off & 0xf_ffff));
+    if paged { a + PROGRAM - (BASE + PROGRAM_PAGED.start) } else { a }
 }
 
 fn word(a: u32) -> usize {
@@ -336,6 +353,7 @@ impl Dsp {
                 ext_in: Default::default(),
                 cores: (0..DSPS).map(Core::new).collect(),
                 shared: (0..DSPS).map(|_| Shared::new()).collect(),
+                common: [0.0; COMMON],
                 sent: (0..DSPS).map(|_| Default::default()).collect(),
                 out: vec![],
                 triggers: Assign::default(),
@@ -465,6 +483,7 @@ impl Audio {
             for (shared, sent) in audio.shared.iter_mut().zip(&mut audio.sent) {
                 std::mem::swap(&mut shared.out, &mut sent[audio.at as usize & 1]);
             }
+            trade(&mut audio.shared[DSPS - 2..], &mut audio.common);
             let out = heard(&audio.shared[DSPS - 1]);
             audio.usb.after(&audio.shared[DSPS - 1].usb);
             audio.triggers.sample(audio.at, &out[2..], cycles_per_sample);
@@ -515,6 +534,7 @@ impl Dsp {
 
     /// Reads a register. For one that `is_theirs`, `catch_up` first.
     pub fn read(&mut self, a: u32) -> u32 {
+        let a = unpaged(a);
         let off = a - BASE;
         if let Some((_, 0)) = env_entry(a) {
             self.audio.side.look(self.sample, a);
@@ -524,7 +544,7 @@ impl Dsp {
             return encode_data(*at.of(&mut self.audio.cores[at.dsp]), at.view);
         }
         match off {
-            _ if off >= 0x30_0000 && PROGRAM_CHECK.contains(&(0x30_0000 | off & 0xf_ffff)) => self.mem.get(word(a + 0x2_0000)),
+            POSITION => (self.sample as u32).wrapping_neg() & 0x7f_ffff,
             0x300..0x378 => self.events[(off as usize - 0x300) / 4],
             _ => self.mem.get(word(a)),
         }
@@ -536,6 +556,7 @@ impl Dsp {
         if let Some(log) = &mut self.log {
             log.push((self.sample, a, v));
         }
+        let a = unpaged(a);
         self.audio.side.write(self.sample, a, v);
         self.tell();
         let w = word(a);

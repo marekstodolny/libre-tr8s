@@ -868,6 +868,9 @@ impl Engine {
     }
 }
 
+/// A device that has taken no sound for this long no longer sets the pace.
+const STALLED: Duration = Duration::from_millis(150);
+
 fn run(mut r: Runner, commands: Receiver<Command>, shared: Arc<Mutex<Shared>>, wake: impl Fn()) {
     // Emulated time follows the wall clock from this pair of moments.
     let (mut from, mut from_ms) = (Instant::now(), r.ms());
@@ -877,6 +880,7 @@ fn run(mut r: Runner, commands: Receiver<Command>, shared: Arc<Mutex<Shared>>, w
     let mut awake = crate::awake::Awake::default();
     // The audio device sets the pace while it takes sound; this notices when it stops.
     let mut playing = (0, Instant::now());
+    let mut asked = Instant::now();
     tr8s_emu::urgent();
     let mut busy = 0;
     let mut rested = Instant::now();
@@ -903,20 +907,39 @@ fn run(mut r: Runner, commands: Receiver<Command>, shared: Arc<Mutex<Shared>>, w
                 // The Mac slept, or stood still for a second.
                 live.skip();
             }
-            if live.wants() {
-                r.sound_step();
-                busy += 1;
-            } else if playing.1.elapsed() > Duration::from_millis(500) {
+            let stalled = playing.1.elapsed();
+            if stalled > Duration::from_millis(500) && asked.elapsed() > Duration::from_millis(500) {
                 // Probably another output was chosen or unplugged. Ask for the one there is now.
-                playing.1 = Instant::now();
+                asked = Instant::now();
                 r.apply(Command::Sound(Some(r.to)));
                 if r.silent.is_some() {
                     r.apply(Command::Sound(None));
                 }
+                // A new one starts from none, which isn't a sign that it plays.
+                playing.0 = r.live.as_ref().map_or(0, Live::played);
+            } else if stalled > STALLED {
+                // A Bluetooth headset can take ten seconds to start. Until then the clock sets the pace, or
+                // everything would stand still.
+                let due = from_ms + from.elapsed().as_millis() as u64;
+                if due > r.ms() + 100 {
+                    (from, from_ms) = (Instant::now(), r.ms());
+                }
+                if due > r.ms() {
+                    live.hold(due - r.ms() - 1);
+                    r.sound_step();
+                    busy += 1;
+                } else {
+                    busy = 0;
+                }
             } else {
-                busy = 0;
+                if live.wants() {
+                    r.sound_step();
+                    busy += 1;
+                } else {
+                    busy = 0;
+                }
+                (from, from_ms) = (Instant::now(), r.ms());
             }
-            (from, from_ms) = (Instant::now(), r.ms());
         } else {
             busy = 0;
             let due = from_ms + from.elapsed().as_millis() as u64;
@@ -992,6 +1015,63 @@ fn run(mut r: Runner, commands: Receiver<Command>, shared: Arc<Mutex<Shared>>, w
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    /// As when a Bluetooth headset becomes the output and takes ten seconds to get ready.
+    #[test]
+    fn an_output_that_takes_no_sound_stops_nothing_else() {
+        let Some(image) = crate::tests::image() else { return };
+        let engine = Engine::start(Media::firmware(std::fs::read(image).unwrap()).unwrap(), None, || ());
+        let until = |what: &dyn Fn(&Frame) -> bool| {
+            let start = Instant::now();
+            while !what(&engine.frame()) {
+                assert!(start.elapsed() < Duration::from_secs(15), "at {} ms: {}", engine.frame().ms, engine.frame().text());
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        let tap = |id| [true, false].map(|down| {
+            engine.send(Command::Button(id, down));
+            std::thread::sleep(Duration::from_millis(60));
+        });
+        let Some(front::Led::Rgb(_, green, _)) = front::button_led(front::START) else { unreachable!() };
+        engine.send(Command::Sound(Some(crate::live::To::Speakers)));
+        until(&|f| f.ms > 5000);
+
+        engine.send(Command::Sound(Some(crate::live::To::Stuck)));
+        std::thread::sleep(Duration::from_millis(300));
+        // Long enough for it to ask for the output again a few times.
+        let (from, start) = (engine.frame().ms, Instant::now());
+        tap(front::START);
+        engine.send(Command::Record(true));
+        let (mut dark, mut last, mut longest) = (0, (from, Instant::now()), Duration::ZERO);
+        while start.elapsed() < Duration::from_secs(3) {
+            let f = engine.frame();
+            if f.ms != last.0 {
+                longest = longest.max(last.1.elapsed());
+                last = (f.ms, Instant::now());
+            }
+            dark += (start.elapsed() > Duration::from_secs(1) && f.leds[green as usize] == 0) as u32;
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let ran = engine.frame().ms - from;
+        assert!((2600..3400).contains(&ran), "{ran} ms in 3 s");
+        assert!(longest < Duration::from_millis(400), "stood still for {longest:?}");
+        assert_eq!(dark, 0, "it plays, so START stays lit");
+
+        // The recording has all of it, and the next output that works sets the pace again.
+        engine.send(Command::Record(false));
+        engine.send(Command::Sound(Some(crate::live::To::Speakers)));
+        let start = Instant::now();
+        let take = loop {
+            if let Some(take) = engine.take() { break take }
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(2));
+        };
+        let recorded = take.len() as u64 * 1000 / tr8s_emu::dsp::SAMPLE_HZ;
+        assert!((2300..3400).contains(&recorded), "{recorded} ms recorded");
+        let (from, start) = (engine.frame().ms, Instant::now());
+        until(&|f| f.ms > from + 1500);
+        assert!((1200..2200).contains(&start.elapsed().as_millis()), "{:?} for 1500 ms", start.elapsed());
+    }
 
     /// These screens have one place for the cursor, which the firmware moves while it writes.
     #[test]

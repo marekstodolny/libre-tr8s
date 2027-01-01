@@ -154,7 +154,34 @@ pub fn button_led(button: u8) -> Option<Led> {
 pub const TEMPO_LEDS: [u8; 4] = [167, 168, 169, 170];
 pub const PAD_LED: u8 = 171;
 
-/// Finds the firmware's LED-to-driver-output table by its first entries.
+/// Which output of the light driver each LED is on, for firmware without a table that `find_led_table` knows. It is
+/// how the panel is wired, in the order of v3.00's own numbers.
+///
+/// Confirmed by v3.00, whose table a test compares with this. The Construct OS lights the panel through it, too.
+fn wiring() -> Vec<u8> {
+    let mut w = vec![0xbd, 0xad, 0x7e, 0x8e, 0x7d, 0xbe, 0xae, 0x9e, 0x8d, 0x9d];
+    // Variations, red then green.
+    w.extend((0..8).map(|n| 0xbb - 0x10 * n));
+    w.extend((0..8).map(|n| 0xbc - 0x10 * n));
+    // START, then ACCENT, MASTER FX, AUTO FILL IN and MANUAL TRIG.
+    w.extend([0x95, 0xa5, 0xb5, 0x5d, 0x4d, 0x5e, 0x4e]);
+    // Tracks.
+    w.extend((0..11).map(|n| 0xb4 - 0x10 * n));
+    // Steps: red, green, blue.
+    for colour in 0..3 {
+        w.extend((0..16).map(|n| 0x30 * (3 - n % 4) + n / 4 + 0x10 * colour));
+    }
+    w.extend([0x2c, 0x2d, 0x2e, 0x1c, 0x1d, 0x1e, 0x0c, 0x0d, 0x04]);
+    // The upper light in each fader, red, green and blue, then the lower.
+    for (even, odd) in [(0x65, 0x05), (0x75, 0x15), (0x85, 0x25), (0x35, 0x96), (0x45, 0xa6), (0x55, 0xb6)] {
+        w.extend((0..11).map(|n| if n % 2 == 0 { even } else { odd } + n / 2));
+    }
+    // Around the tempo display, and the pad.
+    w.extend([0x1a, 0x1b, 0x2a, 0x0b, 0x0a]);
+    w
+}
+
+/// Finds the firmware's LED-to-driver-output table by its first entries, or gives the panel's wiring.
 pub fn find_led_table(image: &[u8]) -> Vec<u8> {
     const FIRST: [u8; 16] = [0xbd, 0, 0xad, 0, 0x7e, 0, 0x8e, 0, 0x7d, 0, 0xbe, 0, 0xae, 0, 0x9e, 0];
     image
@@ -162,5 +189,5 @@ pub fn find_led_table(image: &[u8]) -> Vec<u8> {
         .position(|w| w == FIRST)
         .and_then(|at| image.get(at..at + 2 * LEDS))
         .map(|t| t.chunks(2).map(|c| c[0]).collect())
-        .unwrap_or_default()
+        .unwrap_or_else(wiring)
 }

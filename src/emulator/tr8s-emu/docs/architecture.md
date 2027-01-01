@@ -44,7 +44,7 @@ that file writes valid ones, with plain kits and empty patterns of our own.
 Core 1 waits in reset. Core 0 copies core 1's program into RAM, then releases it through a register, and the
 machine starts it from the vectors at `0x01100000`.
 
-`firmware::image` accepts a main image, or an update file such as usbdiag's. Roland's own update files are refused.
+`firmware::image` accepts a main image, or an update file such as usbdiag's or The Construct OS's. Roland's own update files are refused.
 
 ## Time
 
@@ -100,6 +100,19 @@ when something behaves oddly.
 | `triggers.rs` | Pulses on TRIGGER OUT and the ASSIGN OUT jacks |
 
 GPIO pins, the CRC engine and the cycle counter are small enough to live in `io.rs`.
+
+## Processor code
+
+`cpu.rs` and `exec.rs` interpret the cores' code, an instruction at a time. That is plenty for v3.00, whose cores mostly
+sleep. The Construct OS mixes its sound in them and never rests, so on Apple silicon `arm.rs` translates the code to ARM64,
+in blocks that jump straight to one another.
+
+The interpreter is the reference. It still does whatever isn't translated, one instruction at a time: anything that reaches
+a device, writes to where code was read, or isn't plain computing. A block runs only if it fits in what is left of the
+core's turn. Otherwise a second copy of it counts every instruction, so a turn ends exactly where it would have.
+
+Two tests compare them: one with a million short runs of random instructions, and one with both firmwares, after every turn.
+`--no-jit` runs only the interpreter, and so do the `probe` feature and other computers.
 
 ## Sound
 

@@ -35,6 +35,9 @@ pub struct Bus {
     cache: Vec<Insn>,
     /// Which 256-byte blocks of `mem` have cached instructions.
     has_code: Vec<bool>,
+    /// Translated code, if it is to be used.
+    #[cfg(translates)]
+    pub jit: Option<Box<crate::arm::Jit>>,
     /// The address each core has claimed with LDREX.
     pub exclusive: [Option<u32>; 2],
     /// A core ran SEV, which interrupts the other.
@@ -88,6 +91,8 @@ impl Bus {
             map,
             cache: zeroed_cache(total / 2 + 4),
             has_code: vec![false; total / 256 + 1],
+            #[cfg(translates)]
+            jit: None,
             exclusive: [None; 2],
             sev: false,
             io: Box::new(Io::new()),
@@ -120,8 +125,12 @@ impl Bus {
     #[inline(always)]
     pub fn fetch(&mut self, pc: u32) -> Insn {
         if let Some(o) = self.at(pc) {
-            let i = self.cache[o >> 1];
-            let insn = if i.len != 0 { i } else { self.fill(pc, o) };
+            if self.cache[o >> 1].len == 0 {
+                self.fill(pc, o);
+            }
+            // Copied field by field, and never lent to a function that isn't inlined, so that it stays in registers.
+            let Insn { op, len, rd, rn, rm, ra, s, st, sa, imm } = self.cache[o >> 1];
+            let insn = Insn { op, len, rd, rn, rm, ra, s, st, sa, imm };
             #[cfg(feature = "probe")]
             if let Some(watch) = &mut self.watch {
                 watch.observe(self.who, pc, insn.len as u32, crate::probe::Access::Fetch);
@@ -141,7 +150,7 @@ impl Bus {
 
     #[cold]
     #[inline(never)]
-    fn fill(&mut self, pc: u32, o: usize) -> Insn {
+    fn fill(&mut self, pc: u32, o: usize) {
         let hw1 = u16::from_le_bytes([self.mem[o], self.mem[o + 1]]);
         let hw2 = if is_wide(hw1) { u16::from_le_bytes([self.mem[o + 2], self.mem[o + 3]]) } else { 0 };
         let mut i = decode(pc, hw1, hw2);
@@ -155,7 +164,44 @@ impl Bus {
         self.cache[o >> 1] = i;
         self.has_code[o >> 8] = true;
         self.has_code[(o + 2) >> 8] = true;
-        i
+    }
+
+    /// Turns translation of the processors' code on or off.
+    #[cfg(translates)]
+    pub fn translate(&mut self, on: bool) {
+        self.jit = if on { crate::arm::Jit::new(self.mem.len()).map(Box::new) } else { None };
+    }
+
+    /// Runs translated code from the core's address for at most `budget` instructions. `resumes` says that it stopped
+    /// there for its turn's end. Returns how many ran; with none, the interpreter is to do the next.
+    #[cfg(translates)]
+    #[inline(always)]
+    pub(crate) fn run_translated(&mut self, cpu: &mut crate::cpu::Cpu, resumes: bool, budget: u64) -> u64 {
+        let Some(at) = self.at(cpu.pc) else { return 0 };
+        if cpu.it != 0 || cpu.fpscr >> 22 & 3 != 0 {
+            return 0;
+        }
+        let Some(mut jit) = self.jit.take() else { return 0 };
+        let mut to = jit.find(at, resumes);
+        if to.is_none() {
+            let (mut insns, mut o) = (vec![], at);
+            // Not past the 64 KB, as the next may lie elsewhere.
+            while insns.len() < 48 && o >> 16 == at >> 16 {
+                let i = self.fetch(cpu.pc.wrapping_add((o - at) as u32));
+                o += i.len as usize;
+                insns.push(i);
+            }
+            jit.compile(&crate::arm::Source { pc: cpu.pc, at, insns }, &|pc| self.at(pc));
+            to = jit.find(at, false);
+        }
+        let ran = match to {
+            // SAFETY: the pointers are this bus's own, and `to` comes from `find`.
+            Some(Ok(to)) => budget - unsafe { jit.run(to, cpu, self.mem.as_mut_ptr(), self.map.as_ptr(), self.has_code.as_ptr(), budget) },
+            _ => 0,
+        };
+        self.jit = Some(jit);
+        cpu.cycles += ran;
+        ran
     }
 
     #[inline(always)]
@@ -170,6 +216,10 @@ impl Bus {
     fn invalidate(&mut self, o: usize, n: usize) {
         for s in (o >> 1).saturating_sub(1)..(o + n).div_ceil(2) {
             self.cache[s] = Insn::default();
+        }
+        #[cfg(translates)]
+        if let Some(jit) = &mut self.jit {
+            jit.changed(o, n);
         }
     }
 

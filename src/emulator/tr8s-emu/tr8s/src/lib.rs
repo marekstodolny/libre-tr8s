@@ -31,6 +31,8 @@
 //! `docs/architecture.md` explains how the parts work together, and `docs/hardware.md` what is
 //! known of the real hardware.
 
+#[cfg(translates)]
+pub mod arm;
 pub mod bus;
 pub mod card;
 pub mod cpu;

@@ -1513,7 +1513,8 @@ fn skipped_waiting_changes_nothing() {
         b.run_traced(ms * b.hz() / 1000, |_, _| ());
         assert_eq!((a.now, a.bus.io.leds.pwm), (b.now, b.bus.io.leds.pwm), "{what}");
         for (a, b) in a.cpu.iter().zip(&b.cpu) {
-            assert_eq!((a.pc, a.r, a.cycles, [a.n, a.z, a.c, a.v]), (b.pc, b.r, b.cycles, [b.n, b.z, b.c, b.v]), "{what}");
+            // After r14 comes what an instruction leaves behind while it runs.
+            assert_eq!((a.pc, &a.r[..15], a.cycles, [a.n, a.z, a.c, a.v]), (b.pc, &b.r[..15], b.cycles, [b.n, b.z, b.c, b.v]), "{what}");
         }
         for (name, start, size) in tr8s_emu::bus::RAM {
             assert!(a.bus.slice(start, size as usize) == b.bus.slice(start, size as usize), "{name} differs after {what}");
@@ -1827,3 +1828,76 @@ fn a_midi_note_plays_its_track_as_loud_as_it_is_hit() {
     assert!(other.iter().all(|&p| p < LOUD / 10.0), "channel 9 plays {other:?}");
 }
 
+
+/// Other firmware, such as The Construct OS, has neither table, and shows its lights and tempo by ours.
+#[test]
+fn our_wiring_and_digits_are_those_of_v3_00() {
+    let Some(image) = local(IMAGE) else { return };
+    assert_eq!(front::find_led_table(&[]), front::find_led_table(&image));
+    let ours = tr8s_emu::io::panel::Panel::new(180_000_000);
+    let mut theirs = tr8s_emu::io::panel::Panel::new(180_000_000);
+    theirs.glyphs.clear();
+    theirs.find_glyphs(&image);
+    assert_eq!(ours.glyphs, theirs.glyphs);
+}
+
+/// The Construct OS 1.6.2, which has none of Roland's code. It mixes in the ARM cores, starts the audio clock itself,
+/// and puts its sound out from DSP4.
+#[test]
+fn the_construct_os_plays_and_lights_up() {
+    let Some(file) = local("construct.bin") else { return };
+    let image = tr8s_emu::firmware::image(file).unwrap();
+    let mut m = Machine::new(&image, flash_for(&image, None));
+    m.bus.io.dsp.audio.on = true;
+    run(&mut m, 1400);
+    assert_eq!(screen(&m), "TR-REC:   1-01 A|CLUBBED TO DEATH");
+    // 102.0
+    assert_eq!(m.bus.io.panel.digits.map(|d| d.segments), [0x06, 0x3f, 0xdb, 0x3f]);
+    let lights = |m: &Machine| (0..front::LEDS).filter(|&n| m.led(n as u8) > 0).count();
+    assert!(lights(&m) > 40, "{}", lights(&m));
+    m.bus.io.dsp.audio.out.clear();
+    tap(&mut m, front::START);
+    run(&mut m, 600);
+    assert_eq!(screen(&m), "TR-REC:>  1-01 A|CLUBBED TO DEATH");
+    let peak = m.bus.io.dsp.audio.out.iter().fold(0f32, |p, s| p.max(s[0].abs()));
+    assert!((0.003..0.1).contains(&peak), "{peak}");
+}
+
+/// Both firmwares, with the processors' code translated and not. They have to agree after every turn of the cores.
+#[cfg(all(target_arch = "aarch64", target_os = "macos", not(feature = "probe")))]
+#[test]
+fn translated_code_runs_firmware_as_the_interpreter_does() {
+    fn state(m: &Machine) -> Vec<u32> {
+        m.cpu.iter().flat_map(|c| {
+            let flags = [c.n, c.z, c.c, c.v, c.q].map(u32::from);
+            c.r[..15].iter().chain(&c.s).chain(&flags).copied().chain([c.pc, c.it as u32, c.fpscr, c.control, c.ipsr as u32, c.cycles as u32]).collect::<Vec<_>>()
+        }).collect()
+    }
+    for (name, start, ms) in [("construct.bin", 1300, 2000), (IMAGE, 4000, 4700)] {
+        let Some(file) = local(name) else { continue };
+        let image = tr8s_emu::firmware::image(file).unwrap();
+        let mut both = [false, true].map(|on| {
+            let mut m = Machine::new(&image, flash_for(&image, None));
+            m.bus.translate(on);
+            m
+        });
+        for at in 0..ms {
+            for _ in 0..900 {
+                both.iter_mut().for_each(|m| m.run(200));
+                let [plain, quick] = &both;
+                assert!(state(plain) == state(quick), "{name} at {at} ms: {:x?} {:x?}", state(plain), state(quick));
+            }
+            for m in &mut both {
+                if at == start || at == start + 60 {
+                    m.button(front::START, at == start);
+                }
+            }
+            if at % 100 == 0 {
+                let [plain, quick] = &mut both;
+                for (from, size) in [(0x0100_0000, 0x20_0000), (0x2000_0000, 0x10_0000), (0x6000_0000, 0x200_0000)] {
+                    assert!(plain.bus.slice(from, size) == quick.bus.slice(from, size), "{name}: RAM at {from:x} by {at} ms");
+                }
+            }
+        }
+    }
+}

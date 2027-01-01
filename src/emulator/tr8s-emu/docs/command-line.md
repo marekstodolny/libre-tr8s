@@ -101,7 +101,7 @@ in is repeated too; live sound into EXT IN is not. See [Finding a fault](develop
 
 The WAV is at the DSPs' own level, which is quiet: turn it up in an audio editor. `--live` renders it the way the app
 does, and `--live --pace 0.5` as the app does when the Mac can only manage half the samples. `--no-jit`
-uses the interpreter, which is slower and gives the same result.
+uses the interpreters of the processors and the DSPs, which are slower and give the same result.
 
 ## What it prints
 

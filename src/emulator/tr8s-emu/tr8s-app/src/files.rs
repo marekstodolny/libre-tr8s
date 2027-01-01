@@ -28,7 +28,7 @@ impl Slot {
 
     fn about(self) -> &'static str {
         match self {
-            Slot::Firmware => "Needed. The v3.00 main image, or usbdiag, which works without the other two.",
+            Slot::Firmware => "Needed. The v3.00 main image, or usbdiag or The Construct OS, which work without the other two.",
             Slot::Memory => "Optional. The full 16 MB boot flash dump. Without it, the memory starts empty.",
             Slot::Samples => "Optional. The sample flash (NOR) dump. Without it, made-up sounds stand in for recordings.",
         }

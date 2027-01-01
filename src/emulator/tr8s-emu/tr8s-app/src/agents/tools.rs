@@ -117,6 +117,7 @@ pub fn list() -> Value {
                 "start_with_usb": { "type": "boolean" },
                 "stand_ins": { "type": "boolean", "description": "Plays made-up sounds for recordings that the sample dump lacks" },
                 "show_keys": { "type": "boolean", "description": "Yellow labels with each control's key" },
+                "show_moves": { "type": "boolean", "description": "Lights up each button, knob and fader as it is worked, so that the user can follow you" },
                 "appearance": { "type": "string", "enum": ["system", "light", "dark"] },
             }),
             &[],
@@ -448,6 +449,7 @@ fn settings(app: &App) -> Value {
         "start_with_usb": app.settings.start_usb,
         "stand_ins": app.stand_ins,
         "show_keys": app.labels,
+        "show_moves": app.moves.shown,
         "appearance": match app.settings.scheme {
             ColorScheme::Dark => "dark",
             ColorScheme::Light => "light",
@@ -939,6 +941,9 @@ fn change_settings(app: &mut App, args: &Value) -> Result<Value, String> {
     }
     if want("show_keys").is_some_and(|on| on != app.labels) {
         app.toggle_labels();
+    }
+    if want("show_moves").is_some_and(|on| on != app.moves.shown) {
+        app.toggle_moves();
     }
     if let Some(scheme) = args["appearance"].as_str() {
         app.set_scheme(match scheme {

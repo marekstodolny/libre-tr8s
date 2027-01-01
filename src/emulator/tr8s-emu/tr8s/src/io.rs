@@ -201,6 +201,11 @@ impl Io {
             for sent in self.serial[n].poll(self.now) {
                 match sent {
                     Sent::I2c(b) if n == LED_CHANNEL && b[0] == 0xa0 => self.leds.write(&b[1..]),
+                    Sent::I2cRead(0xa1) if n == LED_CHANNEL => {
+                        let b = self.leds.read();
+                        self.serial[n].i2c_answer(b);
+                    }
+                    Sent::I2cRead(b) => self.sent[n].push((self.now, b)),
                     Sent::Byte(_) if n == LCD_CHANNEL => {}
                     Sent::Byte(b) if n == PANEL_CHANNEL => self.panel.receive(b, self.now),
                     Sent::Byte(b) => {
@@ -416,6 +421,10 @@ impl Io {
             0x4010_b000 => self.now as u32,
             0x4002_6030 => self.cpu_hz as u32,
             0x4010_5080 => !self.crc,
+            // Bit 0 says that the audio clock runs steadily. Confirmed by The Construct OS: it writes 0x25800001 to
+            // 0x40026018, waits for this bit, and stays silent without it. Guess: that bit 0 there is what starts the
+            // clock, that it takes no time, and that the boot loader has done all this before v3.00, which doesn't.
+            0x4002_601c => self.stored(0x4002_6018) & 1,
             _ => {
                 let v = self.stored(a);
                 self.note(bus, a, false, v);

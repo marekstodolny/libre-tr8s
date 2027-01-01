@@ -6,6 +6,7 @@ use crate::{App, agents, files, usb_device};
 use rune::{Color, ColorScheme, Cx, El, Key, KeyEvent, SharedWindowSpec, Titlebar, Tx, WindowOptions, col, el, row};
 
 pub const LABELS_OFF: &str = "key labels off";
+pub const MOVES: &str = "show moves";
 pub const USB_SOUND: &str = "sound to USB";
 pub const ALSO: &str = "sound here too";
 pub const START_SILENT: &str = "start without sound";
@@ -44,6 +45,7 @@ impl App {
     /// Takes up what was remembered.
     pub fn read_settings(&mut self) {
         self.labels = !self.remembers(LABELS_OFF);
+        self.moves.show(self.remembers(MOVES));
         self.usb_sound = self.remembers(USB_SOUND);
         self.also = self.remembers(ALSO);
         self.stand_ins = !self.remembers(NO_STAND_INS);
@@ -175,6 +177,7 @@ fn general(app: &App, ui: Ui) -> El {
             App::set_scheme,
         ))),
         switch(ui, "Show keys on the panel", "A yellow label on every control, as with ⌘K.", app.labels, true, |s, _| s.toggle_labels()),
+        switch(ui, "Show moves on the panel", "Lights up each button, knob and fader as you or an agent works it, as with ⇧⌘K.", app.moves.shown, true, |s, _| s.toggle_moves()),
     ]));
     let saved = match &app.folder {
         Some(_) => line(
@@ -337,29 +340,31 @@ mod tests {
             app
         };
         let mut app = start();
-        assert!(app.labels && app.sound && app.stand_ins && !app.usb && !app.also);
+        assert!(app.labels && !app.moves.shown && app.sound && app.stand_ins && !app.usb && !app.also);
         assert_eq!(app.settings.scheme, ColorScheme::System);
         app.set_scheme(ColorScheme::Light);
         app.set_scheme(ColorScheme::Dark);
         app.toggle_labels();
+        app.toggle_moves();
         app.set_start_silent(true);
         app.set_start_usb(true);
         app.set_stand_ins(false);
         assert!(app.sound && !app.usb, "only the next start is different");
 
         let mut app = start();
-        assert!(!app.labels && !app.sound && !app.stand_ins && app.usb && !app.usb_sound);
+        assert!(!app.labels && app.moves.shown && !app.sound && !app.stand_ins && app.usb && !app.usb_sound);
         assert!(app.dark(false));
         app.set_scheme(ColorScheme::System);
         app.set_start_silent(false);
         app.set_start_usb(false);
         app.set_stand_ins(true);
         app.toggle_labels();
+        app.toggle_moves();
         app.send_sound_to_usb(true);
         app.toggle_also();
 
         let app = start();
-        assert!(app.labels && app.sound && app.stand_ins && app.also);
+        assert!(app.labels && !app.moves.shown && app.sound && app.stand_ins && app.also);
         assert!(app.usb && app.output() == Some(To::Usb), "sound to USB needs the cable");
         assert_eq!(app.settings.scheme, ColorScheme::System);
         std::fs::remove_dir_all(&dir).unwrap();

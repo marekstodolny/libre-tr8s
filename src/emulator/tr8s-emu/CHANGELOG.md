@@ -4,8 +4,13 @@ The app and `tr8s` share one version. TR-8S Emulator > About shows it, and so do
 
 ## Unreleased
 
+- Runs [The Construct OS](https://lihuelsosa.com/construct/) 1.6.2, straight from its update file, with sound, lights and the tempo display.
+- On Apple silicon, firmware that keeps the processor cores busy runs about five times as fast, enough to play The Construct OS live.
+- View > Show Moves (⇧⌘K) lights up each button, knob and fader as you or an agent works it.
 - The cursor on the display no longer jumps about while a pattern plays.
+- When the Mac's sound output takes a while to start, as a Bluetooth headset can, the TR-8S carries on without sound until it does. It used to stand still.
 - Opening or closing the inspector moves the whole panel at once. The printed lines and lettering used to get there first.
+- `tr8s boot --replay` no longer fails on a run that took sound from the Mac over USB.
 
 ## 0.2.0
 

@@ -91,7 +91,7 @@ impl Cpu {
     /// At the first instruction of a turn, before it does anything. `cycles` counts it already.
     #[cold]
     #[inline(never)]
-    pub(crate) fn skip(&mut self, bus: &mut Bus, i: &Insn) {
+    pub(crate) fn skip(&mut self, bus: &mut Bus, i: Insn) {
         // Cycles that a turn takes.
         let turn = match i.ra {
             k if k == Kind::Patient as u8 => 8,
@@ -109,7 +109,7 @@ impl Cpu {
             k if k == Kind::Flash as u8 => self.copy(bus, turns),
             // A device's register may change by being read, or with time. Serial status does neither: channels
             // only move on between slices, or when written to.
-            _ => (bus.in_ram(flag) || serial::channel_at(flag).is_some_and(|c| c.1 == 4)) && self.goes_on(bus, flag, i),
+            _ => (bus.in_ram(flag) || serial::channel_at(flag).is_some_and(|c| c.1 == 4)) && self.goes_on(bus, flag, &i),
         };
         if skip {
             self.cycles += turns * turn;
