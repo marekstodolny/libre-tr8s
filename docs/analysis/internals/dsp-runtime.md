@@ -115,16 +115,27 @@ application image.
 | per-DSP `+0x400 / +0x404` | **indirect data-memory port** — write (addr \| size), then data |
 | per-DSP `+0x700 / +0x704` | **indirect program-memory port** — the halfword program-load path |
 
-The important structural point: **voice descriptors are not fixed per-voice hardware registers.** A
-voice's fields (the wave pointers, pitch increment and gain) are written into the DSP's *data memory*
-through the `+0x400/+0x404` indirect port; a voice is placed by its data-memory address, not by a
-register-file slot. The whole write path funnels through one primitive accessor (write
+A structural point about this path: **the voice fields it carries are not placed in fixed per-voice
+registers.** A voice's wave pointers, pitch increment and gain are written into the DSP's *data
+memory* through the `+0x400/+0x404` indirect port, and a voice is located by its data-memory address,
+not by a register-file slot. This is the main-core parameter path, and it is not the whole picture —
+the CORE1 sample path below uses fixed blocks. The whole write path funnels through one primitive accessor (write
 `base+0x400 = addr | size<<28`, then `base+0x404 = data`, then poll the system busy flag); a second
 accessor does a settle-triple-write for a delay-memory field, and a third does bulk clear/fill that
 switches to a DMA descriptor ring above ~64 words. Per-tick coefficient, level and envelope updates
 go to a separate **parameter/envelope aperture** (`0x414A0000 + n·0x100000`), written by several ARM
 sites — sixteen bytes per parameter id, with a mode/ramp control word — so the live, note-by-note
 numbers really do flow ARM → DSP through that aperture, not only inside the DSP.
+
+**The CORE1 sample path uses fixed blocks (observed).** The indirect port above is not the only way
+voice data reaches the cluster. Sample voices are also served by fixed per-channel structures that
+**CORE1** writes directly — a different core, and different addresses, from the main-core
+`+0x400/+0x404` port: channel start bits at `0x411C0000`, channel control words at `0x411CC000`, and
+CPDMAC descriptors at `0x41184000` (0x20 bytes each, written by one CORE1 routine from a runtime
+parameter block). So the "not fixed registers" point is scoped to the main-core indirect port, not
+universal. Which voices take which path — in particular whether the indirect port serves the synth
+and other voices while sample voices use these fixed blocks — is **inferred**, and not yet pinned
+against the firmware (see [open questions](open-questions.md)).
 
 ## The audio path, end to end
 
