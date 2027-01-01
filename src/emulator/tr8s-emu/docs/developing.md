@@ -23,6 +23,7 @@ None of the firmware or dumps is in the repository. Tests that need one look in 
 | `boot-flash.bin` | The 16 MB boot flash of your TR-8S |
 | `sample-flash.bin` | The first 11 MB or more of its sample flash |
 | `usbdiag.bin` | usbdiag v0.6.0's update file |
+| `construct.bin` | The Construct OS v1.6.2's update file, `TR8S_UP.bin` |
 
 If a file is missing, the test prints `SKIPPED` and **still passes**. After a change that matters, check that nothing was
 skipped:
@@ -124,6 +125,13 @@ looked at soon.
 An input usually needs four pieces: a method on `Machine`, an `--at` action in `tr8s/src/main.rs`, a `Command` in the
 app's `engine.rs`, and a line in the app's log. Write the log line in the same form as the `--at` action, because
 that is how `--replay` reads it.
+
+## Saying how we know
+
+When a change models hardware, say at the code how it is known, in the words of [hardware.md](hardware.md): confirmed,
+likely or a guess. If it comes from firmware other than v3.00, name the firmware and what it does that shows it, and keep
+apart what it depends on and what we filled in. `COMMON` and `trade` in `tr8s/src/dsp/exec.rs` are an example. Then add or
+change its row in hardware.md.
 
 ## Adding a DSP instruction
 

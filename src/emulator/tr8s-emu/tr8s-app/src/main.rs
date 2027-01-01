@@ -13,6 +13,7 @@ mod live;
 mod log;
 mod report;
 mod midi;
+mod moves;
 mod panel;
 mod recent;
 mod settings;
@@ -25,7 +26,7 @@ use input::{Listening, Plug};
 use keeper::Keeper;
 use live::To;
 use recent::{Kind, Recent};
-use settings::{ALSO, LABELS_OFF, USB_SOUND};
+use settings::{ALSO, LABELS_OFF, MOVES, USB_SOUND};
 use engine::{Command, Details, Engine, FLASH_SIZE, Frame, Media, Runner, Slot, Take};
 use rune::{App as Window, AppHandle, AppSpec, CloseResponse, Color, Cx, El, FileDialogError, FileDialogOptions, Key, KeyEvent, MenuItem, Mods, Titlebar, Tx, Waker, col, el, row};
 use std::cell::{Cell, OnceCell};
@@ -117,6 +118,7 @@ pub struct App {
     pub hands: hands::Hands,
     /// Whether every control shows its key.
     pub labels: bool,
+    pub moves: moves::Moves,
     pub values: [u8; 0x36],
     pub dials: [i32; 2],
     pub pad_down: bool,
@@ -193,6 +195,7 @@ impl App {
             details: Details::default(),
             hands: Default::default(),
             labels: false,
+            moves: Default::default(),
             values,
             dials: [0; 2],
             pad_down: false,
@@ -732,6 +735,7 @@ impl App {
             unsaved: self.slot.as_ref().is_some_and(Slot::unsaved),
             saving: self.saving.is_some(),
             labels: self.labels,
+            moves: self.moves.shown,
             armed: self.hands.armed,
             latched: !self.hands.latches().is_empty(),
         }
@@ -793,6 +797,11 @@ impl App {
         self.remember(LABELS_OFF, !self.labels);
     }
 
+    fn toggle_moves(&mut self) {
+        self.moves.show(!self.moves.shown);
+        self.remember(MOVES, self.moves.shown);
+    }
+
     fn remembers(&self, setting: &str) -> bool {
         self.folder.as_ref().is_some_and(|f| f.join(setting).exists())
     }
@@ -836,6 +845,10 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         changed = true;
     } else if app.player.is_some() {
         tx.wake_after(Duration::from_millis(100));
+    }
+    changed |= app.moves.pass();
+    if app.moves.fading() {
+        tx.wake_after(Duration::from_millis(16));
     }
     changed |= app.check_input();
     changed |= app.check_from_mac();
@@ -1025,6 +1038,7 @@ struct Menu {
     unsaved: bool,
     saving: bool,
     labels: bool,
+    moves: bool,
     armed: bool,
     latched: bool,
 }
@@ -1115,6 +1129,11 @@ fn menus(state: Menu) -> Vec<MenuItem<App>> {
             .menu("View")
             .enabled(running)
             .key_equivalent(key("cmd+k")),
+        MenuItem::new(if state.moves { "Hide Moves" } else { "Show Moves" }, |s: &mut App, _| s.toggle_moves())
+            .id("moves")
+            .menu("View")
+            .enabled(running)
+            .key_equivalent(key("cmd+shift+k")),
         MenuItem::new(if inspecting { "Hide Inspector" } else { "Show Inspector" }, |s: &mut App, tx| s.toggle_inspector(tx))
             .id("inspector")
             .menu("View")
@@ -1382,6 +1401,19 @@ const SCENES: &[Scene] = &[
     ("keys", |s| {
         s.labels = true;
         still(s, &[(4000, &tap(front::TR_REC)), (4300, &tap(front::START))], 6000)
+    }),
+    ("moves", |s| {
+        still(s, &[(4000, &tap(front::TR_REC)), (4300, &tap(front::START))], 6000);
+        s.moves.show(true);
+        s.latch(front::SHIFT);
+        s.press(front::STEP + 4);
+        s.press(front::TRACK + 3);
+        s.set_value(front::LANES[1][0], 255);
+        s.set_value(front::LANES[4][0], 60);
+        s.set_value(front::LANES[2][3], 200);
+        s.set_value(front::K_REVERB, 60);
+        s.set_value(front::K_SHUFFLE, 90);
+        s.turn(0, 4);
     }),
     ("holding", |s| {
         s.labels = true;

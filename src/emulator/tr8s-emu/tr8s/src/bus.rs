@@ -120,8 +120,12 @@ impl Bus {
     #[inline(always)]
     pub fn fetch(&mut self, pc: u32) -> Insn {
         if let Some(o) = self.at(pc) {
-            let i = self.cache[o >> 1];
-            let insn = if i.len != 0 { i } else { self.fill(pc, o) };
+            if self.cache[o >> 1].len == 0 {
+                self.fill(pc, o);
+            }
+            // Copied field by field, and never lent to a function that isn't inlined, so that it stays in registers.
+            let Insn { op, len, rd, rn, rm, ra, s, st, sa, imm } = self.cache[o >> 1];
+            let insn = Insn { op, len, rd, rn, rm, ra, s, st, sa, imm };
             #[cfg(feature = "probe")]
             if let Some(watch) = &mut self.watch {
                 watch.observe(self.who, pc, insn.len as u32, crate::probe::Access::Fetch);
@@ -141,7 +145,7 @@ impl Bus {
 
     #[cold]
     #[inline(never)]
-    fn fill(&mut self, pc: u32, o: usize) -> Insn {
+    fn fill(&mut self, pc: u32, o: usize) {
         let hw1 = u16::from_le_bytes([self.mem[o], self.mem[o + 1]]);
         let hw2 = if is_wide(hw1) { u16::from_le_bytes([self.mem[o + 2], self.mem[o + 3]]) } else { 0 };
         let mut i = decode(pc, hw1, hw2);
@@ -155,7 +159,6 @@ impl Bus {
         self.cache[o >> 1] = i;
         self.has_code[o >> 8] = true;
         self.has_code[(o + 2) >> 8] = true;
-        i
     }
 
     #[inline(always)]

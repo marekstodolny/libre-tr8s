@@ -140,8 +140,8 @@ fn settings_change_only_as_asked() {
     let mut bridge = stage.bridge();
     stage.play(|| {
         let mut set = |args| call(&mut bridge, "change_settings", args);
-        let now = set(json!({ "usb": true, "sound_to_usb": true, "show_keys": true, "appearance": "dark" })).unwrap();
-        assert!(now["usb"] == true && now["sound_to_usb"] == true && now["sound"] == false && now["appearance"] == "dark", "{now}");
+        let now = set(json!({ "usb": true, "sound_to_usb": true, "show_keys": true, "show_moves": true, "appearance": "dark" })).unwrap();
+        assert!(now["usb"] == true && now["sound_to_usb"] == true && now["sound"] == false && now["show_moves"] == true && now["appearance"] == "dark", "{now}");
         // Already so.
         assert_eq!(set(json!({ "usb": true, "show_keys": true })).unwrap(), now);
         assert!(set(json!({ "usb": false, "sound_to_usb": true })).is_err());

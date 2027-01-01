@@ -12,6 +12,8 @@ pub enum Sent {
     Byte(u8),
     /// A finished I2C write, address byte first.
     I2c(Vec<u8>),
+    /// The address byte of an I2C read. Whoever is there answers with `i2c_answer`.
+    I2cRead(u8),
 }
 
 #[derive(Default)]
@@ -204,6 +206,12 @@ impl Serial {
         self.i2c_due = Some(now + self.time(9 * self.tx.len().max(1) as u64));
     }
 
+    /// The byte an I2C chip sends when it is read. It comes with its address, so without the time it takes: a shortcut
+    /// that The Construct OS doesn't mind, not how the hardware does it. It is the only firmware known to read.
+    pub fn i2c_answer(&mut self, b: u8) {
+        self.rx.push_back(b);
+    }
+
     /// Move time on; returns what left the channel.
     pub fn poll(&mut self, now: u64) -> Vec<Sent> {
         let mut out = vec![];
@@ -213,7 +221,10 @@ impl Serial {
                 self.i2c_data.extend(self.tx.drain(..));
                 self.i2c_int = true;
                 self.sent_total += 1;
-                out.push(Sent::I2c(self.i2c_data.clone()));
+                out.push(match self.i2c_data[..] {
+                    [address] if address & 1 == 1 => Sent::I2cRead(address),
+                    _ => Sent::I2c(self.i2c_data.clone()),
+                });
             }
             return out;
         }

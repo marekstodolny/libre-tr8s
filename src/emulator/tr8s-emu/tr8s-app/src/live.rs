@@ -151,6 +151,9 @@ pub enum To {
     Speakers,
     /// The 14 channels of USB audio, to the device that other programs record from.
     Usb,
+    /// An output that opens and never takes any sound.
+    #[cfg(test)]
+    Stuck,
 }
 
 /// Whichever is open. It plays until dropped.
@@ -160,6 +163,8 @@ enum Output {
     Usb(UsbDevice),
     #[cfg(test)]
     Pretend(crate::usb_device::Pretend),
+    #[cfg(test)]
+    Stuck,
 }
 
 enum Filler {
@@ -215,6 +220,8 @@ impl Live {
         match to {
             To::Speakers => Self::speakers(),
             To::Usb => Self::usb(),
+            #[cfg(test)]
+            To::Stuck => Ok(Self::new(Arc::new(Ring::new(2)), Output::Stuck, Filler::Mix(Stretch::default()))),
         }
     }
 
@@ -280,6 +287,13 @@ impl Live {
     /// Carries on from now.
     pub fn skip(&self) {
         self.ring.made.store(self.ring.played.load(Acquire), Release);
+    }
+
+    /// Stands in for a device that takes nothing: drops the newest sound, so that as much is ready as there would
+    /// be if the device played and we were `late` milliseconds behind.
+    pub fn hold(&self, late: u64) {
+        let ready = self.ring.ready().clamp(0, self.target.saturating_sub(late * MS) as i64) as u64;
+        self.ring.made.store(self.ring.played.load(Acquire) + ready, Release);
     }
 
     /// The share of the DSPs' samples to run for the next piece: fewer the closer the end is.

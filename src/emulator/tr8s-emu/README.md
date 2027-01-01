@@ -74,6 +74,9 @@ Every control shows its key on a yellow label. The keyboard in the toolbar, View
 labels on and off, and the app remembers which. The Help menu has the same switch, the guides
 and Roland's manual. They follow a US keyboard.
 
+View > Show Moves or ⇧⌘K lights up each control as it is worked, for a lesson, a video or to follow an agent: buttons
+in yellow, knobs in blue, faders in pink, and VALUE and TEMPO in green.
+
 | Key | Control |
 | --- | --- |
 | Space | START/STOP |
@@ -314,6 +317,14 @@ Always give `--port`: without it the tool takes the first port called usbdiag, w
 “No USB-MIDI port matching” means that USB isn't connected yet. A `memdump` of 64 KB takes about 20 seconds,
 because of the limit on SysEx. What usbdiag reads is the emulator's: a register without a model gives what was
 last written to it. `nor` and `nordump` read the `--nor` dump, and `ff` where there is none.
+
+#### The Construct OS
+
+[The Construct OS](https://lihuelsosa.com/construct/) 1.6.2, a community firmware, runs from its update file too. Open `TR8S_UP.bin`
+with ⌘O, or give it to `tr8s`. Its patterns, sound, lights, screen and USB MIDI work, but it is
+[too slow to play live](docs/known-issues.md#the-construct-os-breaks-up-while-it-plays): the sound breaks up in the app.
+`tr8s boot TR8S_UP.bin 10000 --at 1300:tap:START --wav out.wav` makes a whole recording. Not tried: its files on the SD
+card, saving, and USB audio. It can't record EXT IN here.
 
 ## Licence
 

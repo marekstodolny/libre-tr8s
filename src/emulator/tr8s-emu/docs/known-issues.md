@@ -9,6 +9,7 @@ drums that differ from a TR-8S under [Compared with a TR-8S](hardware.md#compare
 | Issue | Do you hear it? | Plan |
 | --- | --- | --- |
 | [The firmware reports `VerifyDrProg` errors at every start](#the-firmware-reports-verifydrprog-errors-at-every-start) | No | Leave it |
+| [The Construct OS breaks up while it plays](#the-construct-os-breaks-up-while-it-plays) | Yes, in the app | Not decided |
 
 ## The firmware reports `VerifyDrProg` errors at every start
 
@@ -56,3 +57,15 @@ gives the large table positions that wouldn't fit in the small memory.
 
 Hiding the errors would mean altering the firmware as it runs, or making the chips do something we don't think they do. Nobody
 would hear a difference.
+
+## The Construct OS breaks up while it plays
+
+[The Construct OS](https://lihuelsosa.com/construct/) runs correctly but not fast enough to be heard live. On a busy M2 Max
+it took about 1.8 seconds of work for each second of sound while playing. `tr8s boot … --wav` isn't in a hurry, so what it
+records is whole.
+
+v3.00 lets its audio chips make the sound, and its two processor cores sleep most of the time. The Construct OS mixes in
+the processor cores: while it plays, the first never rests and the second is busy two thirds of the time. The emulator
+carries out their instructions one by one. About a fifth of the work is a loop that looks for something to do, and the rest
+makes sound, so leaving out the loop wouldn't be enough. Translating the processor's code to the Mac's own, as is done for
+the audio chips, probably would.

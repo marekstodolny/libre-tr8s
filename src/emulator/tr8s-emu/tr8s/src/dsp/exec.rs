@@ -105,6 +105,7 @@ pub struct Outbox {
 /// One DSP's view of what lies between them. Everything another DSP sends arrives a sample later,
 /// so each can run a whole sample without waiting for the others.
 pub struct Shared {
+    /// Bank 3. The last pair has its first `COMMON` words in common; see `trade`.
     pub io: Vec<f64>,
     pub bus: Vec<f64>,
     pub pair: Vec<f64>,
@@ -125,6 +126,27 @@ pub fn bus_targets(from: usize, at: usize) -> [Option<(usize, usize)>; 2] {
         [Some(((from / 2 - 1) * 2 + (at >> 9), 0x600 + (at & 0x1ff))), None]
     } else {
         [None; 2]
+    }
+}
+
+/// Words of bank 3 that DSP4 and DSP5 share, the outputs among them.
+///
+/// Confirmed by The Construct OS, whose sound goes this way: DSP4 passes 0x40 to 0x42 to DSP5, gets 0x44 to 0x47 back, and
+/// writes the outputs, which DSP5 does in v3.00. Guess: that the words between are shared as well, and that no other DSP
+/// shares them. v3.00 was only seen to write the outputs.
+pub const COMMON: usize = 0xc0;
+
+/// What the last pair has in common in bank 3 after a sample. Each has its own copy while it runs, so that it
+/// doesn't matter which goes first: what one stores, the other sees a sample later. `before` is how they stood then.
+///
+/// The delay is a guess, made to fit how everything else passes between DSPs here; on the chip a word may arrive within
+/// the sample. So is DSP5's coming first when both change a word, which neither v3.00 nor The Construct OS was seen to do.
+pub fn trade(pair: &mut [Shared], before: &mut [f64; COMMON]) {
+    let [a, b] = pair else { unreachable!() };
+    let (a, b) = (&mut a.io[..COMMON], &mut b.io[..COMMON]);
+    for ((a, b), before) in a.iter_mut().zip(b).zip(before) {
+        let now = if *b != *before { *b } else { *a };
+        (*a, *b, *before) = (now, now, now);
     }
 }
 

@@ -28,7 +28,7 @@ but needn't be when the agent starts.
 | `status` | What is running, how it keeps up, whether changes are saved, what is plugged in, all settings |
 | `read_panel` | Screen, tempo, lights, knobs and faders, and the buttons that are down |
 | `operate` | Presses, holds and lets go of buttons, turns knobs, hits the pad, waits for a time or a text on the screen |
-| `change_settings` | Pause, sound, USB, stand-ins, key labels, appearance, and what the app starts with |
+| `change_settings` | Pause, sound, USB, stand-ins, key labels, lighting up what moves, appearance, and what the app starts with |
 | `device` | Restart, go back to the original memory, SD card in and out, unplug EXT IN |
 | `open_files`, `save_file` | What the File menu does, by path |
 | `start_recording`, `stop_recording` | Records the sound and measures it, as an agent can't hear it |

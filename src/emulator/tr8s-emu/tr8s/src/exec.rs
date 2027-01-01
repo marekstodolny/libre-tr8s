@@ -54,6 +54,19 @@ fn half(v: u32, top: bool) -> i64 {
     if top { (v as i32 >> 16) as i64 } else { v as i16 as i64 }
 }
 
+/// The address after an instruction. The empty `asm` keeps this a branch, which the Mac predicts. As a sum it would have
+/// to wait for the instruction to be loaded, every time, before it could start on the next.
+#[inline(always)]
+fn after(pc: u32, len: u8) -> u32 {
+    if len == 2 {
+        // SAFETY: does nothing.
+        unsafe { std::arch::asm!("", options(nomem, nostack, preserves_flags)) };
+        pc.wrapping_add(2)
+    } else {
+        pc.wrapping_add(len as u32)
+    }
+}
+
 impl Cpu {
     #[inline(always)]
     pub fn read32(&mut self, bus: &mut Bus, a: u32) -> u32 {
@@ -107,7 +120,7 @@ impl Cpu {
 
     #[inline(always)]
     fn logic(&mut self, i: &Insn, r: u32, c: bool) {
-        self.r[i.rd as usize] = r;
+        self.r[i.rd as usize & 31] = r;
         if self.sets(i) {
             self.nz(r);
             self.c = c;
@@ -117,7 +130,7 @@ impl Cpu {
     #[inline(always)]
     fn arith(&mut self, i: &Insn, a: u32, b: u32, c: bool) {
         let (r, co, v) = add_carry(a, b, c);
-        self.r[i.rd as usize] = r;
+        self.r[i.rd as usize & 31] = r;
         if self.sets(i) {
             self.nz(r);
             self.c = co;
@@ -127,7 +140,7 @@ impl Cpu {
 
     #[inline(always)]
     fn op2(&self, i: &Insn) -> (u32, bool) {
-        shift(self.r[i.rm as usize], i.st, i.sa as u32, self.c)
+        shift(self.r[i.rm as usize & 31], i.st, i.sa as u32, self.c)
     }
 
     /// Immediate operand and its carry.
@@ -139,22 +152,22 @@ impl Cpu {
     /// Address for an immediate-offset access, applying write-back.
     #[inline(always)]
     fn address(&mut self, i: &Insn) -> u32 {
-        let base = self.r[i.rn as usize];
+        let base = self.r[i.rn as usize & 31];
         let moved = base.wrapping_add(i.imm);
         if i.s & WBACK != 0 {
-            self.r[i.rn as usize] = moved;
+            self.r[i.rn as usize & 31] = moved;
         }
         if i.s & PRE != 0 { moved } else { base }
     }
 
     #[inline(always)]
     fn address_reg(&self, i: &Insn) -> u32 {
-        self.r[i.rn as usize].wrapping_add(self.r[i.rm as usize] << i.sa)
+        self.r[i.rn as usize & 31].wrapping_add(self.r[i.rm as usize & 31] << i.sa)
     }
 
     #[inline(always)]
     fn loaded(&mut self, bus: &mut Bus, i: &Insn, v: u32) {
-        if i.rd == 15 { self.interwork(bus, v) } else { self.r[i.rd as usize] = v }
+        if i.rd == 15 { self.interwork(bus, v) } else { self.r[i.rd as usize & 31] = v }
     }
 
     #[inline(always)]
@@ -171,7 +184,7 @@ impl Cpu {
         } else {
             self.jump(target);
             if target & 1 == 0 {
-                self.stop = Some(Stop::BadPc { pc: target, lr: self.pc });
+                self.halt(Stop::BadPc { pc: target, lr: self.pc });
             }
         }
     }
@@ -179,7 +192,7 @@ impl Cpu {
     #[inline(always)]
     pub fn step(&mut self, bus: &mut Bus) {
         let i = bus.fetch(self.pc);
-        self.next = self.pc.wrapping_add(i.len as u32);
+        self.next = after(self.pc, i.len);
         self.r[15] = self.pc.wrapping_add(4);
         self.cycles += 1;
         if self.it != 0 {
@@ -245,7 +258,7 @@ impl Cpu {
             AddPc => self.jump(r!(15).wrapping_add(r!(rm))),
 
             LdrWait => {
-                self.skip(bus, i);
+                self.skip(bus, *i);
                 let a = self.address(i);
                 let v = self.read32(bus, a);
                 self.loaded(bus, i, v)
@@ -385,10 +398,10 @@ impl Cpu {
             Mrs => r!(rd) = self.read_special(i.imm),
             Msr => { let v = r!(rn); self.write_special(i.imm, i.sa, v) }
             Svc => self.set_pending(EXC_SVC),
-            Bkpt => self.stop = Some(Stop::Breakpoint { pc: self.pc, imm: i.imm }),
+            Bkpt => self.halt(Stop::Breakpoint { pc: self.pc, imm: i.imm }),
             Undefined | Empty => {
                 let (hw1, hw2) = (bus.read16(self.pc), bus.read16(self.pc + 2));
-                self.stop = Some(Stop::Undefined { pc: self.pc, hw1, hw2 });
+                self.halt(Stop::Undefined { pc: self.pc, hw1, hw2 });
             }
 
             Sbfx => {
@@ -729,7 +742,7 @@ impl Cpu {
             }
             _ => {
                 let (hw1, hw2) = (bus.read16(self.pc), bus.read16(self.pc + 2));
-                self.stop = Some(Stop::Undefined { pc: self.pc, hw1, hw2 });
+                self.halt(Stop::Undefined { pc: self.pc, hw1, hw2 });
             }
         }
     }

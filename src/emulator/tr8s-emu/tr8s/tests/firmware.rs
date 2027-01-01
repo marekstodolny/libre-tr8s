@@ -1827,3 +1827,37 @@ fn a_midi_note_plays_its_track_as_loud_as_it_is_hit() {
     assert!(other.iter().all(|&p| p < LOUD / 10.0), "channel 9 plays {other:?}");
 }
 
+
+/// Other firmware, such as The Construct OS, has neither table, and shows its lights and tempo by ours.
+#[test]
+fn our_wiring_and_digits_are_those_of_v3_00() {
+    let Some(image) = local(IMAGE) else { return };
+    assert_eq!(front::find_led_table(&[]), front::find_led_table(&image));
+    let ours = tr8s_emu::io::panel::Panel::new(180_000_000);
+    let mut theirs = tr8s_emu::io::panel::Panel::new(180_000_000);
+    theirs.glyphs.clear();
+    theirs.find_glyphs(&image);
+    assert_eq!(ours.glyphs, theirs.glyphs);
+}
+
+/// The Construct OS 1.6.2, which has none of Roland's code. It mixes in the ARM cores, starts the audio clock itself,
+/// and puts its sound out from DSP4.
+#[test]
+fn the_construct_os_plays_and_lights_up() {
+    let Some(file) = local("construct.bin") else { return };
+    let image = tr8s_emu::firmware::image(file).unwrap();
+    let mut m = Machine::new(&image, flash_for(&image, None));
+    m.bus.io.dsp.audio.on = true;
+    run(&mut m, 1400);
+    assert_eq!(screen(&m), "TR-REC:   1-01 A|CLUBBED TO DEATH");
+    // 102.0
+    assert_eq!(m.bus.io.panel.digits.map(|d| d.segments), [0x06, 0x3f, 0xdb, 0x3f]);
+    let lights = |m: &Machine| (0..front::LEDS).filter(|&n| m.led(n as u8) > 0).count();
+    assert!(lights(&m) > 40, "{}", lights(&m));
+    m.bus.io.dsp.audio.out.clear();
+    tap(&mut m, front::START);
+    run(&mut m, 600);
+    assert_eq!(screen(&m), "TR-REC:>  1-01 A|CLUBBED TO DEATH");
+    let peak = m.bus.io.dsp.audio.out.iter().fold(0f32, |p, s| p.max(s[0].abs()));
+    assert!((0.003..0.1).contains(&peak), "{peak}");
+}

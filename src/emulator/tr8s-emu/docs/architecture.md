@@ -44,7 +44,7 @@ that file writes valid ones, with plain kits and empty patterns of our own.
 Core 1 waits in reset. Core 0 copies core 1's program into RAM, then releases it through a register, and the
 machine starts it from the vectors at `0x01100000`.
 
-`firmware::image` accepts a main image, or an update file such as usbdiag's. Roland's own update files are refused.
+`firmware::image` accepts a main image, or an update file such as usbdiag's or The Construct OS's. Roland's own update files are refused.
 
 ## Time
 

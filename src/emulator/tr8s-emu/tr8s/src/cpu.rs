@@ -60,8 +60,9 @@ pub struct Cpu {
     #[cfg(feature = "probe")]
     pub priority_bits: PriorityBits,
     pub id: usize,
-    /// r0-r15, then a sink for discarded results. r15 holds pc + 4 during execution.
-    pub r: [u32; 17],
+    /// r0-r15, then a sink for discarded results. r15 holds pc + 4 during execution. The rest is unused: with 32, five
+    /// bits always fit.
+    pub r: [u32; 32],
     pub pc: u32,
     pub next: u32,
     pub other_sp: u32,
@@ -97,7 +98,7 @@ pub struct Cpu {
     /// Interrupt lines currently held high by devices.
     level: Bits,
     active: Vec<usize>,
-    /// Something changed that may let an exception be taken.
+    /// Something changed that may let an exception be taken, or the core sleeps or has stopped.
     pub check: bool,
 
     pub syst_ctrl: u32,
@@ -132,7 +133,7 @@ impl Cpu {
             #[cfg(feature = "probe")]
             priority_bits: PriorityBits::default(),
             id,
-            r: [0; 17],
+            r: [0; 32],
             pc: 0,
             next: 0,
             other_sp: 0,
@@ -370,6 +371,13 @@ impl Cpu {
         }
     }
 
+    /// Ends this core's run. `check` has the main loop look.
+    #[cold]
+    pub(crate) fn halt(&mut self, why: Stop) {
+        self.stop = Some(why);
+        self.check = true;
+    }
+
     /// Take the best pending exception if it outranks what is running.
     #[cold]
     pub fn service(&mut self, bus: &mut Bus) {
@@ -434,7 +442,7 @@ impl Cpu {
         self.excl = None;
         let vector = self.read32(bus, self.vtor + 4 * n as u32);
         if vector & 1 == 0 {
-            self.stop = Some(Stop::BadVector { exception: n, pc: self.pc });
+            self.halt(Stop::BadVector { exception: n, pc: self.pc });
             return;
         }
         self.pc = vector & !1;
@@ -632,7 +640,7 @@ impl Cpu {
                 self.aircr = v & 0x700;
                 if v & 4 != 0 {
                     // SYSRESETREQ: the machine decides what a reset means.
-                    self.stop = Some(Stop::Breakpoint { pc: self.pc, imm: 0xffff_0004 });
+                    self.halt(Stop::Breakpoint { pc: self.pc, imm: 0xffff_0004 });
                 }
             }
             0xe000_ed10 => self.scr = v,

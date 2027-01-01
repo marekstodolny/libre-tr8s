@@ -2,7 +2,7 @@
 //! No audio, interrupt delivery or time advancement. In particular, a waiter
 //! for a future sample must still be rejected by the call probe.
 use super::{
-    BASE, DSPM_PROGRAM, Dsp, EVENT_ENV, EVENTS, PROGRAM, PROGRAM_CHECK, Running, decode_data,
+    BASE, DSPM_PROGRAM, Dsp, EVENT_ENV, EVENTS, PROGRAM, PROGRAM_PAGED, Running, decode_data,
     delay, duration, encode_data, env_entry, program_port_base, to_raw, word,
 };
 use std::collections::BTreeMap;
@@ -209,7 +209,7 @@ impl Shadow {
             return Some(self.stored(dsp, a));
         }
         if (PROGRAM - 0x2_0000..super::END).contains(&a)
-            && PROGRAM_CHECK.contains(&(0x30_0000 | (a - BASE) & 0xf_ffff))
+            && PROGRAM_PAGED.contains(&(0x30_0000 | (a - BASE) & 0xf_ffff))
         {
             return Some(self.stored(dsp, a + 0x2_0000));
         }

@@ -1,9 +1,12 @@
 //! Finds the main image in a file someone opens.
 
 const LARGEST: usize = 32 << 20;
+/// A rough guard against opening the wrong file, not a limit of the hardware. The Construct OS takes under 1 MB, and
+/// v3.00 two and a half.
+const SMALLEST: usize = 512 << 10;
 
 /// The main image in `file`: the whole file, or the App1_Main block of an update as
-/// libre-tr8s publishes them. The error says what is wrong with the file.
+/// libre-tr8s and The Construct OS publish them. The error says what is wrong with the file.
 pub fn image(file: Vec<u8>) -> Result<Vec<u8>, &'static str> {
     const NOT_FIRMWARE: &str = "it isn't a TR-8S main image";
     if file.len() > LARGEST {
@@ -21,7 +24,7 @@ pub fn image(file: Vec<u8>) -> Result<Vec<u8>, &'static str> {
     // Every main image names itself.
     let named = |name: &[u8]| image.windows(name.len()).any(|w| w == name);
     match () {
-        _ if image.len() >= 1 << 20 && (named(b"TR-8S") || named(b"libre-tr8s")) => Ok(image),
+        _ if image.len() >= SMALLEST && (named(b"TR-8S") || named(b"libre-tr8s")) => Ok(image),
         _ if update => Err("this kind of update can't be run; open a main image instead"),
         _ => Err(NOT_FIRMWARE),
     }

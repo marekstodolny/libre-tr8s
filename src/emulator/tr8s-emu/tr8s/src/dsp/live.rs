@@ -6,7 +6,7 @@
 //! arrives exactly one sample later. What goes back arrives `BACK` samples later, 0.18 ms, so that the
 //! pair before can run ahead. Which thread does what changes nothing in the sound.
 
-use super::exec::{Core, DSPS, Shared, bus_targets};
+use super::exec::{COMMON, Core, DSPS, Shared, bus_targets, trade};
 use super::ext_in::{self, ExtIn};
 use super::player::Player;
 use super::side::{Event, Part, Words};
@@ -128,6 +128,7 @@ pub struct Round<'a> {
     pub links: &'a Links,
     pub cores: *mut Core,
     pub shared: *mut Shared,
+    common: *mut [f64; COMMON],
     pub player: *mut Player,
     pub ext_in: *mut ExtIn,
     pub usb: *mut usb::Stream,
@@ -162,6 +163,7 @@ impl<'a> Round<'a> {
             links: &audio.links,
             cores: audio.cores.as_mut_ptr(),
             shared: audio.shared.as_mut_ptr(),
+            common: &mut audio.common,
             player: &mut audio.player,
             ext_in: &mut audio.ext_in,
             usb: &mut audio.usb,
@@ -266,6 +268,7 @@ impl<'a> Round<'a> {
             unsafe { self.links.after(self.ran + i, core) };
         }
         if pair == PAIRS - 1 {
+            unsafe { trade(shared, &mut *self.common) };
             let out = heard(&shared[1]);
             unsafe {
                 (*self.usb).after(&shared[1].usb);

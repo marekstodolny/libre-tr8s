@@ -260,6 +260,10 @@ fn boot(args: &[String]) {
                 "turn" => m.encoder(p[1].parse().unwrap(), p[2].parse().unwrap()),
                 "usb" => m.usb_plug(p[1] == "in"),
                 "usb-audio" => m.usb_audio(p[1].parse().expect("channels")),
+                "usb-from-mac" => {
+                    println!("           the Mac's sound over USB isn't in the log; silent here");
+                    m.usb_audio(if p[1] == "on" { tr8s_emu::dsp::usb::TO_COMPUTER } else { 0 });
+                }
                 "usb-midi" => m.usb_send(p.get(2).map_or(0, |c| c.parse().expect("cable")), &midi_bytes(p[1])),
                 "card" => drop(m.insert_card(what.strip_prefix("card:in:").map(card))),
                 "ext-in" => match (p[1], what.splitn(3, ':').nth(2)) {

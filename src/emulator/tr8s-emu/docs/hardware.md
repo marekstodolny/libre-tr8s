@@ -7,6 +7,10 @@ level within 0.31 dB for 90% of those compared.
 An emulator can only show that a model is good enough for the firmware. So here:
 
 - **Confirmed** means that v3.00 depends on it, that a test shows it, or that it matches a recording of a TR-8S.
+- **Confirmed by The Construct OS** means that [that firmware](https://lihuelsosa.com/construct/) depends on it. It was
+  written by someone else and is released for real TR-8S units, so what it can't do without must be so on the hardware.
+  We haven't run it on one ourselves. What it doesn't depend on stays likely or a guess. We found these by reading its machine code and watching
+  it run in the emulator. The comments in the source say which part of each is which.
 - **Likely** fits everything seen, but something else might too.
 - **Guess** is what it says.
 
@@ -37,6 +41,8 @@ which use the same chip.
 | Channel 0: light driver at I²C address `0xA0`. Channel 4: panel. Channel 5: MIDI. Channel 7: LCD, with `0x40026218` bit 29 as its data/command line | confirmed | tests read the screen, lights and MIDI bytes |
 | MIDI IN is channel 5 too, at 31,250 baud with interrupt `0xD5` | confirmed | the `midi_in_*` tests |
 | Its interrupt comes at 32 bytes, or once the line has rested for 8 bits. So a note takes about 1.2 ms to reach the firmware, and a long message is read in pieces of 32 | likely | |
+| The light driver can be read, at `0xA1`: `0xFE` gives `0xC5` while its page register is unlocked and 0 after | confirmed by The Construct OS, which leaves the lights off otherwise | `the_construct_os_plays_and_lights_up` |
+| Audio clock: writing `0x40026018` starts it, and bit 0 of `0x4002601C` says it is steady. That the boot loader does that before v3.00 is a **guess** | confirmed by The Construct OS, which stays silent otherwise | the same |
 | Boot flash on `0x40004000`, written by DMA in 32-bit FIFO words | confirmed | `what_write_stores_is_there_after_switching_off` |
 | DMA at `0x40001000` and `0x40030000`, interrupt 31 + n; a PL080 at `0x40031000`, interrupt 18 | confirmed | |
 | Sample flash behind `0x411000E0`–`E8`, 64 MB, AMD commands, 256 words at a time | confirmed | `a_whole_buffer_of_256_words_is_programmed` |
@@ -252,7 +258,11 @@ see [known issues](known-issues.md#the-firmware-reports-verifydrprog-errors-at-e
 | Ramp times by code | **guess**: measured on a SYSTEM-1, not here |
 | In a multiply with no second product, bit 3 of the first operand word keeps the first product | likely |
 | Two multiplies in one instruction both write, also when they have a second product (class `0x080`) | confirmed by the SD of 2-15 |
-| The main stereo pair is bank 3 `0x6080`/`0x6081`, written by DSP5 | likely |
+| The main stereo pair is bank 3 `0x6080`/`0x6081`, written by DSP5 in v3.00 and by DSP4 in The Construct OS | confirmed by both |
+| DSP4 and DSP5 have bank 3 words in common: DSP4 passes `0x6040` to `0x6042` to DSP5, which passes `0x6044` to `0x6047` back | confirmed by The Construct OS, whose sound goes that way. v3.00 wasn't seen to use them |
+| All of `0x6000` to `0x60BF` is common to those two, no other DSP shares it, and a word arrives a sample later | **guess**: DSP5's word also wins if both change it at once |
+| Programs can also be loaded through `0x41460000 + n * 0x100000`, where v3.00 reads them back | confirmed by The Construct OS, which loads them only there |
+| `0x41100030` counts samples down, 23 bits | confirmed by The Construct OS, which times its own mixing by it |
 
 ### DSPM, the seventh DSP
 

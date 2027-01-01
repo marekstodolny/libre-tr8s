@@ -19,6 +19,17 @@ pub struct Digit {
     pub point_mode: u8,
 }
 
+/// The panel's characters: 0 to F, top, middle and bottom bar, blank, all those with a point, and single segments.
+///
+/// Confirmed by v3.00, whose panel image a test compares with this. Guess: that the panel already has them when the main
+/// firmware brings no panel image, as The Construct OS doesn't.
+fn glyphs() -> Vec<u8> {
+    const PLAIN: [u8; 20] = [
+        0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x27, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x01, 0x40, 0x08, 0,
+    ];
+    PLAIN.into_iter().chain(PLAIN.map(|g| g | 0x80)).chain((0..7).map(|n| 1 << n)).collect()
+}
+
 #[cfg_attr(feature = "probe", derive(Clone))]
 pub struct Panel {
     /// Milliseconds in CPU cycles.
@@ -28,7 +39,7 @@ pub struct Panel {
     pub values: [u8; VALUES],
     pub digits: [Digit; 4],
     pub brightness: u8,
-    /// Segment shapes by character number, from the panel image inside the firmware.
+    /// Segment shapes by character number, from the panel image inside the firmware if it has one.
     pub glyphs: Vec<u8>,
     message: Vec<u8>,
     greeting: Option<u64>,
@@ -48,7 +59,7 @@ impl Panel {
             values,
             digits: Default::default(),
             brightness: 100,
-            glyphs: vec![],
+            glyphs: glyphs(),
             message: vec![],
             greeting: None,
             heartbeat: None,

@@ -346,13 +346,17 @@ impl Machine {
             }
             self.bus.io.now = cpu.cycles;
             cpu.skip_to = if SKIP { until } else { 0 };
+            let mut first = true;
             while cpu.cycles < until {
-                if cpu.check {
-                    cpu.service(&mut self.bus);
-                }
-                if cpu.sleeping || cpu.stop.is_some() {
-                    cpu.cycles = until;
-                    break;
+                if cpu.check || first {
+                    first = false;
+                    if cpu.check {
+                        cpu.service(&mut self.bus);
+                    }
+                    if cpu.sleeping || cpu.stop.is_some() {
+                        cpu.cycles = until;
+                        break;
+                    }
                 }
                 each(cpu, &mut self.bus);
                 self.bus.who = (i, cpu.pc);
@@ -369,8 +373,8 @@ impl Machine {
                     }
                     self.irq_changes.append(&mut self.bus.io.irq_changes);
                 }
-                self.bus.io.dsp_cycle = None;
             }
+            self.bus.io.dsp_cycle = None;
             if end_quantum {
                 cpu.tick();
             }
