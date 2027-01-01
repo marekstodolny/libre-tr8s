@@ -115,6 +115,19 @@ registers. [observed] Offsets are from `0x40062000`; `n` is the endpoint number.
 The registers `usbdiag` uses are confirmed on a unit. The interrupt numbers, cable detection and
 bridge registers are not.
 
+## The audio clock and the light driver
+
+Both come from [The Construct OS](https://lihuelsosa.com/construct/) 1.6.2, a community firmware released for real TR-8S
+units. *Observed* here means that it depends on it; we haven't measured either on a unit ourselves.
+
+- **Audio clock.** Construct writes `0x25800001` to `0x40026018`, then waits for bit 0 of `0x4002601C`, trying up to
+  40,000 times. It makes no sound if the bit never comes. [observed] v3.00 doesn't seem to do this, so the boot loader has
+  probably started the clock before it runs. [inferred] What the other bits written mean is unknown.
+- **Light driver.** The panel's LEDs hang on an I²C chip on serial channel 0 (`0x40021000`), written at address `0xA0` and
+  read at `0xA1`. Writing `0xC5` to its register `0xFE` unlocks the page register `0xFD` for one write. `0xFE` then reads
+  `0xC5` while unlocked and 0 afterwards. Construct checks both at the start, and leaves the lights off if either is
+  wrong. [observed] v3.00 wasn't seen to read the chip.
+
 ## Known / inferred / unknown
 
 - **Known (observed):** about nineteen `0x40000000`-window bases are chip-common — materialised and

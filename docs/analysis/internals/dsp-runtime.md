@@ -187,6 +187,30 @@ them in our own words, never the program itself.
 This closes the loop the other way from running a program of one's own: we can both compile programs
 to this instruction set and read the device's own programs in it.
 
+## What The Construct OS shows
+
+[The Construct OS](https://lihuelsosa.com/construct/) 1.6.2 is a community firmware released for real TR-8S units. It brings
+its own DSP programs, so what it can't work without is evidence of how the hardware behaves. It was read, and run in
+[tr8s-emu](https://github.com/marekstodolny/libre-tr8s/tree/main/src/emulator/tr8s-emu); we haven't measured any of this
+on a unit ourselves. *Observed* here means that Construct depends on it.
+
+- **Programs can be loaded through the paged window** at `0x41460000 + n·0x100000`, with plain word stores. Construct
+  loads them only there, and reads them back there to check. It first sets the program page map one to one. [observed]
+  v3.00 stores to `0x41480000 + n·0x100000` instead and reads back through the paged window. How stores behave under
+  another map is unknown.
+- **Programs stay where they were loaded.** In 20 seconds in the emulator, with playing, a kit change and a pattern
+  change, Construct loaded its programs once, at the start. If the chip itself undid changes to them, Construct would soon
+  go silent on a unit. So the
+  [change that was gone within a second](https://github.com/marekstodolny/libre-tr8s/pull/25#issuecomment-8227118101) under
+  v3.00 was more likely undone by something in that firmware. [inferred] What does it is unknown.
+- **`0x41100030` counts samples.** It goes down by one a sample, 23 bits. Construct works out from it how much sound
+  to make. [observed]
+- **DSP4 and DSP5 have words of data bank 3 in common.** Construct's DSP4 passes `0x6040`–`0x6042` to DSP5, which passes
+  `0x6044`–`0x6047` back. [observed] How far the common area reaches, how soon a word arrives and whether other DSPs
+  share it are unknown.
+- **Either of those two can write the main outputs**, `0x6080` and `0x6081` in the same bank: DSP4 does in Construct,
+  and DSP5 in v3.00. [observed]
+
 ## Running a program of one's own
 
 Three levers, of which only the last needs no new firmware-delivery mechanism:
