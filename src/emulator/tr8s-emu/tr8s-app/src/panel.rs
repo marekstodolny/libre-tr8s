@@ -6,6 +6,7 @@ use crate::engine::{Command, Frame};
 use crate::hands::{By, PAD};
 use crate::keys;
 use crate::lcd;
+use crate::moves::{self, Part};
 use crate::theme::*;
 use rune::{Color, El, Key, KeyEvent, LineCap, Path, Phase, Shape, ShapeGradient, TextStyle, WheelEvent, canvas_with, col, el, hex, row};
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -21,10 +22,15 @@ const STEP_X: f32 = 398.0;
 const STEP_GAP: f32 = 67.6;
 const FADER_TOP: f32 = 508.0;
 const FADER_HEIGHT: f32 = 158.0;
+/// A fader's cap.
+const CAP: [f32; 2] = [48.0, 32.0];
+/// How big VALUE and TEMPO are, and SHUFFLE.
+const DIALS: [f32; 2] = [52.0, 76.0];
+const SHUFFLE: f32 = 42.0;
 
 /// Places the panel in the window. Positions are the photo's pixels.
 #[derive(Clone, Copy)]
-struct Board {
+pub struct Board {
     /// Size of one unit; controls keep their shape.
     s: f32,
     /// Spacing, which may open up a little to use a window of another shape.
@@ -37,11 +43,15 @@ struct Board {
 const AREA: [f32; 4] = [205.0, 156.0, 1272.0, 762.0];
 
 impl Board {
-    fn new(width: f32, height: f32) -> Self {
+    pub fn new(width: f32, height: f32) -> Self {
         let (x, y) = (width / AREA[2], height / AREA[3]);
         let s = x.min(y);
         let (x, y) = (x.min(s * 1.12), y.min(s * 1.12));
         Board { s, x, y, left: (width - AREA[2] * x) / 2.0, top: (height - AREA[3] * y) / 2.0 }
+    }
+
+    pub fn scale(self) -> f32 {
+        self.s
     }
 
     fn at(self, x: f32, y: f32) -> [f32; 2] {
@@ -85,6 +95,7 @@ pub fn view(app: &App, frame: &Frame, _: Ui, width: f32, height: f32) -> El {
         .children(tracks(app, frame, ui, b))
         .children(right(app, frame, ui, b))
         .children(steps(app, frame, ui, b))
+        .children(moves::rings(app, b))
         .children(if app.labels { labels(b) } else { vec![] })
 }
 
@@ -186,6 +197,34 @@ pub fn turning() -> Vec<(String, [f32; 2])> {
         out.push((format!("fader-{n}"), [x, FADER_TOP + FADER_HEIGHT / 2.0]));
     }
     out
+}
+
+/// The box around a control as it stands, in the panel's points, and how round its corners are. A fader's is its cap.
+pub fn outline(app: &App, b: Board, part: Part) -> Option<([f32; 4], f32)> {
+    let around = |[x, y]: [f32; 2], [w, h]: [f32; 2], radius: f32| {
+        let [x, y] = b.at(x, y);
+        let [w, h] = [w * b.s, h * b.s];
+        ([x - w / 2.0, y - h / 2.0, w, h], radius * b.s)
+    };
+    let turning = |key: &str| turning().into_iter().find(|t| t.0 == key).map(|t| t.1);
+    match part {
+        Part::Button(id) => {
+            let (_, at, size) = button_places().into_iter().find(|p| p.0 == id)?;
+            Some(around(at, size, if size[0] == size[1] { size[0] / 2.0 } else { 3.5 }))
+        }
+        Part::Dial(which) => Some(around(turning(&format!("dial-{which}"))?, [DIALS[which]; 2], DIALS[which] / 2.0)),
+        Part::Value(front::K_FILL_IN) => Some(around(turning("fill-in")?, [42.0; 2], 21.0)),
+        Part::Value(id) => {
+            let Some(track) = front::LANES.iter().position(|lanes| lanes[0] == id) else {
+                let size = if id == front::K_SHUFFLE { SHUFFLE } else { 46.0 };
+                return Some(around(turning(&format!("knob-{id:02x}"))?, [size; 2], size / 2.0));
+            };
+            let [x, top] = b.at(STRIP[track], FADER_TOP);
+            let cap = CAP.map(|n| n * b.s);
+            let y = top + (1.0 - f32::from(app.values[id as usize]) / 255.0) * (FADER_HEIGHT * b.y - cap[1]);
+            Some(([x - cap[0] / 2.0, y, cap[0], cap[1]], 2.5 * b.s))
+        }
+    }
 }
 
 /// The knob or fader next to the one that has the arrows, or the first one.
@@ -698,7 +737,7 @@ fn fader(app: &App, frame: &Frame, b: Board, track: usize) -> El {
     let f = f32::from(value) / 255.0;
     let [upper, lower] = front::fader_leds(track).map(|l| light(frame, l));
     let height = FADER_HEIGHT * b.y;
-    let cap = 32.0 * b.s;
+    let cap = CAP[1] * b.s;
     let travel = height - cap;
     let [x, top] = b.at(STRIP[track], FADER_TOP);
     let width = 54.0 * b.s;
@@ -725,7 +764,7 @@ fn fader(app: &App, frame: &Frame, b: Board, track: usize) -> El {
         s = slot(s, 7.6, ShapeGradient::vertical(c("#0a0a0b"), c("#060607")));
         s = s.rounded_rect([x - 1.6 * u, y0 + 8.0 * u, 3.2 * u, y1 - y0 - 16.0 * u], 1.6 * u, Color::BLACK);
         // The cap: a bevelled bar with a white line across its ridge.
-        let (l, cw) = (x - 24.0 * u, 48.0 * u);
+        let (l, cw) = (x - CAP[0] / 2.0 * u, CAP[0] * u);
         for (grow, alpha) in [(3.0, 0.2), (1.5, 0.35)] {
             s = s.rounded_rect([l - grow * u, y - grow * u + 3.0 * u, cw + 2.0 * grow * u, cap + 2.0 * grow * u], 4.0 * u, Color::BLACK.alpha(alpha));
         }
@@ -826,11 +865,11 @@ fn right(app: &App, frame: &Frame, ui: Ui, b: Board) -> Vec<El> {
     use front::*;
     let mut out = vec![
         b.put(1346.0, 214.0, 202.0, 54.0, el()).child(lcd::lcd(frame, ui, 202.0 * b.s, 54.0 * b.s)),
-        dial(app, b, 0, [1419.0, 308.0], 52.0, "Value"),
+        dial(app, b, 0, [1419.0, 308.0], DIALS[0], "Value"),
         b.put(1310.0, 505.0, 100.0, 42.0, el()).child(lcd::tempo(frame, ui, 100.0 * b.s, 42.0 * b.s)),
         b.put(1310.0, 603.0, 110.0, 110.0, tempo_ring(frame, b)),
-        dial(app, b, 1, [1310.0, 603.0], 76.0, "Tempo"),
-        knob(app, b, K_SHUFFLE, [1419.0, 549.0], 42.0, "Shuffle".into()),
+        dial(app, b, 1, [1310.0, 603.0], DIALS[1], "Tempo"),
+        knob(app, b, K_SHUFFLE, [1419.0, 549.0], SHUFFLE, "Shuffle".into()),
     ];
     for (id, at, size, legend, name) in RIGHT {
         out.push(key(app, frame, ui, b, id, at, size, legend, name));
@@ -874,6 +913,7 @@ impl App {
         let value = value.clamp(0, 255) as u8;
         if self.values[id as usize] != value {
             self.values[id as usize] = value;
+            self.moves.note(Part::Value(id));
             self.send(Command::Value(id, value));
         }
     }
@@ -881,6 +921,7 @@ impl App {
     pub fn turn(&mut self, which: usize, by: i32) {
         if by != 0 {
             self.dials[which] += by;
+            self.moves.note(Part::Dial(which));
             self.send(Command::Encoder(which, by.clamp(-63, 63) as i8));
         }
     }

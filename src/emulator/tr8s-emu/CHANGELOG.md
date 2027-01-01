@@ -4,6 +4,7 @@ The app and `tr8s` share one version. TR-8S Emulator > About shows it, and so do
 
 ## Unreleased
 
+- View > Show Moves (⇧⌘K) lights up each button, knob and fader as you or an agent works it.
 - The cursor on the display no longer jumps about while a pattern plays.
 - Opening or closing the inspector moves the whole panel at once. The printed lines and lettering used to get there first.
 

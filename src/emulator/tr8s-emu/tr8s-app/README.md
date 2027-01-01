@@ -52,6 +52,7 @@ TR-8S Emulator > Settings… (⌘,) has what the app remembers for the next star
 | Let agents use the emulator | [Programs such as Claude Code](../docs/agents.md) can then work the app. Off unless you turn it on |
 | Appearance | Follows the system, or stays light or dark |
 | Show keys on the panel | As ⌘K does |
+| Show moves on the panel | As ⇧⌘K does: lights up each control as you or an agent works it |
 | Play sound when the app starts | Off starts it silent |
 | Play through | This Mac, or the [USB audio device](../README.md#live-usb-audio) once that is installed |
 | Also play on this Mac | While sound goes to USB |

@@ -2,6 +2,7 @@
 use crate::App;
 use crate::engine::Command;
 use crate::keys::HostKey;
+use crate::moves::Part;
 use tr8s_emu::front;
 
 /// Not a button of the panel's matrix: the trigger pad, when a key hits it.
@@ -89,6 +90,7 @@ impl App {
     }
 
     fn move_button(&mut self, id: u8, down: bool) {
+        self.moves.note(Part::Button(id));
         match id {
             PAD => self.pad(if down { PAD_FORCE } else { 0 }),
             _ => self.send(Command::Button(id, down)),
@@ -166,6 +168,7 @@ impl App {
     /// Hits the pad as hard as this, until `release_by`.
     pub fn hit_pad(&mut self, by: By, force: u8) {
         self.hands.holds.push((by, PAD));
+        self.moves.note(Part::Button(PAD));
         self.pad(force);
     }
 

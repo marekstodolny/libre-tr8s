@@ -74,6 +74,9 @@ Every control shows its key on a yellow label. The keyboard in the toolbar, View
 labels on and off, and the app remembers which. The Help menu has the same switch, the guides
 and Roland's manual. They follow a US keyboard.
 
+View > Show Moves or ⇧⌘K lights up each control as it is worked, for a lesson, a video or to follow an agent: buttons
+in yellow, knobs in blue, faders in pink, and VALUE and TEMPO in green.
+
 | Key | Control |
 | --- | --- |
 | Space | START/STOP |
